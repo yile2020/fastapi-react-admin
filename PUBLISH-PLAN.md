@@ -47,6 +47,11 @@
 - [x] **11/3 周二 15:30** V2EX 没有邀请码，改发掘金沸点（圈子「优秀开源项目」）。V2EX 等拿到邀请码、注册后正常逛几天再发
 - [x] **11/3 周二** Gitee 导入 GitHub 仓库做镜像，OSChina 提交软件收录（填写内容见 `SHORT-POSTS.md`）—— 拖到 11/20 才做。
   Gitee 镜像**没开自动同步**（要绑 GitHub，授权范围是 `repo,user`，没授权），每次发版去 Gitee 仓库页点仓库名旁的同步按钮
+- [x] **11/20** GitCode（现在叫 AtomGit，和 CSDN 同一套账号）导入镜像：「导入项目 → URL」，勾「启用自动同步」，
+  不用授权 GitHub，导完设置里「仓库镜像 → Pull」就挂着 GitHub 地址，会自己拉。账号是 `ita201125`
+- **镜像同步规矩**：GitCode 自动；Gitee 手动 —— 每次发版（打 tag）后去 Gitee 仓库页点仓库名旁的 ↻，
+  勾「删除在远程仓库中不存在的分支和标签」再确定。11/20 发 v1.1.3 后已经同步过一次（740 次提交 / 27 个标签）。
+  想让 Gitee 也自动：GitCode 的「仓库镜像 → Push」支持推到 Gitee，要填 Gitee 的私人令牌
 - [ ] **11/3 周二 21:00**（可选）知乎答一个问题
 - [ ] **11/3 周二 17:30** 把掘金、沸点、HelloGitHub 的链接记进下面的表，看一眼阅读量和回复
 - [x] **11/4 周三 09:00** 思否 / CSDN 同步 00（文首加「首发于掘金」+ 掘金链接）—— 拖到 11/20 才发，两边都在审核。
@@ -94,3 +99,4 @@
 | V2EX | 待邀请码 | |
 | OSChina | 已投递，审核中（my.oschina.net 个人页「我的软件」） | 2026-11-20 |
 | Gitee | https://gitee.com/iskr/fastapi-react-admin | 2026-11-20 |
+| GitCode（AtomGit） | https://gitcode.com/ita201125/fastapi-react-admin | 2026-11-20 |

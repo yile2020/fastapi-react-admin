@@ -3,7 +3,7 @@
 我开源了一个中后台底座，这篇把整个系统完整介绍一遍：它能做什么，架构怎么分层，几个关键设计为什么这么做，工程上怎么保证质量。具体的实现细节会拆成一篇篇短文，目录在文末。
 
 > **GitHub**：<https://github.com/yile2020/fastapi-react-admin>
-> **Gitee 镜像**：<https://gitee.com/iskr/fastapi-react-admin>（国内访问快，跟随 GitHub 发版同步）
+> **国内镜像**：[Gitee](https://gitee.com/iskr/fastapi-react-admin) · [GitCode](https://gitcode.com/ita201125/fastapi-react-admin)（国内访问快，内容和 GitHub 一致）
 > **在线演示**：<https://fra.wubunan.com>（`admin` / `123456`，公开实例，数据可能被其他访客改动；演示站没配大模型密钥，AI 助手要自己部署后填 key 才能对话）
 > **文档**：<https://fra.wubunan.com/docs/>
 >
