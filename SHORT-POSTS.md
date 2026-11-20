@@ -98,7 +98,9 @@ GitHub：https://github.com/yile2020/fastapi-react-admin
 
 ## OSChina 软件收录
 
-在 oschina.net「开源软件」→「提交软件」。先在 Gitee 导入仓库，两个地址都填上。
+入口是 oschina.net 页脚「攻略 → 软件投递」，会跳到个人后台 `my.oschina.net/u/<id>/admin/publish` 的「投递软件」页签
+（`/project/submit` 这个地址打不开）。表单只有：软件名称、软件网址、源码地址、文档地址、详细介绍、开源许可证。
+2026-11-20 已按下面的内容投递：软件网址填 GitHub，源码地址填 Gitee。
 
 - **软件名称**：fastapi-react-admin
 - **一句话**：开箱即用的 FastAPI + React 19 中后台底座，权限细到数据行
@@ -106,6 +108,6 @@ GitHub：https://github.com/yile2020/fastapi-react-admin
 - **授权协议**：MIT
 - **操作系统**：跨平台
 - **官网 / 文档**：https://fra.wubunan.com/docs/
-- **源码**：https://github.com/yile2020/fastapi-react-admin ，Gitee 镜像地址导入后补上
+- **源码**：https://github.com/yile2020/fastapi-react-admin ，Gitee 镜像 https://gitee.com/iskr/fastapi-react-admin
 - **介绍**：用 HelloGitHub 那份「项目描述」+「亮点」，末尾附在线演示 https://fra.wubunan.com （admin / 123456）
 - 每次发新版，在 OSChina 软件页发一条更新
