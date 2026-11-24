@@ -102,6 +102,7 @@
 | 00 系统介绍 | | https://segmentfault.com/a/1190000048412912 | https://blog.csdn.net/qq_43490372/article/details/171109781 | | 思否 / CSDN 2026-11-20 发，审核中 |
 | 01 Activity 多页签 | | | https://blog.csdn.net/qq_43490372/article/details/171157009 | | CSDN 2026-11-21 发（晚了 15 天），审核中；掘金 / 思否未核实 |
 | 02 雪花 ID | | | https://blog.csdn.net/qq_43490372/article/details/171157152 | | CSDN 2026-11-21 发，审核中；思否被「已有文章在审核」挡住，掘金未核实 |
+| 03 数据权限放进 DAO | | | https://blog.csdn.net/qq_43490372/article/details/171310000 | | CSDN 2026-11-24 发，审核中；封面用 04-data-permission 截图；标签 fastapi · python · 后端 · 开源 · 数据库；文首没放「首发于掘金」。掘金、思否还没发 |
 
 | 平台 | 链接 | 日期 |
 |---|---|---|
