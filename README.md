@@ -29,15 +29,15 @@
 | `00-system-overview.md` | fastapi-react-admin 系统介绍 | README、根 `CLAUDE.md` |
 | `01-react-activity-tabs.md` | 用 React 19.2 的 `<Activity>` 做多页签保活，我踩了 6 个坑 | `packages/platform/src/shell/` 分册 |
 | `02-snowflake-id-precision.md` | 雪花 ID 丢精度不只在 JSON.parse：我在一个中后台里找到了 5 个出口 | 硬纪律 6、`packages/api` 分册 |
+| `03-data-scope-in-dao.md` | FastAPI 做后台，怎么控制「看到哪些行」？别给每个接口加 Depends，把数据权限放进 DAO 基类 | `common/security` 分册、`data_scope.py`（以源码和测试为准，分册里「配错规则放行」那段已过时） |
 
-建议发布顺序：00 → 01 → 02。00 的「系列文章」一节和 01、02 的文末，发布后补上掘金链接。
+建议发布顺序：00 → 01 → 02 → 03。00 的「系列文章」一节和 01、02 的文末，发布后补上掘金链接。
 
 ## 待写（按话题性排序）
 
 | 主题 | 一句话 | 素材在 |
 |---|---|---|
 | AI 助手怎么做到不越权 | 引擎手里没有可执行体，权限、确认、审计都在一个调度层 | `apps/api/backend/plugin/ai/AGENTS.md` |
-| 数据权限放在 DAO 层 | ContextVar 自动带上当前用户；Celery 里没有用户 = 不过滤 | `common/security`、`common/dataio` 分册 |
 | 分页查询里的多对多 join | 11 个用户报 total=12，每页还少两条 | `apps/api/backend/common/AGENTS.md` |
 | 列表页把「接口挂了」显示成「暂无数据」 | 12 个页面都漏了 `error` | `packages/platform/src/pages/AGENTS.md` |
 | FastAPI 返回 RedirectResponse，cookie 丢了 | 第三方登录的人从来没拿到 refresh cookie | `apps/api/AGENTS.md` |
