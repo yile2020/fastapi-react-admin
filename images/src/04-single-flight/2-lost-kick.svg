@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .lbl{font-size:14px;font-weight:600}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .fail{fill:#C2410C}
+    .ok{fill:#15803D}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="560" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">抢不到就走：被挡下的，往往正是「刚提交」的那一脚</text>
+  <text x="40" y="80" class="sub">正在跑的 A 已经翻过了新行所在的位置；这一脚 return 之后，新行只能等下一次 beat</text>
+
+  <!-- 15px = 1s，t=0 在 x=150 -->
+  <!-- A：第一遍 0–22s，第二遍 22–40s -->
+  <text x="40" y="152" class="lbl">A（持锁）</text>
+  <rect x="150" y="128" width="330" height="40" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="315" y="153" class="md" text-anchor="middle">第一遍：正常端点，按 id 往后翻页</text>
+  <rect x="480" y="128" width="270" height="40" rx="8" fill="#E4E1FB" stroke="#A5B4FC"/>
+  <text x="615" y="153" class="md" text-anchor="middle">第二遍：最近失败过的端点</text>
+  <text x="762" y="153" class="md muted">跑完，放锁</text>
+  <!-- 第一遍结束的标记 -->
+  <line x1="480" y1="120" x2="480" y2="176" stroke="#4F46E5" stroke-width="2"/>
+  <text x="480" y="112" class="sm" text-anchor="middle" style="fill:#4F46E5">最后一页取完（不满一批），这一遍结束</text>
+
+  <!-- Redis 锁 -->
+  <text x="40" y="221" class="lbl">Redis 锁</text>
+  <rect x="150" y="202" width="600" height="28" rx="6" fill="#4F46E5"/>
+  <text x="450" y="221" class="md" text-anchor="middle" style="fill:#FFFFFF;font-weight:600">被 A 持有</text>
+  <rect x="750" y="202" width="150" height="28" rx="6" fill="#FFFFFF" stroke="#C9C6D8" stroke-dasharray="4 3"/>
+  <text x="825" y="221" class="sm muted" text-anchor="middle">空闲</text>
+
+  <!-- 业务提交 + 踢，t=32s → x=630 -->
+  <text x="40" y="302" class="lbl">业务提交</text>
+  <circle cx="630" cy="297" r="9" fill="#F59E0B"/>
+  <text x="646" y="295" class="md" style="font-weight:600">事务提交：写入新行 #1042</text>
+  <text x="646" y="314" class="sm muted">紧接着「踢」一次投递任务</text>
+  <path d="M630 286 V242" stroke="#EA580C" stroke-width="2"/>
+  <path d="M630 236 l-6 9 h12z" fill="#EA580C"/>
+  <circle cx="630" cy="252" r="11" fill="#FFFFFF" stroke="#EA580C" stroke-width="2"/>
+  <path d="M625 247 l10 10 M635 247 l-10 10" stroke="#EA580C" stroke-width="2"/>
+  <text x="592" y="262" class="md fail" text-anchor="end" style="font-weight:700">抢锁失败 → return</text>
+
+  <!-- 新行在等：t=32 → t=45（下一次 beat） -->
+  <text x="40" y="378" class="lbl">新行 #1042</text>
+  <line x1="630" y1="372" x2="817" y2="372" stroke="#EA580C" stroke-width="2.5" stroke-dasharray="6 5"/>
+  <circle cx="630" cy="372" r="5" fill="#EA580C"/>
+  <text x="630" y="352" class="sm fail">没有人会再翻到它</text>
+  <circle cx="825" cy="372" r="9" fill="#16A34A"/>
+  <path d="M820 372 l4 4 l7 -8" stroke="#FFFFFF" stroke-width="2" fill="none"/>
+  <text x="825" y="352" class="md ok" text-anchor="middle" style="font-weight:700">下一次 beat 才发出</text>
+  <!-- 多等的时长 -->
+  <path d="M630 392 v8 M630 396 H825 M825 392 v8" stroke="#EA580C" stroke-width="1.5" fill="none"/>
+  <text x="727" y="416" class="sm fail" text-anchor="middle">白等 13 秒：A 放锁后还要等下一次 beat</text>
+
+  <!-- 时间轴 -->
+  <line x1="150" y1="440" x2="900" y2="440" stroke="#C9C6D8"/>
+  <g fill="#4F46E5">
+    <path d="M150 444 l-5 8 h10z"/><path d="M375 444 l-5 8 h10z"/><path d="M600 444 l-5 8 h10z"/><path d="M825 444 l-5 8 h10z"/>
+  </g>
+  <text x="150" y="470" class="sm muted" text-anchor="middle">0s</text>
+  <text x="375" y="470" class="sm muted" text-anchor="middle">15s</text>
+  <text x="600" y="470" class="sm muted" text-anchor="middle">30s</text>
+  <text x="825" y="470" class="sm muted" text-anchor="middle">45s</text>
+  <path d="M46 456 l-5 8 h10z" fill="#4F46E5"/>
+  <text x="58" y="465" class="sm muted">beat</text>
+
+  <!-- 三种翻不到的情况 -->
+  <text x="40" y="510" class="md" style="font-weight:700">A 翻不到新行的三种情况：</text>
+  <rect x="210" y="492" width="186" height="28" rx="14" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="303" y="511" class="sm" text-anchor="middle">① 这一遍最后一页已取完</text>
+  <rect x="406" y="492" width="290" height="28" rx="14" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="551" y="511" class="sm" text-anchor="middle" style="fill:#4338CA;font-weight:600">② 已进第二遍「失败过的端点」（本图）</text>
+  <rect x="706" y="492" width="164" height="28" rx="14" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="788" y="511" class="sm" text-anchor="middle">③ 60 秒预算用完</text>
+
+  <text x="920" y="548" class="foot" text-anchor="end">fastapi-react-admin · 单飞锁 · 示意</text>
+</svg>

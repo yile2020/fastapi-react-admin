@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="800" viewBox="0 0 960 800">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#4B4766"/>
+    </marker>
+    <marker id="ahf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#EA580C"/>
+    </marker>
+    <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#16A34A"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .nt{font-size:14px;font-weight:700}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .fail{fill:#C2410C}
+    .ok{fill:#15803D}
+    .foot{font-size:11px;fill:#A3A0B5}
+    .flow{stroke:#4B4766;stroke-width:1.6;fill:none}
+    .err{stroke:#EA580C;stroke-width:1.6;stroke-dasharray:5 4;fill:none}
+  </style>
+  <rect width="960" height="800" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">完整流程：主路径之外，每一条出错的路也要放锁</text>
+  <text x="40" y="80" class="sub">deliver_pending_single_flight 的结构；右边橙色的，是只有出错时才会走到的路径</text>
+
+  <!-- 触发 -->
+  <rect x="160" y="108" width="280" height="36" rx="18" fill="#F7F6FB" stroke="#C9C6D8"/>
+  <text x="300" y="131" class="md" text-anchor="middle">被触发：beat 每 15 秒 · 提交后踢一次</text>
+  <line x1="300" y1="144" x2="300" y2="170" class="flow" marker-end="url(#ah)"/>
+
+  <!-- ① 写便条 -->
+  <rect x="160" y="172" width="280" height="46" rx="10" fill="#FEF3C7" stroke="#F59E0B"/>
+  <text x="300" y="192" class="nt" text-anchor="middle">① 先写便条「要补跑」</text>
+  <text x="300" y="209" class="sm mono" text-anchor="middle" style="fill:#92400E">SET rerun 1（带过期时间）</text>
+  <line x1="300" y1="218" x2="300" y2="238" class="flow" marker-end="url(#ah)"/>
+
+  <!-- ② 抢锁 -->
+  <polygon points="300,240 420,278 300,316 180,278" fill="#FFFFFF" stroke="#4B4766" stroke-width="1.6"/>
+  <text x="300" y="275" class="nt" text-anchor="middle">② 再抢锁</text>
+  <text x="300" y="293" class="sm mono muted" text-anchor="middle">SET NX</text>
+  <line x1="420" y1="278" x2="498" y2="278" class="flow" marker-end="url(#ah)"/>
+  <text x="459" y="270" class="sm muted" text-anchor="middle">抢不到</text>
+  <rect x="500" y="252" width="420" height="52" rx="10" fill="#F7F6FB" stroke="#C9C6D8"/>
+  <text x="518" y="273" class="nt">返回 None，自己走人</text>
+  <text x="518" y="292" class="sm muted">便条留着：持锁的一方放锁之后会看到它</text>
+  <line x1="300" y1="316" x2="300" y2="342" class="flow" marker-end="url(#ah)"/>
+  <text x="310" y="334" class="sm muted">抢到</text>
+
+  <!-- ③ 撕便条 -->
+  <rect x="160" y="344" width="280" height="46" rx="10" fill="#FFFFFF" stroke="#4B4766" stroke-width="1.2"/>
+  <text x="300" y="364" class="nt" text-anchor="middle">③ 撕掉自己那张便条</text>
+  <text x="300" y="381" class="sm mono muted" text-anchor="middle">DEL rerun</text>
+  <line x1="300" y1="390" x2="300" y2="412" class="flow" marker-end="url(#ah)"/>
+
+  <!-- ④ 投递 -->
+  <rect x="160" y="414" width="280" height="56" rx="10" fill="#4F46E5"/>
+  <text x="300" y="438" class="nt" text-anchor="middle" style="fill:#FFFFFF">④ <tspan class="mono" style="fill:#FFFFFF">deliver_pending()</tspan></text>
+  <text x="300" y="458" class="sm" text-anchor="middle" style="fill:#E0E7FF">投递，最多 60 秒，没发完的留给下一轮</text>
+  <line x1="300" y1="470" x2="300" y2="492" class="flow" marker-end="url(#ah)"/>
+
+  <!-- ⑤ 放锁 -->
+  <rect x="160" y="494" width="280" height="46" rx="10" fill="#FFFFFF" stroke="#4B4766" stroke-width="1.2"/>
+  <text x="300" y="514" class="nt" text-anchor="middle">⑤ 放锁</text>
+  <text x="300" y="531" class="sm mono muted" text-anchor="middle">lock.release()</text>
+  <line x1="300" y1="540" x2="300" y2="560" class="flow" marker-end="url(#ah)"/>
+
+  <!-- ⑥ 取便条 -->
+  <polygon points="300,562 430,602 300,642 170,602" fill="#FFFFFF" stroke="#4B4766" stroke-width="1.6"/>
+  <text x="300" y="598" class="nt" text-anchor="middle">⑥ 取走便条</text>
+  <text x="300" y="616" class="sm muted" text-anchor="middle">跑的期间有人来过？</text>
+  <line x1="300" y1="642" x2="300" y2="672" class="flow" marker-end="url(#ah)"/>
+  <text x="310" y="662" class="sm muted">没有</text>
+  <rect x="230" y="674" width="140" height="36" rx="18" fill="#ECFDF3" stroke="#86EFAC"/>
+  <text x="300" y="697" class="nt ok" text-anchor="middle">结束</text>
+  <text x="300" y="734" class="sm muted" text-anchor="middle">已经是第 3 次补跑时不取便条：</text>
+  <text x="300" y="752" class="sm muted" text-anchor="middle">留给下一个持锁的，最多等到下一次 beat</text>
+
+  <!-- 回环：有人来过 → 再来一轮 -->
+  <path d="M170 602 H110 V195 H158" stroke="#16A34A" stroke-width="2" fill="none" marker-end="url(#aho)"/>
+  <text x="100" y="386" class="sm ok" text-anchor="end" style="font-weight:700">有人来过</text>
+  <text x="100" y="404" class="sm ok" text-anchor="end">→ 再来一轮</text>
+  <text x="100" y="422" class="sm muted" text-anchor="end">（最多补 3 轮）</text>
+
+  <!-- 出错的路 -->
+  <text x="500" y="336" class="md fail" style="font-weight:700">出错时：锁不能变成单点故障</text>
+
+  <path d="M440 367 H498" class="err" marker-end="url(#ahf)"/>
+  <rect x="500" y="346" width="420" height="52" rx="10" fill="#FFF7F0" stroke="#FDBA8C"/>
+  <text x="518" y="367" class="nt fail">①～③ 碰上 Redis 报错</text>
+  <text x="518" y="386" class="sm">拿到的锁尽量放掉，然后<tspan style="font-weight:700">不加锁照常投递</tspan></text>
+
+  <path d="M440 442 H498" class="err" marker-end="url(#ahf)"/>
+  <rect x="500" y="416" width="420" height="52" rx="10" fill="#FFF7F0" stroke="#FDBA8C"/>
+  <text x="518" y="437" class="nt fail">④ 抛异常 / 任务超时被取消</text>
+  <text x="518" y="456" class="sm">也要放锁、取便条；有便条就<tspan style="font-weight:700">另派一个任务</tspan>，再把异常抛出去</text>
+
+  <path d="M440 517 H498" class="err" marker-end="url(#ahf)"/>
+  <rect x="500" y="491" width="420" height="52" rx="10" fill="#FFF7F0" stroke="#FDBA8C"/>
+  <text x="518" y="512" class="nt fail">⑤ 放锁本身失败</text>
+  <text x="518" y="531" class="sm">锁已过期、网络断了，都只记 warning，<tspan style="font-weight:700">不盖掉本轮结果</tspan></text>
+
+  <rect x="500" y="572" width="420" height="88" rx="10" fill="#FFFBEB" stroke="#FCD34D"/>
+  <rect x="500" y="572" width="6" height="88" rx="3" fill="#F59E0B"/>
+  <text x="522" y="598" class="md" style="font-weight:700">Redis 不可用时，宁可不加锁照常投递</text>
+  <text x="522" y="622" class="sm">几轮重叠，最多是多试几次死端点；停发才是事故。</text>
+  <text x="522" y="644" class="sm">锁是优化，不能让它变成整条链路的单点故障。</text>
+
+  <text x="920" y="788" class="foot" text-anchor="end">fastapi-react-admin · 单飞锁 · webhook_delivery.py</text>
+</svg>

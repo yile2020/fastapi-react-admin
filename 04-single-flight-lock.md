@@ -36,6 +36,8 @@ return (result.rowcount or 0) == 1
 | 1 | 2 次（失败 2 次后本轮跳过） |
 | 4 | 8 次 |
 
+![不加锁时 4 轮重叠：同一个死端点挨 8 次超时](https://raw.githubusercontent.com/yile2020/fastapi-react-admin/blog/images/04-single-flight-1-overlap.png)
+
 白耗的是 worker 的时间，而且端点的「连续失败次数」涨得更快，更早被自动停用。所以要的是：**同一时刻只跑一轮**。这就是单飞（single-flight）。
 
 ---
@@ -62,6 +64,8 @@ finally:
 - 已经进了第二遍「最近失败过的端点」，新行的端点是正常的，不在这一遍里；
 - 60 秒预算用完了。
 
+![抢不到就走：刚提交的新行要等 A 放锁后的下一次 beat](https://raw.githubusercontent.com/yile2020/fastapi-react-admin/blog/images/04-single-flight-2-lost-kick.png)
+
 这时你这一脚一走，新推送就只能等下一次 beat —— 平白多等最多 15 秒。「提交后立刻踢一次」这个设计，在撞锁的时候被悄悄废掉了，没有任何报错。
 
 ---
@@ -85,6 +89,8 @@ B 的那一脚丢了。反过来，**先登记、再抢锁**：
 - B 写便条时 A 已经放锁了，B 自己就能抢到锁，自己跑。
 
 两种情况都不丢，最坏是多跑一轮。（唯一的例外是 A 已经在补最后一轮：便条留着不取，等下一个持锁的，也就是最多下一次 beat，见下面「补跑要有上限」。）
+
+![先抢锁再登记会丢；先登记再抢锁，两种交错都不丢](https://raw.githubusercontent.com/yile2020/fastapi-react-admin/blog/images/04-single-flight-3-order.png)
 
 ```python
 for round_no in range(1 + MAX_RERUNS):
@@ -150,6 +156,10 @@ async def _release_quietly(lock):
 
 三条背后是同一个判断：**Redis 不可用时，宁可不加锁照常投递**。几轮重叠，最多是多试几次死端点；停发才是事故。锁是优化，不能让它变成整条链路的单点故障。
 
+把主路径和这三条出错的路放在一起，就是整个函数：
+
+![单飞锁的完整流程：先写便条、再抢锁、投递、放锁、取便条，以及三条出错路径](https://raw.githubusercontent.com/yile2020/fastapi-react-admin/blog/images/04-single-flight-4-flow.png)
+
 ---
 
 ## 五、测试里踩的一个坑：`await` 写成了串行
@@ -172,6 +182,8 @@ await asyncio.sleep(0.1)          # 确保第一轮已经持锁、正在跑
 second = asyncio.create_task(deliver_pending_single_flight())
 return list(await asyncio.gather(first, second))
 ```
+
+![列表里的两个 await 是串行的；create_task 加 gather 才是真并发](https://raw.githubusercontent.com/yile2020/fastapi-react-admin/blog/images/04-single-flight-5-await.png)
 
 最后一共 8 条测试，跑在真 Redis 上。每一处关键代码都单独撤回过一次，看对应的测试会不会红：不加锁、不补跑、拿到锁不撕便条、Redis 挂了不兜底、补跑上限放大、出错不另派任务、Redis 中途失败不放锁、放锁只接 `LockError`、最后一轮也取走便条 —— 9 处撤回，各有测试变红。
 

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="490" viewBox="0 0 960 490">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .lbl{font-size:13px;font-weight:600}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .fail{fill:#C2410C}
+    .ok{fill:#15803D}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="490" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">测试里的坑：列表里的两个 await，是一个接一个求值的</text>
+  <text x="40" y="80" class="sub">想测「同时来两轮，只有一轮能跑」，第一版其实把两轮写成了串行</text>
+
+  <!-- ✕ 串行 -->
+  <rect x="24" y="100" width="912" height="168" rx="14" fill="#FFFAF6" stroke="#FAD7C0"/>
+  <text x="44" y="130" class="md fail" style="font-weight:700">✕</text>
+  <text x="64" y="130" class="md mono">return [await first, await deliver_pending_single_flight()]</text>
+
+  <text x="44" y="168" class="lbl">第 1 个 await</text>
+  <rect x="190" y="148" width="330" height="30" rx="7" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="355" y="168" class="md" text-anchor="middle">第 1 轮：抢到锁、投递、放锁</text>
+
+  <text x="44" y="212" class="lbl">第 2 个 await</text>
+  <line x1="520" y1="140" x2="520" y2="230" stroke="#4B4766" stroke-dasharray="4 4"/>
+  <text x="508" y="212" class="sm muted" text-anchor="end">要等第 1 个返回，才开始求值 →</text>
+  <rect x="520" y="192" width="330" height="30" rx="7" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="685" y="212" class="md" text-anchor="middle">第 2 轮：锁已经放了 → 抢到 → 照常跑</text>
+
+  <text x="44" y="254" class="md fail" style="font-weight:700">断言「另一个返回 None」变红</text>
+  <text x="246" y="254" class="md muted">—— 不是锁写错了，是测试根本没并发</text>
+
+  <!-- ✓ 并发 -->
+  <rect x="24" y="288" width="912" height="168" rx="14" fill="#F6FCF8" stroke="#BBE5C8"/>
+  <text x="44" y="318" class="md ok" style="font-weight:700">✓</text>
+  <text x="64" y="318" class="md mono">first, second = create_task(…), create_task(…);  await gather(first, second)</text>
+
+  <text x="44" y="356" class="lbl">任务 first</text>
+  <rect x="190" y="336" width="330" height="30" rx="7" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="355" y="356" class="md" text-anchor="middle">第 1 轮：抢到锁、投递、放锁</text>
+
+  <text x="44" y="400" class="lbl">任务 second</text>
+  <path d="M190 412 v6 M190 415 H240 M240 412 v6" stroke="#6B6880" fill="none"/>
+  <text x="190" y="434" class="sm muted">先 sleep 0.1 秒，确保第 1 轮已经持锁</text>
+  <rect x="240" y="380" width="100" height="30" rx="7" fill="#FFF1E8" stroke="#EA580C"/>
+  <text x="290" y="400" class="md fail" text-anchor="middle">抢锁失败</text>
+  <text x="352" y="400" class="md fail" style="font-weight:700">→ 返回 None</text>
+  <text x="450" y="400" class="sm muted">（第 1 轮还持着锁）</text>
+
+  <text x="600" y="434" class="md ok" style="font-weight:700">断言通过：两轮真的同时在跑</text>
+
+  <text x="920" y="478" class="foot" text-anchor="end">fastapi-react-admin · 单飞锁 · test_webhook_single_flight.py</text>
+</svg>

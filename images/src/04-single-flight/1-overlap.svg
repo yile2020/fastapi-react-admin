@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .lbl{font-size:14px;font-weight:600}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .fail{fill:#C2410C}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="500" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">不加锁：beat 每 15 秒派一轮，一轮却能跑 60 秒</text>
+  <text x="40" y="80" class="sub">同一个死端点每次要等满 15 秒超时；每一轮各记各的「失败 2 次就跳过」，互相看不见</text>
+
+  <!-- 4 轮同时在跑的区间：45–60s -->
+  <line x1="445" y1="128" x2="445" y2="350" stroke="#4F46E5" stroke-opacity="0.35" stroke-dasharray="3 3"/>
+  <line x1="550" y1="128" x2="550" y2="350" stroke="#4F46E5" stroke-opacity="0.35" stroke-dasharray="3 3"/>
+  <text x="497.5" y="120" class="sm" text-anchor="middle" style="fill:#4F46E5;font-weight:600">4 轮同时在跑</text>
+
+  <!-- 第 1–4 轮：起点 0 / 15 / 30 / 45 秒，每轮 60 秒；7px = 1s -->
+  <g>
+    <text x="40" y="163" class="lbl">第 1 轮</text>
+    <rect x="130" y="140" width="420" height="36" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+    <rect x="144" y="144" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="196.5" y="163" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <rect x="270" y="144" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="322.5" y="163" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <text x="390" y="163" class="sm muted">本轮之后跳过它</text>
+  </g>
+  <g>
+    <text x="40" y="215" class="lbl">第 2 轮</text>
+    <rect x="235" y="192" width="420" height="36" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+    <rect x="249" y="196" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="301.5" y="215" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <rect x="375" y="196" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="427.5" y="215" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <text x="495" y="215" class="sm muted">本轮之后跳过它</text>
+  </g>
+  <g>
+    <text x="40" y="267" class="lbl">第 3 轮</text>
+    <rect x="340" y="244" width="420" height="36" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+    <rect x="354" y="248" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="406.5" y="267" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <rect x="480" y="248" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="532.5" y="267" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <text x="600" y="267" class="sm muted">本轮之后跳过它</text>
+  </g>
+  <g>
+    <text x="40" y="319" class="lbl">第 4 轮</text>
+    <rect x="445" y="296" width="420" height="36" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+    <rect x="459" y="300" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="511.5" y="319" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <rect x="585" y="300" width="105" height="28" rx="6" fill="#FFF1E8" stroke="#EA580C"/>
+    <text x="637.5" y="319" class="sm fail" text-anchor="middle">✕ 超时 15s</text>
+    <text x="705" y="319" class="sm muted">本轮之后跳过它</text>
+  </g>
+
+  <rect x="445" y="128" width="105" height="222" rx="6" fill="#4F46E5" fill-opacity="0.08"/>
+
+  <!-- 时间轴 + beat -->
+  <line x1="130" y1="352" x2="872" y2="352" stroke="#C9C6D8"/>
+  <g fill="#4F46E5">
+    <path d="M130 356 l-5 8 h10z"/><path d="M235 356 l-5 8 h10z"/><path d="M340 356 l-5 8 h10z"/>
+    <path d="M445 356 l-5 8 h10z"/><path d="M550 356 l-5 8 h10z"/><path d="M655 356 l-5 8 h10z"/>
+    <path d="M760 356 l-5 8 h10z"/><path d="M865 356 l-5 8 h10z"/>
+  </g>
+  <g class="sm muted" text-anchor="middle">
+    <text x="130" y="382" class="sm muted">0s</text><text x="235" y="382" class="sm muted">15s</text>
+    <text x="340" y="382" class="sm muted">30s</text><text x="445" y="382" class="sm muted">45s</text>
+    <text x="550" y="382" class="sm muted">60s</text><text x="655" y="382" class="sm muted">75s</text>
+    <text x="760" y="382" class="sm muted">90s</text><text x="865" y="382" class="sm muted">105s</text>
+  </g>
+  <path d="M46 368 l-5 8 h10z" fill="#4F46E5"/>
+  <text x="58" y="377" class="sm muted">beat</text>
+
+  <!-- 结论 -->
+  <rect x="40" y="408" width="290" height="58" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="58" y="432" style="font-size:15px;font-weight:700">只跑 1 轮</text>
+  <text x="58" y="454" style="font-size:13px" class="muted">死端点挨 2 次超时，之后本轮跳过它</text>
+  <path d="M342 437 h22" stroke="#C9C6D8" stroke-width="2"/><path d="M364 437 l-7 -5 v10z" fill="#C9C6D8"/>
+  <rect x="376" y="408" width="544" height="58" rx="10" fill="#FFF1E8" stroke="#FDBA8C"/>
+  <text x="394" y="432" style="font-size:15px;font-weight:700" class="fail">4 轮重叠：同一个死端点挨 8 次超时</text>
+  <text x="394" y="454" style="font-size:13px" class="muted">白占 worker 的时间；端点的连续失败次数涨得更快，更早被自动停用</text>
+
+  <text x="920" y="490" class="foot" text-anchor="end">fastapi-react-admin · 单飞锁 · 示意</text>
+</svg>

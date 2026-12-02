@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#4B4766"/>
+    </marker>
+    <marker id="ahf" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#EA580C"/>
+    </marker>
+    <marker id="aho" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#16A34A"/>
+    </marker>
+    <!-- 便条 -->
+    <g id="note">
+      <path d="M-13 -10 h20 l6 6 v14 h-26z" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5"/>
+      <path d="M7 -10 v6 h6" fill="none" stroke="#D97706" stroke-width="1.5"/>
+      <path d="M-8 -3 h12 M-8 2 h14" stroke="#D97706" stroke-width="1.2"/>
+    </g>
+  </defs>
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .act{font-size:13px;font-weight:700}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .fail{fill:#C2410C}
+    .ok{fill:#15803D}
+    .foot{font-size:11px;fill:#A3A0B5}
+    .life{stroke:#D5D2E2;stroke-width:1.5;stroke-dasharray:4 4}
+    .msg{stroke:#4B4766;stroke-width:1.6;fill:none}
+  </style>
+  <rect width="960" height="640" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">顺序决定会不会丢：先登记「要补跑」，再抢锁</text>
+  <text x="40" y="80" class="sub">A 是正在跑的一轮，B 是撞上锁的那一脚；两边对着同一个 Redis 交错执行</text>
+
+  <!-- ================= 左：先抢锁，失败了再登记 ================= -->
+  <rect x="24" y="100" width="444" height="470" rx="14" fill="#FFFAF6" stroke="#FAD7C0"/>
+  <rect x="44" y="114" width="226" height="30" rx="15" fill="#FFF1E8" stroke="#FDBA8C"/>
+  <text x="157" y="134" class="md fail" text-anchor="middle" style="font-weight:700">✕ 先抢锁，失败了再登记</text>
+
+  <rect x="39" y="160" width="110" height="34" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="94" y="182" class="act" text-anchor="middle">A（持锁）</text>
+  <rect x="191" y="160" width="110" height="34" rx="8" fill="#F7F6FB" stroke="#C9C6D8"/>
+  <text x="246" y="182" class="act" text-anchor="middle">Redis</text>
+  <rect x="343" y="160" width="110" height="34" rx="8" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="398" y="182" class="act" text-anchor="middle">B（来踢）</text>
+  <line x1="94" y1="194" x2="94" y2="398" class="life"/>
+  <line x1="246" y1="194" x2="246" y2="545" class="life"/>
+  <line x1="398" y1="194" x2="398" y2="545" class="life"/>
+
+  <text x="322" y="236" class="md" text-anchor="middle">① 抢锁</text>
+  <line x1="396" y1="246" x2="250" y2="246" class="msg" marker-end="url(#ah)"/>
+  <text x="322" y="266" class="sm fail" text-anchor="middle">失败：A 还持着锁</text>
+
+  <text x="170" y="306" class="md" text-anchor="middle">② 跑完，放锁</text>
+  <line x1="96" y1="316" x2="242" y2="316" class="msg" marker-end="url(#ah)"/>
+
+  <text x="170" y="366" class="md" text-anchor="middle">③ 查便条</text>
+  <line x1="96" y1="376" x2="242" y2="376" class="msg" marker-end="url(#ah)"/>
+  <text x="170" y="396" class="sm muted" text-anchor="middle">没有 → 结束</text>
+  <rect x="84" y="404" width="20" height="20" rx="4" fill="#4B4766"/>
+  <text x="94" y="444" class="sm muted" text-anchor="middle">A 走了</text>
+
+  <text x="322" y="466" class="md" text-anchor="middle">④ 写便条</text>
+  <line x1="396" y1="476" x2="262" y2="476" class="msg" marker-end="url(#ah)"/>
+  <use href="#note" x="246" y="476"/>
+  <text x="246" y="510" class="sm fail" text-anchor="middle" style="font-weight:700">没人会再看这张便条</text>
+  <text x="246" y="530" class="sm fail" text-anchor="middle">这一脚丢了，新行等下一次 beat</text>
+
+  <!-- ================= 右：先登记，再抢锁 ================= -->
+  <rect x="492" y="100" width="444" height="470" rx="14" fill="#F6FCF8" stroke="#BBE5C8"/>
+  <rect x="512" y="114" width="196" height="30" rx="15" fill="#ECFDF3" stroke="#86EFAC"/>
+  <text x="610" y="134" class="md ok" text-anchor="middle" style="font-weight:700">✓ 先登记，再抢锁</text>
+
+  <rect x="507" y="160" width="110" height="34" rx="8" fill="#EEF0FF" stroke="#A5B4FC"/>
+  <text x="562" y="182" class="act" text-anchor="middle">A（持锁）</text>
+  <rect x="659" y="160" width="110" height="34" rx="8" fill="#F7F6FB" stroke="#C9C6D8"/>
+  <text x="714" y="182" class="act" text-anchor="middle">Redis</text>
+  <rect x="811" y="160" width="110" height="34" rx="8" fill="#FFFBEB" stroke="#FCD34D"/>
+  <text x="866" y="182" class="act" text-anchor="middle">B（来踢）</text>
+  <line x1="562" y1="194" x2="562" y2="545" class="life"/>
+  <line x1="714" y1="194" x2="714" y2="545" class="life"/>
+  <line x1="866" y1="194" x2="866" y2="345" class="life"/>
+
+  <text x="790" y="236" class="md" text-anchor="middle">① 先写便条</text>
+  <line x1="864" y1="246" x2="730" y2="246" class="msg" marker-end="url(#ah)"/>
+  <use href="#note" x="714" y="246"/>
+
+  <text x="790" y="296" class="md" text-anchor="middle">② 再抢锁</text>
+  <line x1="864" y1="306" x2="718" y2="306" class="msg" marker-end="url(#ah)"/>
+  <text x="790" y="326" class="sm muted" text-anchor="middle">失败 → return，便条留着</text>
+  <rect x="856" y="352" width="20" height="20" rx="4" fill="#4B4766"/>
+  <text x="866" y="392" class="sm muted" text-anchor="middle">B 走了</text>
+
+  <text x="638" y="366" class="md" text-anchor="middle">③ 跑完，放锁</text>
+  <line x1="564" y1="376" x2="710" y2="376" class="msg" marker-end="url(#ah)"/>
+
+  <text x="638" y="426" class="md" text-anchor="middle">④ 取走便条</text>
+  <line x1="564" y1="436" x2="698" y2="436" class="msg" marker-end="url(#ah)"/>
+  <use href="#note" x="714" y="436"/>
+  <text x="638" y="456" class="sm ok" text-anchor="middle" style="font-weight:700">有！</text>
+  <path d="M562 470 v42" stroke="#16A34A" stroke-width="2" marker-end="url(#aho)" fill="none"/>
+  <rect x="582" y="482" width="234" height="44" rx="10" fill="#ECFDF3" stroke="#86EFAC"/>
+  <text x="699" y="500" class="md ok" text-anchor="middle" style="font-weight:700">A 再跑一轮</text>
+  <text x="699" y="518" class="sm muted" text-anchor="middle">新行 #1042 这一轮就发出去</text>
+
+  <!-- 结论 -->
+  <text x="40" y="598" class="md" style="font-weight:700">另一种交错也不丢：</text>
+  <text x="168" y="598" class="md">B 写便条时 A 已经放锁 → B 自己就抢得到锁、自己跑。最坏只是多跑一轮。</text>
+
+  <text x="920" y="628" class="foot" text-anchor="end">fastapi-react-admin · 单飞锁</text>
+</svg>
