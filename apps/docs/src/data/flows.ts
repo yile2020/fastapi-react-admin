@@ -200,6 +200,37 @@ export const flows = {
     },
   },
   /**
+   * plugin/open/service/webhook_delivery.py 的 deliver_pending_single_flight（每轮：set RERUN_KEY → lock.acquire →
+   * delete RERUN_KEY → deliver_pending → _release_and_take_rerun）。分支对应三处 except：RedisError（前三步）、
+   * BaseException（投递时）、_release_and_take_rerun 删到登记就再来一轮（最多 MAX_RERUNS = 3，最后一轮 take=False）
+   */
+  webhookSingleFlight: {
+    zh: {
+      steps: [
+        { name: '登记补跑', sub: '写进 Redis' },
+        { name: '抢锁', sub: '带过期时间', branch: { when: '抢不到', name: '直接返回', sub: '登记留给对方' } },
+        { name: '撤掉登记', sub: '由本轮兑现', branch: { when: 'Redis 报错', name: '不加锁照发', sub: '锁先放掉' } },
+        { name: '投递', sub: '最多 60 秒', branch: { when: '抛错 · 超时', name: '照样放锁', sub: '并按登记补派' } },
+        { name: '放锁', sub: '失败只记日志' },
+        { name: '取走登记', sub: '有人来过？', branch: { when: '有', name: '再跑一轮', sub: '最多补 3 轮', tone: 'ok' as const } },
+      ],
+      end: { name: '结束', sub: '没人来过' },
+      caption: '「Redis 报错」指前三步里任何一步。补满 3 轮后不再取登记，留给下一个抢到锁的。Redis 不可用时宁可不加锁：几轮重叠只是多试几次挂掉的地址，停发才是事故',
+    },
+    en: {
+      steps: [
+        { name: 'Record a rerun', sub: 'A mark in Redis' },
+        { name: 'Take the lock', sub: 'With an expiry', branch: { when: 'Taken', name: 'Return', sub: 'Mark left for the holder' } },
+        { name: 'Clear the mark', sub: 'This round covers it', branch: { when: 'Redis error', name: 'Deliver unlocked', sub: 'Release what was taken' } },
+        { name: 'Deliver', sub: 'At most 60 s', branch: { when: 'Error · timeout', name: 'Still released', sub: 'A mark starts a new task' } },
+        { name: 'Release', sub: 'Failures only logged' },
+        { name: 'Take the mark', sub: 'Anyone call meanwhile?', branch: { when: 'Yes', name: 'Run once more', sub: 'Up to 3 extra rounds', tone: 'ok' as const } },
+      ],
+      end: { name: 'Done', sub: 'Nobody called' },
+      caption: '"Redis error" means any of the first three steps. After the 3rd extra round the mark is left for whoever takes the lock next. With Redis down, delivery goes on without the lock: overlapping rounds only retry a dead endpoint a few more times, while stopping delivery would be an outage',
+    },
+  },
+  /**
    * 每个请求：common/security/jwt.py 的 get_current_user（账号 status → 部门 status → 角色全停）
    * → rbac.py 的 rbac_verify（有启用角色 → 角色挂了菜单 → 非 GET 要 is_staff → 接口权限码）；超管在 rbac_verify 第一步放行
    */

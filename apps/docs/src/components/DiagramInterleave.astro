@@ -1,0 +1,112 @@
+---
+/**
+ * 「两种写法、同一段交错」的对比图：每种写法一张卡，卡里两条泳道（A / B），步骤按发生先后往下排，
+ * 落在执行它的那一方的泳道里 —— 一眼看出两边是怎么交错的、哪一步之后东西丢了。
+ * 用在并发护栏的说明里（单飞锁「先登记再抢锁」）。卡片宽度够时左右并排，不够时上下叠。
+ *
+ * 文字全部走 props，数据放 `src/data/interleave.ts`（中英文各一份），页面里只写一行 —— 原因见 DiagramRequestFlow。
+ */
+interface Step {
+  /** 谁做的这一步：'a' 落左泳道，'b' 落右泳道 */
+  who: 'a' | 'b'
+  text: string
+  note?: string
+  /** 这一步就是出事 / 兑现的那一步 */
+  tone?: 'bad' | 'ok'
+}
+interface Case {
+  tone: 'bad' | 'good'
+  title: string
+  steps: Step[]
+  outcome: string
+}
+interface Props {
+  lanes: { a: string; b: string }
+  cases: Case[]
+  caption?: string
+}
+const { lanes, cases, caption } = Astro.props
+---
+
+<figure class="race not-content">
+  <div class="race-cases">
+    {cases.map((c) => (
+      <section class:list={['race-case', `race-case--${c.tone}`]}>
+        <header>
+          <span class="race-mark" aria-hidden="true">{c.tone === 'good' ? '✓' : '✕'}</span>
+          <strong>{c.title}</strong>
+        </header>
+        <div class="race-lanes" aria-hidden="true">
+          <span data-who="a">{lanes.a}</span>
+          <span data-who="b">{lanes.b}</span>
+        </div>
+        <ol>
+          {c.steps.map((s) => (
+            <li data-who={s.who} class:list={{ 'race-step--bad': s.tone === 'bad', 'race-step--ok': s.tone === 'ok' }}>
+              <span class="race-who">{s.who === 'a' ? lanes.a : lanes.b}</span>
+              <strong>{s.text}</strong>
+              {s.note && <small>{s.note}</small>}
+            </li>
+          ))}
+        </ol>
+        <p class="race-out">{c.outcome}</p>
+      </section>
+    ))}
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>
+
+<style>
+  .race { margin: 1.75rem 0; container-type: inline-size }
+  .race-cases { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) }
+  @container (min-width: 40rem) {
+    .race-cases { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  }
+
+  /* 颜色只用两种语义色：橙 = 会丢，绿 = 不丢。紫色只给 A 那条泳道（持锁的一方） */
+  .race-case--bad { --tone: var(--sl-color-orange); --tone-low: var(--sl-color-orange-low); --tone-high: var(--sl-color-orange-high) }
+  .race-case--good { --tone: var(--sl-color-green); --tone-low: var(--sl-color-green-low); --tone-high: var(--sl-color-green-high) }
+  .race-case {
+    display: flex; flex-direction: column; min-width: 0; padding: 0.85rem 0.9rem 0.95rem;
+    border-radius: 0.9rem; box-shadow: inset 0 0 0 1px var(--line-strong);
+    background: color-mix(in oklab, var(--tone) 4%, transparent);
+  }
+  header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem }
+  .race-mark {
+    display: grid; place-items: center; flex: none; width: 1.35rem; height: 1.35rem; border-radius: 999px;
+    font-size: var(--fs-2xs); font-weight: var(--fw-semibold); color: var(--tone-high); background: var(--tone-low);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 55%, transparent);
+  }
+  header strong { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--tone-high); line-height: 1.4 }
+
+  /* 两条泳道：表头一行，步骤按先后往下排，各落在自己那一列；中间一条虚线是两边共享的 Redis */
+  .race-lanes, ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.4rem }
+  .race-lanes { margin-bottom: 0.5rem }
+  .race-lanes span { font-size: var(--fs-2xs); font-weight: var(--fw-semibold); line-height: 1.4; color: var(--sl-color-gray-3) }
+  .race-lanes span[data-who='a'] { color: var(--sl-color-accent-high) }
+  ol { position: relative; list-style: none; margin: 0; padding: 0; row-gap: 0.5rem; flex: 1; align-content: start }
+  ol::before {
+    content: ''; position: absolute; top: -0.25rem; bottom: -0.25rem; left: 50%;
+    border-left: 1px dashed var(--line-strong);
+  }
+  li {
+    position: relative; min-width: 0; margin: 0; grid-column: 1;
+    display: flex; flex-direction: column; gap: 0.1rem; padding: 0.45rem 0.6rem 0.45rem 0.7rem;
+    border-radius: 0.55rem; background: var(--sl-color-black);
+    box-shadow: inset 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--sl-color-accent);
+  }
+  li[data-who='b'] { grid-column: 2; box-shadow: inset 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--sl-color-gray-4) }
+  /* 泳道名在表头已经有了；只给读屏留着 */
+  .race-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  li strong { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--sl-color-white); line-height: 1.4 }
+  li small { font-size: var(--fs-2xs); line-height: 1.5; color: var(--sl-color-gray-3) }
+  li.race-step--bad, li.race-step--ok { background: var(--tone-low) }
+  li.race-step--bad small, li.race-step--ok small { color: var(--tone-high); font-weight: var(--fw-semibold) }
+
+  .race-out {
+    margin: 0.85rem 0 0; padding: 0.5rem 0.7rem; border-radius: 0.6rem;
+    border: 1px dashed var(--tone); background: var(--tone-low);
+    font-size: var(--fs-sm); line-height: 1.5; color: var(--tone-high);
+  }
+  figcaption { margin-top: 0.9rem; text-align: center; font-size: var(--fs-sm); color: var(--sl-color-gray-3) }
+</style>

@@ -9,6 +9,8 @@ import shot from '../../../../../../docs/screenshots/open-app.png'
 import ProductShot from '../../../components/ProductShot.astro'
 import DiagramFlow from '../../../components/DiagramFlow.astro'
 import { flows } from '../../../data/flows'
+import DiagramInterleave from '../../../components/DiagramInterleave.astro'
+import { interleave } from '../../../data/interleave'
 
 让别的系统（HR、财务、数据仓库……）安全地从这里拉取用户和部门：每个对接系统发一对密钥（AK / SK），每次请求都签名；数据变了还能主动推送（Webhook）。对方用的是一组单独的、承诺长期兼容的接口 `/api/open/v1`，后台内部接口怎么改都不影响它。由能力开放插件（`plugin/open`）提供。
 
@@ -200,6 +202,10 @@ nonce 存活时间是窗口的两倍，所以窗口内的重放一定撞上 nonc
 
 到点的投递由后台任务一轮一轮地发：每 15 秒一轮，写了新事件的操作提交后也会立刻补一轮。**同一时刻只跑一轮，一轮跑满 60 秒就不再开始新的投递**（正在发的那一条会发完），没发完的留给下一轮；没出过错的端点先发，最近失败过的排在后面。所以一个挂掉的接收地址最多拖慢它自己，不会让别的应用的推送排队。
 
+「同一时刻只跑一轮」靠的是 Redis 里的一把锁，每一轮按下面的顺序走：
+
+<DiagramFlow {...flows.webhookSingleFlight.zh} />
+
 <details>
 <summary>实现细节：时间预算、端点公平、单飞锁</summary>
 
@@ -207,6 +213,10 @@ nonce 存活时间是窗口的两倍，所以窗口内的重放一定撞上 nonc
 - **端点公平**：先取端点连续失败次数为 0 的投递，再取其余；同一批里按端点轮流发，同一个端点在本轮失败 2 次就跳过到下一轮。
 - **单飞锁**：每轮投递要先拿到 Redis 里的一把锁，拿不到说明另一轮正在跑。拿不到锁的那次先登记「要补跑」再去抢锁，正在跑的那一轮放锁后看到登记就再跑一轮（最多补 3 轮），所以「提交后立刻投递」不会因为撞上锁而多等 15 秒。锁带过期时间，worker 中途退出也会自动释放；Redis 不可用时不加锁照常投递。
 - 同一条投递发之前要先在数据库里抢占（看 UPDATE 的行数），所以即使有两轮同时跑，**同一条也不会发两遍**。锁省掉的是重复试同一个死端点的时间。
+
+单飞锁的关键是**先登记、再抢锁**，顺序反过来，撞上锁的那次投递就会丢：
+
+<DiagramInterleave {...interleave.singleFlight.zh} />
 
 代码：[`webhook_delivery.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/plugin/open/service/webhook_delivery.py) 的 `deliver_pending` 和 `deliver_pending_single_flight`。
 

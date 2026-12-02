@@ -9,6 +9,8 @@ import shot from '../../../../../../../docs/screenshots/open-app.png'
 import ProductShot from '../../../../components/ProductShot.astro'
 import DiagramFlow from '../../../../components/DiagramFlow.astro'
 import { flows } from '../../../../data/flows'
+import DiagramInterleave from '../../../../components/DiagramInterleave.astro'
+import { interleave } from '../../../../data/interleave'
 
 Let other systems (HR, finance, a data warehouse…) pull users and departments from here safely: each connected system gets its own key pair (AK / SK), every request is signed, and changes can be pushed to them as webhooks. They call a separate set of APIs, `/api/open/v1`, that carries a long-term compatibility promise — internal back-office APIs can change without affecting them. Provided by the open API plugin (`plugin/open`).
 
@@ -192,6 +194,10 @@ A 2xx answer within 15 seconds counts as success. A 3xx answer is a failure, and
 
 Due deliveries go out in rounds: one every 15 seconds, plus one right after any commit that records a new event. **Only one round runs at a time, and after 60 seconds a round stops starting new deliveries** (the one already in flight finishes). Whatever is left waits for the next round. Endpoints with no recent failures go first, and recently failing ones go last, so a dead receiver mostly slows itself down instead of making other applications wait.
 
+"Only one round at a time" is enforced by a lock in Redis. Each round goes through these steps:
+
+<DiagramFlow {...flows.webhookSingleFlight.en} />
+
 <details>
 <summary>Implementation details: time budget, endpoint fairness, single-flight lock</summary>
 
@@ -199,6 +205,10 @@ Due deliveries go out in rounds: one every 15 seconds, plus one right after any 
 - **Endpoint fairness:** deliveries for endpoints with zero consecutive failures are fetched first, then the rest. Within a batch, endpoints take turns, and an endpoint that fails twice in a round is skipped until the next round.
 - **Single-flight lock:** a round has to take a Redis lock first. If the lock is taken, another round is already running. The caller then records a rerun request and tries the lock; the running round, after releasing the lock, sees the request and runs once more (up to 3 extra rounds). A commit that bumps into the lock therefore doesn't wait 15 seconds for the next scheduled round. The lock expires on its own if a worker dies, and if Redis is unavailable delivery continues without the lock.
 - Each delivery is claimed in the database before sending (the UPDATE row count decides), so even two overlapping rounds **never send the same delivery twice**. The lock only saves time that would be spent retrying the same dead endpoint.
+
+The key to the single-flight lock is **record first, then try the lock**. In the opposite order, the call that hits the lock can be lost:
+
+<DiagramInterleave {...interleave.singleFlight.en} />
 
 Code: `deliver_pending` and `deliver_pending_single_flight` in [`webhook_delivery.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/plugin/open/service/webhook_delivery.py).
 
