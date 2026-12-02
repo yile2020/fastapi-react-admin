@@ -30,8 +30,9 @@
 | `01-react-activity-tabs.md` | 用 React 19.2 的 `<Activity>` 做多页签保活，我踩了 6 个坑 | `packages/platform/src/shell/` 分册 |
 | `02-snowflake-id-precision.md` | 雪花 ID 丢精度不只在 JSON.parse：我在一个中后台里找到了 5 个出口 | 硬纪律 6、`packages/api` 分册 |
 | `03-data-scope-in-dao.md` | FastAPI 做后台，怎么控制「看到哪些行」？别给每个接口加 Depends，把数据权限放进 DAO 基类 | `common/security` 分册、`data_scope.py`（以源码和测试为准，分册里「配错规则放行」那段已过时） |
+| `04-single-flight-lock.md` | 单飞锁不只是一句 SET NX：一个 Webhook 投递任务里，被挡下的那一次去哪了 | `plugin/open` 分册「单飞」一节、`webhook_delivery.py`、`test_webhook_single_flight.py`（⚠️ 等 #486 合进 main 再发） |
 
-建议发布顺序：00 → 01 → 02 → 03。00 的「系列文章」一节和 01、02 的文末，发布后补上掘金链接。
+建议发布顺序：00 → 01 → 02 → 03 → 04。00 的「系列文章」一节和 01、02 的文末，发布后补上掘金链接。
 
 ## 待写（按话题性排序）
 
