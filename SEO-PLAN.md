@@ -116,6 +116,16 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
   `getting-started/introduction/`（检查时显示**已收录**，报告还没更新到）· `getting-started/quick-start/` · `features/overview/` ·
   `features/rbac/` · `features/data-permissions/` · `features/multi-tab/` · `features/approval-workflow/` · `features/ai-assistant/` ·
   `features/open-api/` · `features/databases/`。下一批（隔一两天）：其余 `features/*`、`guides/*`、`reference/faq/`，再轮到 `/en/` 那一份
+- **Bing（12/03 登录后台补看）**：11/19–11/30 共 1 次展示、0 点击；Site Explorer 显示已收录 1（比 `site:` 搜到的 5 条落后）。
+  `sitemap-index.xml` 是 Success，但「发现的网址」只有 1～2 个 —— 读了索引文件、没往下读子地图。
+  当天做了两件事：**「网址提交」一次提交了站点地图里全部 64 个网址**（每天额度 100，提交后剩 36）；**单独补交 `sitemap-0.xml`**（状态 Processing）
+- **百度（12/03 登录后台补看）**：**索引量 11/25 从 2 掉到 0**，之后一直是 0；点击、展现都是 0；抓取异常 0 条。
+  robots.txt 正常（只放行 `/docs/`），用 Baiduspider 的 UA 请求文档页返回 200。掉到 0 的原因后台看不出来
+  （之前收的是哪两页没记录；一种可能是收的是被 robots 挡住的根路径页面，百度重读 robots 后去掉了 —— 推测，没验证）。
+  能用的提交方式：API 推送返回 `over quota`（额度 0，填备案号前大概率一直是 0）· 快速抓取「暂无权限」·
+  「百度收录 Skill」只给 Agent 平台生成的 HTML，拿普通站点去提交会被关停，**别用** ·
+  「抓取诊断」每周 70 次，`docs/getting-started/introduction/` 抓取成功；但**每点一次都要过一次滑块验证**，其余没做
+- **服务器上的国内文档站落后了**：`fra.wubunan.com/docs/sitemap-0.xml` 只有 60 个网址，GitHub Pages 那份是 64 个 —— 该重新拉一次包了
 - **Bing 比 Google 先动**：sitemap 在 Bing 是 Success，已经收了至少 5 页
 - Google 搜 `fastapi react admin`，第 1 名是一个同名的别人的仓库（`googlb/fastapi-react-admin`，1 星）；第 2 名是我们的系统介绍文章（标题「一个FastAPI + React 19 的中后台底座是怎么搭起来的」，是哪个平台的那份没核对）；GitHub 仓库和文档站都不在第一页，第一页上还有 zread（还是旧名 `yilecoding`）和几个聚合站
 
