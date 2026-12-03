@@ -112,6 +112,10 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
 
 结论：
 - **Google 卡在站点地图上**：两张 sitemap 两周都没被读，只靠手动请求进了 2 页。下一步是用「网址检查 → 请求编入索引」手动推几页重要的（每天 10 个左右），先推功能页
+- **12/03 当天已在 Google「网址检查」里请求编入索引 10 页**（全部成功，没碰到配额）：
+  `getting-started/introduction/`（检查时显示**已收录**，报告还没更新到）· `getting-started/quick-start/` · `features/overview/` ·
+  `features/rbac/` · `features/data-permissions/` · `features/multi-tab/` · `features/approval-workflow/` · `features/ai-assistant/` ·
+  `features/open-api/` · `features/databases/`。下一批（隔一两天）：其余 `features/*`、`guides/*`、`reference/faq/`，再轮到 `/en/` 那一份
 - **Bing 比 Google 先动**：sitemap 在 Bing 是 Success，已经收了至少 5 页
 - Google 搜 `fastapi react admin`，第 1 名是一个同名的别人的仓库（`googlb/fastapi-react-admin`，1 星）；第 2 名是我们的系统介绍文章（标题「一个FastAPI + React 19 的中后台底座是怎么搭起来的」，是哪个平台的那份没核对）；GitHub 仓库和文档站都不在第一页，第一页上还有 zread（还是旧名 `yilecoding`）和几个聚合站
 
