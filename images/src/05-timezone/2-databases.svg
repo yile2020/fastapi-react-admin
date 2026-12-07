@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640" viewBox="0 0 960 640">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .h{font-size:14px;font-weight:700}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .ok{fill:#15803D}
+    .bad{fill:#C2410C}
+    .warn{fill:#92400E}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="640" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">三种数据库实测：存瞬间的两个全对，MySQL 有三个坑</text>
+  <text x="40" y="80" class="sub">用项目自己的 TimeZone 列类型，在三种库上写进去再读出来，比读回来的瞬间和写进去的是不是同一个</text>
+
+  <!-- 表头 -->
+  <rect x="40" y="100" width="880" height="40" rx="8" fill="#F1EFFA"/>
+  <text x="56" y="125" class="h">实测项</text>
+  <text x="400" y="125" class="h" text-anchor="middle">PostgreSQL</text>
+  <text x="610" y="125" class="h" text-anchor="middle">SQL Server</text>
+  <text x="820" y="125" class="h" text-anchor="middle">MySQL</text>
+
+  <!-- 行：存的是什么 -->
+  <text x="56" y="168" class="md" style="font-weight:600">存的是什么</text>
+  <text x="400" y="168" class="md" text-anchor="middle" style="fill:#4338CA">瞬间（统一成 UTC）</text>
+  <text x="610" y="168" class="md" text-anchor="middle" style="fill:#4338CA">墙上时间 + 偏移</text>
+  <text x="820" y="168" class="md warn" text-anchor="middle">只有墙上时间</text>
+  <line x1="40" y1="184" x2="920" y2="184" stroke="#ECEAF3"/>
+
+  <!-- 行：Z 串 -->
+  <text x="56" y="210" class="md">前端发的 <tspan class="mono">…Z</tspan> 串，存进去再读出来</text>
+  <rect x="310" y="194" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="400" y="212" class="md ok" text-anchor="middle">✓</text>
+  <rect x="520" y="194" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="610" y="212" class="md ok" text-anchor="middle">✓</text>
+  <rect x="730" y="194" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="820" y="212" class="md ok" text-anchor="middle">✓</text>
+  <line x1="40" y1="230" x2="920" y2="230" stroke="#ECEAF3"/>
+
+  <!-- 行：无时区标记 -->
+  <text x="56" y="256" class="md">不带时区的 12:00（按服务端时区理解）</text>
+  <rect x="310" y="240" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="400" y="258" class="md ok" text-anchor="middle">✓</text>
+  <rect x="520" y="240" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="610" y="258" class="md ok" text-anchor="middle">✓</text>
+  <rect x="730" y="240" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="820" y="258" class="md ok" text-anchor="middle">✓</text>
+  <line x1="40" y1="276" x2="920" y2="276" stroke="#ECEAF3"/>
+
+  <!-- 行：秋季回拨 -->
+  <text x="56" y="300" class="md">纽约秋季回拨：两个不同时刻</text>
+  <text x="56" y="318" class="md">都是墙上的 01:30</text>
+  <rect x="310" y="290" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="400" y="308" class="md ok" text-anchor="middle">✓ 两个都对</text>
+  <rect x="520" y="290" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="610" y="308" class="md ok" text-anchor="middle">✓ 两个都对</text>
+  <rect x="730" y="290" width="180" height="26" rx="13" fill="#FFF1E8"/><text x="820" y="308" class="md bad" text-anchor="middle">✗ 第二个读成第一个</text>
+  <text x="820" y="330" class="sm muted" text-anchor="middle">坑 1 · 修不了</text>
+  <line x1="40" y1="342" x2="920" y2="342" stroke="#ECEAF3"/>
+
+  <!-- 行：改时区配置 -->
+  <text x="56" y="366" class="md">有数据之后，把服务端时区</text>
+  <text x="56" y="384" class="md">从上海改成纽约</text>
+  <rect x="310" y="356" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="400" y="374" class="md ok" text-anchor="middle">✓ 历史数据不变</text>
+  <rect x="520" y="356" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="610" y="374" class="md ok" text-anchor="middle">✓ 历史数据不变</text>
+  <rect x="730" y="356" width="180" height="26" rx="13" fill="#FFF1E8"/><text x="820" y="374" class="md bad" text-anchor="middle">✗ 整体平移 12 小时</text>
+  <text x="820" y="396" class="sm muted" text-anchor="middle">坑 2 · 只能写进文档警告</text>
+  <line x1="40" y1="408" x2="920" y2="408" stroke="#ECEAF3"/>
+
+  <!-- 行：数据库自己取时间（修前） -->
+  <text x="56" y="434" class="md">数据库自己取「当前时间」</text>
+  <text x="56" y="452" class="md muted">修之前</text>
+  <rect x="310" y="422" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="400" y="440" class="md ok" text-anchor="middle">✓ <tspan class="mono">now()</tspan> 正确</text>
+  <rect x="520" y="422" width="180" height="26" rx="13" fill="#FEF3C7"/><text x="610" y="440" class="md warn" text-anchor="middle">△ <tspan class="mono">GETDATE()</tspan></text>
+  <text x="610" y="462" class="sm muted" text-anchor="middle">主机 UTC 才对，东八区主机快 8 小时</text>
+  <rect x="730" y="422" width="180" height="26" rx="13" fill="#FFF1E8"/><text x="820" y="440" class="md bad" text-anchor="middle">✗ <tspan class="mono">now()</tspan> 早 8 小时</text>
+  <text x="820" y="462" class="sm muted" text-anchor="middle">坑 3 · 这次修掉</text>
+  <line x1="40" y1="476" x2="920" y2="476" stroke="#ECEAF3"/>
+
+  <!-- 行：修后 -->
+  <text x="56" y="502" class="md">数据库自己取「当前时间」</text>
+  <text x="56" y="520" class="md ok" style="font-weight:600">修之后</text>
+  <text x="400" y="508" class="md muted" text-anchor="middle">不用改</text>
+  <rect x="520" y="490" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="610" y="508" class="md ok" text-anchor="middle">✓ 种子改用</text>
+  <text x="610" y="530" class="sm mono muted" text-anchor="middle">SYSDATETIMEOFFSET()</text>
+  <rect x="730" y="490" width="180" height="26" rx="13" fill="#ECFDF3"/><text x="820" y="508" class="md ok" text-anchor="middle">✓ 差 0.0 小时</text>
+  <text x="820" y="530" class="sm muted" text-anchor="middle">建连时设会话时区</text>
+
+  <rect x="40" y="556" width="880" height="44" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="56" y="583" class="md"><tspan style="font-weight:700">结论：</tspan>能存瞬间就存瞬间。不得不用 MySQL 的 DATETIME，要让数据库会话时区和应用时区一致，且有数据后别改应用时区</text>
+
+  <text x="920" y="628" class="foot" text-anchor="end">实测 2026-12-07 · PostgreSQL 16 / SQL Server 2022 / MySQL 8.4 · 应用时区上海、纽约各一遍</text>
+</svg>

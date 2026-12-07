@@ -31,8 +31,9 @@
 | `02-snowflake-id-precision.md` | 雪花 ID 丢精度不只在 JSON.parse：我在一个中后台里找到了 5 个出口 | 硬纪律 6、`packages/api` 分册 |
 | `03-data-scope-in-dao.md` | FastAPI 做后台，怎么控制「看到哪些行」？别给每个接口加 Depends，把数据权限放进 DAO 基类 | `common/security` 分册、`data_scope.py`（以源码和测试为准，分册里「配错规则放行」那段已过时） |
 | `04-single-flight-lock.md` | 单飞锁不只是一句 SET NX：一个 Webhook 投递任务里，被挡下的那一次去哪了 | `plugin/open` 分册「单飞」一节、`webhook_delivery.py`、`test_webhook_single_flight.py` |
+| `05-timezone-full-stack.md` | 时区到底该怎么做？我把中后台从数据库到前端体检了一遍，找出 6 个问题 | 时区体检 #527、`apps/api` 分册「时区」、`database` / `utils` / `i18n` 分册 |
 
-建议发布顺序：00 → 01 → 02 → 03 → 04。00 的「系列文章」已补上 01、02 的掘金链接，01、02 的文末可返回系统介绍；03、04 发布后同样补上。
+建议发布顺序：00 → 01 → 02 → 03 → 04 → 05。00 的「系列文章」已补上 01、02 的掘金链接，01、02 的文末可返回系统介绍；03、04 发布后同样补上。
 
 2026-11-20：[系统介绍](https://juejin.cn/post/7703586144182321186)已更新；[01 Activity](https://juejin.cn/post/7710140388783554598)于 22:39 发布，[02 雪花 ID](https://juejin.cn/post/7710139371357618203)于 22:40 发布，均已通过审核。状态和发布数据见 [发布计划](PUBLISH-PLAN.md#当前状态2026-11-20-核对)。
 

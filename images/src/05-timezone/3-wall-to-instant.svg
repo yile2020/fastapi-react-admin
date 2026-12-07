@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .nt{font-size:14px;font-weight:700}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .muted{fill:#6B6880}
+    .ok{fill:#15803D}
+    .bad{fill:#C2410C}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="560" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">把墙上时间换回瞬间：先估一次，再用估计值复核偏移</text>
+  <text x="40" y="80" class="sub">例子：显示时区 America/New_York，用户填 2026-03-08 03:30 —— 那天凌晨 02:00 直接拨快到 03:00</text>
+
+  <!-- 时间轴：60px = 1 小时，x=160 是 00:00Z -->
+  <rect x="160" y="170" width="420" height="34" rx="6" fill="#F1EFFA"/>
+  <text x="370" y="192" class="md muted" text-anchor="middle">纽约冬令时 EST（-05:00）</text>
+  <rect x="580" y="170" width="300" height="34" rx="6" fill="#E4E1FB"/>
+  <text x="730" y="192" class="md" text-anchor="middle" style="fill:#4338CA">纽约夏令时 EDT（-04:00）</text>
+  <line x1="580" y1="146" x2="580" y2="224" stroke="#4F46E5" stroke-width="2"/>
+  <text x="572" y="162" class="sm" text-anchor="end" style="fill:#4F46E5">07:00Z：当地 02:00 拨快到 03:00</text>
+
+  <line x1="160" y1="230" x2="880" y2="230" stroke="#C9C6D8"/>
+  <g class="sm muted" text-anchor="middle">
+    <text x="160" y="248" class="sm muted">00:00Z</text>
+    <text x="280" y="248" class="sm muted">02:00Z</text>
+    <text x="400" y="248" class="sm muted">04:00Z</text>
+    <text x="520" y="248" class="sm muted">06:00Z</text>
+    <text x="640" y="248" class="sm muted">08:00Z</text>
+    <text x="760" y="248" class="sm muted">10:00Z</text>
+    <text x="880" y="248" class="sm muted">12:00Z</text>
+  </g>
+
+  <!-- ① 03:30Z -->
+  <circle cx="370" cy="230" r="7" fill="#6B6880"/>
+  <text x="370" y="276" class="md" text-anchor="middle" style="font-weight:600">① 03:30Z</text>
+  <!-- ② 08:30Z（一步的错答案） -->
+  <circle cx="670" cy="230" r="7" fill="#EA580C"/>
+  <text x="700" y="120" class="md bad" text-anchor="middle" style="font-weight:600">② 08:30Z = 纽约 04:30 ✗</text>
+  <line x1="670" y1="126" x2="670" y2="222" stroke="#EA580C" stroke-dasharray="3 3"/>
+  <!-- ③ 07:30Z（两步的结果） -->
+  <circle cx="610" cy="230" r="8" fill="#16A34A"/>
+  <text x="610" y="276" class="md ok" text-anchor="middle" style="font-weight:700">③ 07:30Z = 纽约 03:30 ✓</text>
+
+  <!-- 三步 -->
+  <rect x="40" y="306" width="280" height="168" rx="12" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="58" y="334" class="nt">① 先把墙上时间当成 UTC</text>
+  <text x="58" y="362" class="md mono">2026-03-08 03:30 → 03:30Z</text>
+  <text x="58" y="392" class="sm muted">只是个起点，用来查偏移</text>
+  <text x="58" y="412" class="sm muted">它本身不是答案</text>
+
+  <rect x="340" y="306" width="280" height="168" rx="12" fill="#FFF7F0" stroke="#FDBA8C"/>
+  <text x="358" y="334" class="nt">② 查 03:30Z 的偏移，算一次</text>
+  <text x="358" y="362" class="md">那时还没拨快：<tspan class="mono">-05:00</tspan></text>
+  <text x="358" y="384" class="md mono">03:30 + 5h = 08:30Z</text>
+  <text x="358" y="414" class="sm bad" style="font-weight:600">只做到这一步就错了：</text>
+  <text x="358" y="434" class="sm bad">08:30Z 在纽约是 04:30，差一小时</text>
+
+  <rect x="640" y="306" width="280" height="168" rx="12" fill="#ECFDF3" stroke="#86EFAC"/>
+  <text x="658" y="334" class="nt">③ 查 08:30Z 的偏移，再算一次</text>
+  <text x="658" y="362" class="md">估计值已在拨快之后：<tspan class="mono">-04:00</tspan></text>
+  <text x="658" y="384" class="md mono">03:30 + 4h = 07:30Z</text>
+  <text x="658" y="414" class="sm ok" style="font-weight:600">07:30Z 在纽约正好是 03:30</text>
+  <text x="658" y="434" class="sm muted">偏移取决于那个时刻本身，所以要复核</text>
+
+  <rect x="40" y="494" width="880" height="40" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="56" y="519" class="md"><tspan style="font-weight:700">为什么不能 </tspan><tspan class="mono" style="font-weight:700">new Date('2026-03-08 03:30')</tspan>：它按<tspan style="font-weight:700">浏览器</tspan>时区解释，而用户设的显示时区可能和浏览器不一样</text>
+
+  <text x="920" y="550" class="foot" text-anchor="end">fastapi-react-admin · wall-time.ts: wallTimeToIso</text>
+</svg>

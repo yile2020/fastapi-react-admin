@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560">
+  <style>
+    text{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;fill:#1E1B2E}
+    .mono{font-family:Consolas,"JetBrains Mono",monospace}
+    .title{font-size:22px;font-weight:700}
+    .sub{font-size:14px;fill:#6B6880}
+    .lbl{font-size:15px;font-weight:700}
+    .md{font-size:13px}
+    .sm{font-size:12px}
+    .day{font-size:16px;font-weight:700}
+    .muted{fill:#6B6880}
+    .ok{fill:#15803D}
+    .bad{fill:#C2410C}
+    .foot{font-size:11px;fill:#A3A0B5}
+  </style>
+  <rect width="960" height="560" fill="#FFFFFF"/>
+
+  <text x="40" y="52" class="title">同一个瞬间，两个「今天」：按谁的日历算，答案不一样</text>
+  <text x="40" y="80" class="sub">2026-12-08 01:00Z —— 洛杉矶的同事周一下午对 AI 说「明天请假」，服务端在上海</text>
+
+  <!-- 上海（服务端） -->
+  <text x="40" y="150" class="lbl">上海</text>
+  <text x="40" y="170" class="sm muted">服务端时区</text>
+  <text x="40" y="192" class="md" style="font-weight:700">周二 <tspan class="mono">09:00</tspan></text>
+
+  <rect x="200" y="128" width="150" height="72" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="275" y="158" class="day muted" text-anchor="middle">12-06</text><text x="275" y="182" class="sm muted" text-anchor="middle">周日</text>
+  <rect x="370" y="128" width="150" height="72" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="445" y="158" class="day muted" text-anchor="middle">12-07</text><text x="445" y="182" class="sm muted" text-anchor="middle">周一</text>
+  <rect x="540" y="128" width="150" height="72" rx="10" fill="#4F46E5"/>
+  <text x="615" y="158" class="day" text-anchor="middle" style="fill:#FFFFFF">12-08</text><text x="615" y="182" class="sm" text-anchor="middle" style="fill:#E0E7FF">周二 · 今天</text>
+  <rect x="710" y="128" width="150" height="72" rx="10" fill="#FFF1E8" stroke="#EA580C" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="785" y="158" class="day bad" text-anchor="middle">12-09</text><text x="785" y="182" class="sm bad" text-anchor="middle">周三 · 被算成「明天」</text>
+
+  <!-- 同一个瞬间 -->
+  <line x1="200" y1="222" x2="860" y2="222" stroke="#C9C6D8" stroke-dasharray="4 4"/>
+  <rect x="404" y="210" width="252" height="26" rx="13" fill="#FFFFFF" stroke="#C9C6D8"/>
+  <text x="530" y="228" class="md" text-anchor="middle">同一个瞬间 <tspan class="mono">2026-12-08 01:00Z</tspan></text>
+
+  <!-- 洛杉矶（填单人） -->
+  <text x="40" y="268" class="lbl">洛杉矶</text>
+  <text x="40" y="288" class="sm muted">填单人的显示时区</text>
+  <text x="40" y="310" class="md" style="font-weight:700">周一 <tspan class="mono">17:00</tspan></text>
+
+  <rect x="200" y="246" width="150" height="72" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="275" y="276" class="day muted" text-anchor="middle">12-06</text><text x="275" y="300" class="sm muted" text-anchor="middle">周日</text>
+  <rect x="370" y="246" width="150" height="72" rx="10" fill="#4F46E5"/>
+  <text x="445" y="276" class="day" text-anchor="middle" style="fill:#FFFFFF">12-07</text><text x="445" y="300" class="sm" text-anchor="middle" style="fill:#E0E7FF">周一 · 今天</text>
+  <rect x="540" y="246" width="150" height="72" rx="10" fill="#ECFDF3" stroke="#16A34A" stroke-width="2"/>
+  <text x="615" y="276" class="day ok" text-anchor="middle">12-08</text><text x="615" y="300" class="sm ok" text-anchor="middle">周二 · 他说的「明天」</text>
+  <rect x="710" y="246" width="150" height="72" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="785" y="276" class="day muted" text-anchor="middle">12-09</text><text x="785" y="300" class="sm muted" text-anchor="middle">周三</text>
+
+  <!-- 代码对比 -->
+  <rect x="40" y="350" width="430" height="120" rx="12" fill="#FFF7F0" stroke="#FDBA8C"/>
+  <text x="58" y="378" class="md bad" style="font-weight:700">✕ 修之前：服务端的今天</text>
+  <text x="58" y="408" class="md mono">today = timezone.now().date()</text>
+  <text x="58" y="436" class="md">今天 = <tspan class="mono">12-08</tspan>，「明天」= <tspan class="mono">12-09</tspan> 周三</text>
+  <text x="58" y="458" class="sm bad">AI 把请假日期填成周三，人不细看就提交了</text>
+
+  <rect x="490" y="350" width="430" height="120" rx="12" fill="#ECFDF3" stroke="#86EFAC"/>
+  <text x="508" y="378" class="md ok" style="font-weight:700">✓ 修之后：填单人的今天</text>
+  <text x="508" y="408" class="md mono">today = timezone.today_in(user.timezone)</text>
+  <text x="508" y="436" class="md">今天 = <tspan class="mono">12-07</tspan>，「明天」= <tspan class="mono">12-08</tspan> 周二</text>
+  <text x="508" y="458" class="sm muted">按天算的功能，都要先想清楚是谁的天</text>
+
+  <rect x="40" y="490" width="880" height="40" rx="10" fill="#F7F6FB" stroke="#E4E2EE"/>
+  <text x="56" y="515" class="md"><tspan style="font-weight:700">按服务端时区跑的也没错</tspan>（定时任务 <tspan class="mono">0 9 * * *</tspan>），但界面上要说出是哪个时区，别让人以为是自己的 9 点</text>
+
+  <text x="920" y="550" class="foot" text-anchor="end">fastapi-react-admin · 时区体检 #527</text>
+</svg>
