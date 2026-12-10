@@ -4,10 +4,14 @@ import { api, type PageData } from '../../api-client/client'
 import { saveFile } from '../../api-client/download'
 
 /**
- * 能力开放应用：给对接的外部系统发一对 AK/SK，它就能签名调用勾选的开放接口（`/api/open/v1`）。
+ * 能力开放应用：一个对接的外部系统只在这里登记一次（#515），可以分别开通两种接入：
+ *
+ * - **开放接口**：一对 AK/SK，签名调用勾选的开放接口（`/api/open/v1`），身份是应用自己
+ * - **MCP**：一把令牌，调 MCP 网关（`/api/v1/mcp`），身份是应用代表某个用户（`mcp_act_as` 白名单）
  *
  * 🔴 **接口永远不下发 SK，也不下发密文** —— 只有 `secret_hint`（前几位，用来辨认）。
  * 明文只出现在新建 / 重置密钥那一次的响应里（`IssuedSecret`），关掉弹窗就再也拿不到。
+ * MCP 令牌同理：只有 `mcp_token_hint`，明文只在开通 / 重新生成那一次（`IssuedToken`）。
  */
 export type OpenApp = {
   id: string
@@ -26,10 +30,25 @@ export type OpenApp = {
   remark: string | null
   last_used_time: string | null
   created_time: string
+  /** 开放接口开着没有。只开 MCP 的应用没有 SK（`secret_hint` 为空串）、`scopes` 为空 */
+  open_api_enabled: boolean
+  /** 开通过 MCP = `mcp_client_id` 非空；`mcp_enabled` 是开着还是停着 */
+  mcp_enabled: boolean
+  mcp_client_id: string | null
+  mcp_token_hint: string | null
+  /** 可代表的用户名；`*` = 任何普通用户 */
+  mcp_act_as: string[] | null
+  mcp_allow_superuser: boolean
+  /** 允许发起写操作：仍不直接执行，每次都要被代表的人本人在网页确认 */
+  mcp_allow_write: boolean
+  /** 工具白名单；null = 不限（只能收窄） */
+  mcp_tools: string[] | null
+  mcp_last_used_time: string | null
 }
 
 export type OpenAppBody = {
   name: string
+  open_api_enabled: boolean
   scopes: string[]
   ip_whitelist: string[] | null
   rate_per_minute: number | null
@@ -38,7 +57,19 @@ export type OpenAppBody = {
   remark: string | null
 }
 
-export type IssuedSecret = { id: string; code: string; access_key: string; secret_key: string }
+/** `secret_key` 为 null：建的是只开 MCP 的应用，没发 SK */
+export type IssuedSecret = { id: string; code: string; access_key: string; secret_key: string | null }
+
+/** MCP 那一半的配置（限流 / 启停 / 失效时间 / 名称 / 备注是应用这一份） */
+export type McpAccessBody = {
+  act_as: string[]
+  allow_superuser: boolean
+  allow_write: boolean
+  tools: string[] | null
+  enabled: boolean
+}
+
+export type IssuedToken = { id: string; client_id: string; mcp_token: string }
 
 export type OpenScope = { scope: string; label: string; method: string; path: string }
 
@@ -93,7 +124,9 @@ export function useCreateOpenApp() {
 export function useUpdateOpenApp() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: OpenAppBody }) => api.PUT(`/api/v1/open-apps/${id}`, { body }),
+    // 这次保存开通了开放接口、而应用原来没有 SK（只接 MCP）时，回的是新发的 SK（只这一次）；否则 null
+    mutationFn: ({ id, body }: { id: string; body: OpenAppBody }) =>
+      api.PUT<IssuedSecret | null>(`/api/v1/open-apps/${id}`, { body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
   })
 }
@@ -110,6 +143,39 @@ export function useDeleteOpenApp() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.DELETE(`/api/v1/open-apps/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
+  })
+}
+
+export function useEnableOpenAppMcp() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: McpAccessBody & { client_id: string | null } }) =>
+      api.POST<IssuedToken>(`/api/v1/open-apps/${id}/mcp`, { body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
+  })
+}
+
+export function useUpdateOpenAppMcp() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: McpAccessBody }) => api.PUT(`/api/v1/open-apps/${id}/mcp`, { body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
+  })
+}
+
+export function useRotateOpenAppMcpToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.POST<IssuedToken>(`/api/v1/open-apps/${id}/mcp/token`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
+  })
+}
+
+export function useRevokeOpenAppMcp() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.DELETE(`/api/v1/open-apps/${id}/mcp`),
     onSuccess: () => qc.invalidateQueries({ queryKey: openAppKeys.all }),
   })
 }

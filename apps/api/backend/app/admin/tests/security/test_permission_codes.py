@@ -38,7 +38,10 @@ _PERM_RE = re.compile(r'^[a-z0-9_]+(?::[a-z0-9_]+)+$')
 
 
 def _backend_codes() -> set[str]:
-    """AST 扫 `RequestPermission('...')` 的字面量实参（天然不含注释 / docstring）"""
+    """AST 扫 `RequestPermission('...')` / `RequestAnyPermission('...', '...')` 的字面量实参
+
+    天然不含注释 / docstring
+    """
     codes: set[str] = set()
     for path in BASE_PATH.rglob('*.py'):
         if 'tests' in path.parts or '__pycache__' in path.parts:
@@ -52,7 +55,7 @@ def _backend_codes() -> set[str]:
                 continue
             func = node.func
             name = func.id if isinstance(func, ast.Name) else getattr(func, 'attr', None)
-            if name != 'RequestPermission':
+            if name not in {'RequestPermission', 'RequestAnyPermission'}:
                 continue
             for arg in node.args:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):

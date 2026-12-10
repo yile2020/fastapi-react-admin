@@ -58,14 +58,13 @@ _CHILDREN = sa.text('SELECT COUNT(*) FROM sys_menu WHERE parent_id = :parent')
 _SET_PARENT = sa.text('UPDATE sys_menu SET parent_id = :new WHERE parent_id = :old')
 #: 「AI 助手」在种子里的 ID（三个方言同一个）
 _DIR_SEED_ID = 2210000000000000001
-_BACK_TO_AI_DIR = sa.text(
-    "UPDATE sys_menu SET name = :name, title = 'AI 助手', path = '/ai', icon = 'mdi:robot-outline', sort = 8 "
-    'WHERE id = :id'
+#: 🔴 中文标题走绑定参数，不写进 SQL 字面量：SQL Server 上 `'…'` 是按库排序规则代码页的 varchar，
+#: 默认 Latin1 的库里会存成 `MCP ??`（种子用 `N'…'`、之前的迁移都绑参数，同一个原因）
+_UPDATE_DIR = sa.text(
+    'UPDATE sys_menu SET name = :name, title = :title, path = :path, icon = :icon, sort = :sort WHERE id = :id'
 )
-_TO_MCP_DIR = sa.text(
-    "UPDATE sys_menu SET name = :name, title = 'MCP 接入', path = '/mcp', icon = 'mdi:connection', sort = 9 "
-    'WHERE id = :id'
-)
+_BACK_TO_AI_DIR = {'name': 'AiAssistant', 'title': 'AI 助手', 'path': '/ai', 'icon': 'mdi:robot-outline', 'sort': 8}
+_TO_MCP_DIR = {'name': 'McpAccess', 'title': 'MCP 接入', 'path': '/mcp', 'icon': 'mdi:connection', 'sort': 9}
 
 
 def _existing_tables() -> set[str]:
@@ -80,6 +79,11 @@ def _delete_menu(conn: sa.Connection, name: str) -> None:
     menu_id = scalar(conn, 'sys_menu', 'id', name=name)
     if menu_id is None:
         return
+    # 部署方自己挂在这两页下面的菜单（`_MENUS` 以外的）不删，挪到上一级：直接删父级会留下孤儿，
+    # `traversal_to_tree` 把孤儿提到根、侧边栏凭空多一条顶层菜单。
+    # 挪到「AI 助手」之后由 `_settle_directory` 一起交给「MCP 接入」
+    parent_id = scalar(conn, 'sys_menu', 'parent_id', id=menu_id)
+    conn.execute(_SET_PARENT.bindparams(new=parent_id, old=menu_id))
     delete_by_key(conn, 'sys_role_menu', menu_id=menu_id)
     delete_by_key(conn, 'sys_menu', id=menu_id)
 
@@ -96,7 +100,7 @@ def _settle_directory(conn: sa.Connection) -> None:
         mcp_dir = scalar(conn, 'sys_menu', 'id', name=_MCP_DIR)
         if mcp_dir is None:
             # 自增模式：目录原地改名，下面的两页、两页的授权、目录自己的授权都不用动
-            conn.execute(_TO_MCP_DIR.bindparams(name=_MCP_DIR, id=old_dir))
+            conn.execute(_UPDATE_DIR, {**_TO_MCP_DIR, 'id': old_dir})
             return
         conn.execute(_SET_PARENT.bindparams(new=mcp_dir, old=old_dir))
     _delete_menu(conn, _DIR)
@@ -217,7 +221,7 @@ def downgrade() -> None:
     # 🔴 升级时「AI 助手」被原地改成了「MCP 接入」（雪花库上，下面挂着东西、又没有别的「MCP 接入」时）：那一行还占着
     # 「AI 助手」的种子 ID，`add_menu` 只按名字判存在，直接插就撞主键（评审发现，实测 UniqueViolation）。改回去就行
     if scalar(conn, 'sys_menu', 'id', name=_MCP_DIR) == _DIR_SEED_ID:
-        conn.execute(_BACK_TO_AI_DIR.bindparams(name=_DIR, id=_DIR_SEED_ID))
+        conn.execute(_UPDATE_DIR, {**_BACK_TO_AI_DIR, 'id': _DIR_SEED_ID})
     # 种子里的 ID（`plugin/ai/sql/*/init_snowflake.sql`，#514 删掉之前那份）
     add_menu(
         conn, menu_id=_DIR_SEED_ID, name=_DIR, title='AI 助手', path='/ai', icon='mdi:robot-outline',

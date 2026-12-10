@@ -1,10 +1,12 @@
 [plugin]
 summary = "MCP 能力接入"
-version = "0.0.1"
+version = "0.0.2"
 description = "通过 MCP 把系统能力提供给 agent 中枢：工具注册 · 权限 / 数据范围 / 审计 · 写操作本人确认 · 外部系统凭据"
 author = "yile"
 tags = ["agent", "mcp"]
 database = ["mysql", "postgresql", "sqlserver"]
+# 外部系统的凭据长在能力开放的应用上（#515，`open_app` 的 `mcp_*` 列）
+depends_on = ["open"]
 
 [app]
 router = ["v1"]
@@ -13,7 +15,7 @@ router = ["v1"]
 # 🔴 下面这几项的默认值在 backend/core/conf.py，**不要写进这里**（#521）：写在这里就分不出部署方有没有自己设，
 # 旧键名（AI_MCP_ENABLED / AI_MCP_RATE_PER_MINUTE / AI_TOOL_DOMAINS / AI_WEB_BASE_URL /
 # AI_CONFIRM_TOKEN_EXPIRE_SECONDS / AI_CONFIRM_REDIS_PREFIX）就没法在没设新键时接上。在 .env 里改：
-#   MCP_ENABLED=false                         MCP 网关（/api/v1/mcp）总开关；凭据在「MCP 接入 → MCP 凭据」页里发
+#   MCP_ENABLED=false                         MCP 网关（/api/v1/mcp）总开关；凭据在「能力开放 → 应用管理」里开通 MCP（#515）
 #   MCP_RATE_PER_MINUTE=120                   每份凭据每分钟的请求上限（按凭据计，不按 IP）
 #   MCP_TOOL_DOMAINS=["system","role",...]    开放的工具域（#522 起没有 weather：天气不是这个系统的能力）
 #   MCP_WEB_BASE_URL=http://localhost:8888    前端地址：MCP 发起的写操作返回「回网页确认」的链接

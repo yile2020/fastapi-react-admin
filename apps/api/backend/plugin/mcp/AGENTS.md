@@ -22,7 +22,7 @@
 | `gateway/` | MCP 网关（鉴权 · 令牌 · 服务）；`hooks.py` 把它挂到主应用 |
 | `tools/` | 内置工具；别的插件的工具在各自的 `ai_tools.py` |
 | `service/confirm_service.py` + `api/v1/confirm.py` | 写操作本人确认（网页对话用 `on_settled` 挂回调把结果写回卡片） |
-| `model/`（`ai_mcp_client` · `ai_tool_invocation`，表名不改） | 外部系统凭据 · 工具调用审计 |
+| `model/`（`ai_tool_invocation`，表名不改） | 工具调用审计。外部系统凭据 #515 起长在能力开放的应用上（`open_app.mcp_*`，见文末「#515」一节） |
 
 ⚠️ 插件有 `model/` 就必须带 init / destroy 脚本，而脚本校验器只收 `select / insert / …` 开头的语句（注释单独成段也会被拒）。
 
@@ -215,7 +215,7 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
 
 第二个入口：外部系统（pis-agent、Claude Desktop、Cursor…）以 MCP Streamable HTTP（无状态 + JSON）
 调 `@ai_tool`。**它不执行工具**：清单走 `visible_schemas()`，调用走 `dispatch()`，
-和网页对话同一份权限 / 数据范围 / 审计。开关在 `plugin.toml` 末尾；凭据在「AI 助手 → MCP 凭据」页里发（`ai_mcp_client` 表）。人工确认与发凭据的身份边界（#314）见 [`gateway` 子分册](gateway/AGENTS.md)。
+和网页对话同一份权限 / 数据范围 / 审计。开关在 `plugin.toml` 末尾；凭据在「能力开放 → 应用管理」的行操作「MCP」里发（#515 之前是单独的 `ai_mcp_client` 表 +「MCP 凭据」页）。人工确认与发凭据的身份边界（#314）见 [`gateway` 子分册](gateway/AGENTS.md)。
 
 🔴 **身份是外部系统声明的**（M2M 凭据 + `X-Acting-User`），所以只能信到「这个凭据被允许代表谁」：
 
@@ -265,7 +265,7 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
 真实 uvicorn 上额度 5：连发 7 个，5 × 200、2 × 429（`Retry-After: 60`）。
 ⚠️ 测试要用唯一的凭据 ID：计数窗口在 Redis 里活一分钟，固定 ID 会让上一轮的计数漏进这一轮。
 
-### 凭据管理（`ai_mcp_client` 表 + 「MCP 凭据」页）
+### 凭据管理（#515 之前：`ai_mcp_client` 表 + 「MCP 凭据」页；下面几条现在落在应用上，照样成立）
 
 最早凭据写在 `.env`（`AI_MCP_CLIENTS`），改成表 + 管理页，**只留这一处**（两处并存迟早一边被忘）。
 发凭据不用改配置重启；停用 / 删除 / 重新生成都**即刻**生效 —— 网关每个请求按哈希现查，不缓存。
@@ -415,3 +415,34 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
 `TestBothPaths` 新旧网关路径各调一次 `tools/list` 都是 200；`test_the_represented_person_needs_no_extra_permission_to_confirm` 用没有 `ai:chat:use` 的 `test`
 在新旧两个确认路径上看预演、点确认都成功。迁移在测试库上 `upgrade` → `downgrade -1` → `upgrade`：可空性 YES ↔ NO、索引在、
 两项的父级在「AI 助手」和「MCP 接入」之间来回、权限码来回改名。SQL Server / MySQL 只过了离线编译那条守卫，真库靠 CI。
+
+## 外部系统只登记一次：MCP 凭据并进能力开放的应用（#515）
+
+`ai_mcp_client` 表没了：一个外部系统在「能力开放 → 应用管理」里只有一行，**开放接口**（AK/SK + HMAC，身份是应用自己）和
+**MCP**（Bearer 令牌，代表 `X-Acting-User` 声明的人，`act_as` 白名单）在同一行上分别开通、分别启停（`open_app.open_api_enabled` /
+`mcp_enabled` + `mcp_*` 列）。网关 `gateway/auth.py: _load_client` 改读应用；委托 JWT 那一支没动。
+
+| 症状（不这么做会怎样） | 根因 | 修法 | 实测证据 |
+|---|---|---|---|
+| 同一个系统登记两遍：停了应用、MCP 令牌照样能用；改了限流、只改到一边 | 两张表各管一半身份 | 应用的 `status` / `expire_time` / 删除对 MCP 一起生效；限流值共用一份（计数器仍按 `mcp:<标识>` 和 AK 分开） | `TestTokenDiesImmediately` 6 条（停 MCP · 停应用 · 应用过期 · 撤销 · 删应用 · 换令牌，都是下一个请求就 401）；变异「网关不看 `mcp_enabled` / `status` / `expire_time` / `deleted`」各自红 |
+| 两种身份串用：拿 AK/SK 当 Bearer、拿 MCP 令牌签开放接口 | 只要有一种凭据就放行 | 网关只认 `mcp_token_sha256`；开放接口网关先看 `open_api_enabled`，关着就当 AK 不存在（`open.invalid_key`），不说「开放接口没开」 | `TestTwoIdentitiesDoNotMix` 5 条；变异「开放接口网关不看 `open_api_enabled`」红 |
+| 旧前端 / 旧桌面端保存应用时没带新字段，开放接口被悄悄关掉 | 缺省值当成「关」 | `open_api_enabled` 缺省 = 不改（`exclude_unset`） | `test_old_clients_saving_without_the_flag_keep_it` 两个方向都测；第一版只测了「开着的不被关」，变异「缺省当关」**照样绿**，补上反方向才红 |
+| 只管 MCP 的人借编辑应用把开放接口打开 / 删掉别人的 AK | 应用的增删改原来只认 `open:app:*`，放宽成「两族任一」之后就漏 | 路由层 `RequestAnyPermission`（任一码过）；service 再判：动到开放接口（开它、改已经发过 SK 的应用、删它）必须有 `open:app:*`。casbin 模式不做第二道（路由已按路径授权） | `TestMcpAdminsOnlyTouchMcpOnlyApps` 4 条 + `TestListNeedsEitherCode` 4 条；变异 6 处（建 / 改 / 删 · 改 scope 和 IP 白名单 · 旧接口删发过 SK 的应用 · 旧接口改共用列）各红；「放行把开放接口打开」原来红，加了 scope 那道后成了等价变异（打开必须带 scope）。后三处是独立评审抓的漏洞：第一版旧接口只看 `open_api_enabled`，关着开放接口、SK 还在的应用能被只有 `mcp:client:del` 的人整个删掉 |
+| 迁移后令牌作废，外部系统全部 401 | 搬的时候重新发令牌 | 只搬哈希：`token_sha256 → mcp_token_sha256`，`client_id` 原样（审计 channel 还是 `mcp:<client_id>`），应用 ID 尽量沿用凭据 ID | 见下 |
+
+**迁移实测**（2026-12-10，PostgreSQL，私有库 `fba_515_test`）：降到 `az000000dropaichat`，往 `ai_mcp_client` 插 4 行
+（在用 · 停用 · 软删 · 数字开头的标识），给一个角色只授「MCP 凭据」页 → `upgrade`：3 个应用（软删的不搬；停用的变成应用在用、
+`mcp_enabled=false`；标识 `9-numeric` 的编码是 `MCP_9_NUMERIC`），表没了，4 个按钮挂到「应用管理」下，那个角色补授了「应用管理」和
+「能力开放」→ 用升级前的明文令牌调网关 `tools/list` 200、白名单外的人 403、错令牌 401，`mcp_last_used_time` 写上了。
+`downgrade` 表和菜单回来、值逐列对得上（软删那行不回来；应用已过期的降回去是停用，旧表没有失效时间）；**down → up 连做三轮**，第二轮起旧 ID 被降级软删的那行占着 ——
+第一版取「号段 + 序号」不查占用 —— 第三轮会撞上第二轮留在号段里的软删行（读代码看出来的，那一版没跑到第三轮），改成往后找空号后三轮都过、令牌照样 200。合 main 时（#541 修了 `az000000dropaichat` 删页面留孤儿）对照补了一处：删「MCP 凭据」页之前，部署方自己挂在它下面的菜单挪到上一级 —— 降级后在它下面插一个自建子菜单再升级，实测落在「MCP 接入」下。MySQL / SQL Server 只过了离线编译守卫，真库靠 CI。
+
+几条取舍（都写进了 PR）：
+
+- 🔴 **旧接口 `/api/v1/mcp/clients`、`/api/v1/ai/mcp-clients` 读写都落到应用上**（契约里标 deprecated，2.0 删）：
+  新建 = 建一个只开 MCP 的应用（不发 SK）；删除 = 应用开着开放接口就只撤 MCP，否则删整个应用。只撤不删是因为删应用会连带作废对方的 AK
+- IP 白名单只管开放接口：MCP 令牌是代表人的，调用方常在人的机器上（Claude Desktop），IP 不固定
+- 能力开放插件的启用开关不管 MCP：停能力开放的本意是关开放接口，不该顺手断掉 MCP
+- 菜单权限码没改（`mcp:client:*`），只是按钮挂到了「应用管理」下；旧路由 `/mcp/client`、`/ai/mcp-client` 跳 `/open/app`。
+  🔴 改了菜单层级要清 `fba:user:*` 快照（同 #521 那条），标记换成了 `fba:mcp:menu_snapshot_515` —— 沿用旧标记的话已经升过 #521 的库不会再清
+- ⚠️ 旧桌面端（前端打在安装包里）侧边栏里「MCP 凭据」那一项会消失（菜单行删了），旧接口照样能用；升级桌面端即可

@@ -24,12 +24,12 @@ MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的�
 - 🔴 **换令牌**（issue 里没写，修的时候发现的）：换令牌 = 拿到一把能代表 `act_as` 里那些人的明文令牌。
   不查的话，非超管给超管发的 `allow_superuser` 凭据点一下「重新生成」，就拿到了能代表 admin 的令牌
 - 删除也过（评审补的）：超管发的凭据非超管改不了，也不该删得掉 —— 删了外部系统那条集成当场 401。启停走更新接口，已经被拦
-- 前端表单对非超管把「允许代表超级管理员」置灰、提示改成「只能填你的数据范围内的人」（`pages/mcp-client/form.tsx`）：别让人填完再吃一个 403
+- 前端表单对非超管把「允许代表超级管理员」置灰、提示改成「只能填你的数据范围内的人」（#515 起是 `pages/open-app/mcp-sheet.tsx`）：别让人填完再吃一个 403
 - 范围外的人和不存在的人**报同一句话**、而且这道闸在「用户名存在」之前跑：先查存在的话，
   「不存在」和「不在范围内」两句不同的报错就是一个按用户名探测范围外的人在不在的口子
 
 ⚠️ **只管以后的写入，不管升级之前已经发出去的**：之前被非超管发出的 `allow_superuser` / `act_as=["*"]` 凭据照样能用。
-网关验证时补不回来（「当初是谁设的」不可考：`created_by` 只记新建的人，之后谁改过没记）。**升级后在「MCP 凭据」页过一遍**
+网关验证时补不回来（「当初是谁设的」不可考：`created_by` 只记新建的人，之后谁改过没记）。**升级后在「MCP 凭据」页（#515 起是「应用管理」的「MCP」）过一遍**
 带「可代表超管」/「任何普通用户」的行，不是超管发的就停用重发。
 
 **实测证据**（2026-11-16，PostgreSQL 私有测试库）：`tests/test_ai_mcp_trust.py` 9 条（会话回滚）+ `test_ai_mcp.py`
@@ -44,6 +44,13 @@ MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的�
 只判新值时，非超管能把超管发的 `act_as=["*"]` +
 `allow_superuser` 凭据 PUT 成「只代表自己范围内的人」—— 不提权，但那条集成被他改坏了；`delete` / `rotate` 一直是按旧值判的，只有 `update` 漏了。
 `test_ai_mcp_trust.py::test_non_superuser_cannot_downgrade_a_superuser_credential`：去掉旧值那一道就红。
+
+## 🔴 #515 之后这道闸多了一个入口：编辑 / 删除应用本身
+
+凭据并进应用之后（见 [`mcp` 分册](../AGENTS.md)「#515」），`_check_grantable` 搬到 `plugin/open/service/mcp_guard.py: check_mcp_grantable`，
+旧值那一道是 `guard_existing_mcp`。**应用的 PUT / DELETE 也要过旧值那一道**：不过的话，非超管经「应用管理」的编辑 / 删除，
+就能停掉或删掉超管发的、能代表超管的 MCP —— 绕开上面两条。
+`test_mcp_open_app.py::TestEditingTheAppIsGuardedToo`：变异「应用的 update / delete 不调 `guard_existing_mcp`」各自红。
 
 ## 委托 JWT：中枢代表当前登录的人现场签（#516）
 
@@ -85,3 +92,24 @@ M2M 凭据在中枢模式下 `act_as` 基本就是 `*`，泄露一份就能冒�
 算法放宽到 HS256+HS512 · 不挡超管 · 不走 `get_jwt_user`（停用的人那条）· 不查 `X-Acting-User` 不一致 · channel 不带签发方 ·
 不要求 `exp`/`iat` · 无视 `allow_write`。MCP 插件全部测试照旧通过。
 评审后补到 30 条，又打红 5 处：去掉类型判断（数字字符串那两条）· 额度不设界 · 不报拼错的工具 · 不报没开写却放写工具 · 启动钩子不调检查函数。
+
+## 🔴 服务身份（#517 审核引擎）：不代表任何人，只能调登记给它的工具
+
+外部审核引擎不是某个用户，而 dispatcher 处处以 `ctx.user` 为准。**不能让它「没有用户」**：`_current_user` 为 `None` 时数据范围不过滤 = 看全部。
+做法是让它长成一个什么都没有的用户（`core/ports.py: ServicePrincipal`，`id=0`、无角色、非超管非员工），现成的闸全部 fail-closed：
+`user_has_perm` 恒 False、`filter_data_permission_for_user` 给 `1 != 1`。能调什么只看 `ToolSpec.service`（`@ai_tool(service=...)`，
+不许同时声明 `perm` / `mutating`），dispatcher **双向**隔离：服务工具对任何用户（含超管）不可见，服务身份只看得到自己的。
+
+- 哪份凭据是服务身份由配置点名（`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`），**不往凭据表加列**（凭据管理在 #515 里挪位置）。
+  点名的凭据上 `act_as` / `allow_superuser` 不起代表人的作用；带 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人
+- 🔴 **但点名的凭据必须勾着 `allow_superuser`，否则 403**（评审翻出来的）：身份只认 `client_id` 这个字符串，配置里点名了一个还不存在的 ID，
+  有 `mcp:client:add` 的非超管抢先建一份就成了审核引擎、读得到每一张等预审的单。要求这个勾 = 借 #314 那道 `_check_grantable`：
+  非超管建不了、改不了、删不掉、换不了它的令牌。不加列就拿到「只有超管能管它」
+- 审计 `user_id = 0`、`channel = mcp:<client_id>`（同 #521 之前 `conversation_id` 的占位做法）
+- ⚠️ 只去掉一个方向（服务身份照普通用户判）**测试不红**：它没有角色，连 `perm=None` 的 `system_whoami` 都过不了 `user_has_perm`。
+  那是纵深，不是承重的那道 —— 哪天给「没有角色的人」放开 `perm=None` 的工具，就只剩双向隔离在挡
+
+**实测证据**（2026-12-10，PG 私有库）：`plugin/workflow/tests/test_ai_review_engine.py` 走真实网关，两份凭据都开到「任何人 + 超管 + 可写」：
+引擎那份 `tools/list` 恰好两个，硬调 `system_whoami` / `dept_list` / `wf_todo_list` 都拒；另一份代表 admin 看得到 `dept_list`、看不到也调不了两个服务工具。
+`tests/test_ai_security.py::test_service_tools_are_isolated_both_ways`。变异：凭据不认成服务身份 · 放过 `X-Acting-User` · 去掉双向隔离 · 服务工具也重查权限码，各自红；
+其余见 [审批 service 分册](../../workflow/service/AGENTS.md)「外部审核引擎」。

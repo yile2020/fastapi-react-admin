@@ -1,4 +1,4 @@
-import { IconClockPlay, IconInfoCircle, IconSpeakerphone } from '@tabler/icons-react'
+import { IconChecklist, IconClockPlay, IconInfoCircle, IconSpeakerphone } from '@tabler/icons-react'
 
 import { toEpochMs, formatDateTime, type ServerTime } from '@admin/i18n'
 
@@ -36,6 +36,11 @@ export const CATEGORY_META: Record<number, CategoryMeta> = {
     label: '任务',
     Icon: IconClockPlay,
     tone: 'bg-violet-500/10 text-violet-600 dark:text-violet-400',
+  },
+  [CATEGORY.WORKFLOW]: {
+    label: '审批',
+    Icon: IconChecklist,
+    tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
   },
 }
 

@@ -60,10 +60,13 @@ export function noticeIdOf(n: Pick<Notification, 'source'>): string | null {
  * 分类。数值和后端 `plugin/notification/enums.py: NotificationCategory` 一一对应，
  * **改数字要两边一起改** —— 这个值已经落进库里了。
  *
- * `TASK`（2）目前没有生产者：任务事件走 socket 的瞬时 toast，不落库。
- * 留着它是为了「以后要留痕」时不用改分类编号。
+ * `TASK`（2）的生产者是后台导出；`WORKFLOW`（3）是审批流（抄送 / 催办 / 结果 / 撤回告知）。
+ *
+ * 🔴 漏掉一个后端已有的值不会报错：那一类照样显示，只是落到兜底的「通知」标签上，
+ * 而且分类筛选里选不到它（`WORKFLOW` 就这样漏了一阵，#507）。移动端
+ * `apps/mobile/src/lib/contract.ts: NOTIFICATION_CATEGORY` 是另一份，两处一起看。
  */
-export const CATEGORY = { SYSTEM: 0, ANNOUNCEMENT: 1, TASK: 2 } as const
+export const CATEGORY = { SYSTEM: 0, ANNOUNCEMENT: 1, TASK: 2, WORKFLOW: 3 } as const
 
 export type NotificationListParams = {
   page: number

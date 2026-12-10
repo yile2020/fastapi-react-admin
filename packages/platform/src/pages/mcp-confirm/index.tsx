@@ -42,16 +42,10 @@ function ConfirmView({ token }: { token?: string }) {
   })
   const [outcome, setOutcome] = React.useState<ConfirmOutcome | null>(null)
   const [running, setRunning] = React.useState(false)
-  // 页签关掉后不再 setState。🔴 刻意**不**中止请求：令牌一旦被抢占，断开连接可能让服务端
-  // 在执行途中被取消 —— 令牌没了、操作也没提交。让它跑完，只是结果没人看
-  const alive = React.useRef(true)
-  React.useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
-
+  // 🔴 刻意**不**中止请求：令牌一旦被抢占，断开连接可能让服务端在执行途中被取消 ——
+  // 令牌没了、操作也没提交。让它跑完；页签关掉了就只是结果没人看（React 19 对卸载后的 setState 是空操作）。
+  // 🔴 也**不要**加「卸载了就别 setState」的 alive ref：隐藏的页签会被 `<Activity>` 跑掉 effect 的 cleanup，
+  // 组件却还挂着 —— 结果在后台回来时被跳过，切回来按钮永远灰着、什么都不显示（e2e `mcp-confirm.spec.ts`）
   async function confirm() {
     if (!token) return
     setRunning(true)
@@ -64,7 +58,6 @@ function ConfirmView({ token }: { token?: string }) {
     } catch {
       // 断网 / 流读到一半断了：下面按「没拿到结论」处理（硬纪律 9：不能什么都不显示）
     }
-    if (!alive.current) return
     // 流结束了却没有结论：令牌可能已经用掉，也可能没送到 —— 留着按钮，再点一次是安全的
     setOutcome(settled ?? lostOutcome())
     setRunning(false)

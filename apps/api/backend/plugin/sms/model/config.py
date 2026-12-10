@@ -7,7 +7,7 @@ from backend.common.model import Base, UniversalStr, UniversalText, id_key
 # 对标 ContiNew Admin 的 `sys_sms_config`（对照表见 issue #153）。照 `ai_provider` 的形状：
 # 密钥加密落库（`secret_cipher`）、响应只给掩码（`secret_mask`）、默认项只能有一条。
 #
-# `options` / `templates` 是 JSON **存成文本**（`UniversalText`，同 `ai_mcp_client.act_as`）：
+# `options` / `templates` 是 JSON **存成文本**（`UniversalText`，同 `open_app.mcp_act_as`）：
 # 三个方言的原生 JSON 类型各不相同。保存时按厂商的 `Config` / `TemplateMapping` 校验过，
 # 读出来只 `json.loads`。
 #

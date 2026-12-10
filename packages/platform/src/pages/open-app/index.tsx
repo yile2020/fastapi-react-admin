@@ -9,6 +9,7 @@ import {
   IconListDetails,
   IconLoader2,
   IconPencil,
+  IconPlugConnected,
   IconPlus,
   IconRefresh,
   IconTrash,
@@ -26,6 +27,7 @@ import { QueryBar, countActive, type FilterField } from '@admin/ui/components/qu
 import { RowActions, TimeCell } from '../_shared/cells'
 import { DataChangeSheet } from '../_shared/data-change/history-sheet'
 import { Can } from '../../auth/can'
+import { usePerm } from '../../auth/use-perm'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { PageHeader } from '../../shell/page-header'
 import { RefreshButton, ResetButton } from '../_shared/filters'
@@ -42,10 +44,15 @@ import {
   openAppsQuery,
   useDeleteOpenApp,
   useResetOpenAppSecret,
+  useRevokeOpenAppMcp,
+  useRotateOpenAppMcpToken,
   type IssuedSecret,
+  type IssuedToken,
   type OpenApp,
 } from './api'
 import { OpenAppFormSheet } from './form'
+import { McpAccessSheet } from './mcp-sheet'
+import { TokenDialog } from './mcp-token-dialog'
 import { SecretDialog } from './secret-dialog'
 import { WebhookSheet, type WebhookTab, type WebhookView } from './webhook-sheet'
 import { ListBody, PageShell } from '../_shared/page-shell'
@@ -84,6 +91,7 @@ const STATE_META: Record<OpenApp['state'], { label: string; tone: Tone }> = {
 
 const COLUMN_LABELS = {
   name: '应用',
+  access: '接入方式',
   access_key: 'Access Key',
   scopes: '授权接口',
   rate_per_minute: '限流',
@@ -165,12 +173,19 @@ export function OpenAppPage({
 
   const reset = useResetOpenAppSecret()
   const del = useDeleteOpenApp()
+  const rotateMcp = useRotateOpenAppMcpToken()
+  const revokeMcp = useRevokeOpenAppMcp()
+  const { can } = usePerm()
   const [sheetOpen, setSheetOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<OpenApp | null>(null)
   const [issued, setIssued] = React.useState<IssuedSecret | null>(null)
   const [pendingReset, setPendingReset] = React.useState<OpenApp | null>(null)
   const [pendingDelete, setPendingDelete] = React.useState<OpenApp | null>(null)
   const [historyOf, setHistoryOf] = React.useState<OpenApp | null>(null)
+  const [mcpOf, setMcpOf] = React.useState<OpenApp | null>(null)
+  const [issuedToken, setIssuedToken] = React.useState<IssuedToken | null>(null)
+  const [pendingRotateMcp, setPendingRotateMcp] = React.useState<OpenApp | null>(null)
+  const [pendingRevokeMcp, setPendingRevokeMcp] = React.useState<OpenApp | null>(null)
   const [actionError, setActionError] = React.useState<string | null>(null)
   const [exporting, setExporting] = React.useState(false)
 
@@ -209,6 +224,26 @@ export function OpenAppPage({
           </div>
         ),
       }),
+      col.display({
+        id: 'access',
+        header: t('接入方式'),
+        cell: ({ row }) => {
+          const a = row.original
+          return (
+            <div className="flex flex-wrap gap-1" data-testid={`open-app-access-${a.code}`}>
+              {a.open_api_enabled ? <Badge variant="outline">{t('开放接口')}</Badge> : null}
+              {a.mcp_client_id ? (
+                <Badge variant="outline" className={a.mcp_enabled ? undefined : 'text-muted-foreground line-through'}>
+                  MCP <span className="font-mono">{a.mcp_client_id}</span>
+                </Badge>
+              ) : null}
+              {!a.open_api_enabled && !a.mcp_client_id ? (
+                <span className="text-xs text-muted-foreground">{t('都没开通')}</span>
+              ) : null}
+            </div>
+          )
+        },
+      }),
       col.accessor('access_key', {
         header: 'Access Key',
         cell: ({ getValue }) => (
@@ -222,7 +257,10 @@ export function OpenAppPage({
       }),
       col.accessor('scopes', {
         header: t('授权接口'),
-        cell: ({ getValue }) => (
+        cell: ({ row, getValue }) =>
+          !row.original.open_api_enabled ? (
+            <span className="text-xs text-muted-foreground">—</span>
+          ) : (
           <div className="flex flex-wrap gap-1">
             {getValue().map((s) => (
               <Badge key={s} variant="outline" className="font-mono font-normal">
@@ -277,12 +315,26 @@ export function OpenAppPage({
         header: () => <span className="sr-only">{t('操作')}</span>,
         cell: ({ row }) => {
           const a = row.original
+          const hasMcp = a.mcp_client_id !== null
+          // 只接 MCP、从没发过 SK 的应用，管 MCP 的人也能改 / 删（后端 `app_service._never_had_open_api` 同一条）
+          const mcpOnly = !a.open_api_enabled && !a.secret_hint
           return (
             <RowActions
               label={a.name}
               testId={`row-actions-${a.code}`}
               items={[
-                { key: 'edit', label: t('编辑'), icon: IconPencil, perm: 'open:app:edit', testId: `edit-${a.code}`, onClick: () => openSheet(a) },
+                {
+                  key: 'edit', label: t('编辑'), icon: IconPencil, testId: `edit-${a.code}`, onClick: () => openSheet(a),
+                  hidden: !(can('open:app:edit') || (mcpOnly && can('mcp:client:edit'))),
+                },
+                {
+                  key: 'mcp', label: hasMcp ? t('MCP 设置') : t('开通 MCP'), icon: IconPlugConnected,
+                  perm: hasMcp ? 'mcp:client:edit' : 'mcp:client:add', testId: `mcp-${a.code}`, onClick: () => setMcpOf(a),
+                },
+                {
+                  key: 'mcp-token', label: t('重新生成 MCP 令牌'), icon: IconRefresh, perm: 'mcp:client:edit',
+                  hidden: !hasMcp, testId: `mcp-token-${a.code}`, onClick: () => setPendingRotateMcp(a),
+                },
                 {
                   key: 'webhooks', label: 'Webhook', icon: IconWebhook, perm: 'open:webhook:list',
                   testId: `webhooks-${a.code}`, onClick: () => openWebhooks(a.id),
@@ -298,10 +350,15 @@ export function OpenAppPage({
                 },
                 {
                   key: 'reset', label: t('重置密钥'), icon: IconRefresh, perm: 'open:app:reset',
-                  testId: `reset-${a.code}`, onClick: () => setPendingReset(a),
+                  hidden: !a.open_api_enabled, testId: `reset-${a.code}`, onClick: () => setPendingReset(a),
                 },
                 {
-                  key: 'del', label: t('删除'), icon: IconTrash, perm: 'open:app:del', danger: true,
+                  key: 'mcp-revoke', label: t('撤销 MCP'), icon: IconTrash, perm: 'mcp:client:del', danger: true,
+                  hidden: !hasMcp, testId: `mcp-revoke-${a.code}`, onClick: () => setPendingRevokeMcp(a),
+                },
+                {
+                  key: 'del', label: t('删除'), icon: IconTrash, danger: true,
+                  hidden: !(can('open:app:del') || (mcpOnly && can('mcp:client:del'))),
                   testId: `delete-${a.code}`, onClick: () => setPendingDelete(a),
                 },
               ]}
@@ -310,7 +367,7 @@ export function OpenAppPage({
         },
       }),
     ],
-    [t, openWebhooks]
+    [t, openWebhooks, can]
   )
 
   // 列顺序进 URL（同列显隐）—— 走 onSearchChange 而不是 patch：换列序不该清勾选、也不该跳回第一页
@@ -337,7 +394,7 @@ export function OpenAppPage({
 
   return (
     <PageShell fill="always">
-      <PageHeader title={t('应用管理')} description={t('给对接的外部系统发一对 AK/SK，它就能带签名调用勾选的开放接口。SK 加密存储，明文只在创建和重置时显示一次。')} />
+      <PageHeader title={t('应用管理')} description={t('一个对接的外部系统只登记一次：开放接口用 AK/SK 签名调用，MCP 用令牌代表用户调工具，两种分别开通、分别启停。密钥和令牌的明文只显示一次。')} />
 
       <ListBody>
         <QueryBar
@@ -350,7 +407,8 @@ export function OpenAppPage({
           loading={isFetching}
           actions={
             <>
-              <Can perm="open:app:add">
+              {/* 只接 MCP 的应用，管 MCP 的人也能建（不发 SK）；开放接口要 open:app:add，后端判 */}
+              <Can perm={['open:app:add', 'mcp:client:add']} any>
                 <Button size="sm" onClick={() => openSheet(null)} data-testid="open-app-add">
                   <IconPlus className="size-4" />
                   {t('新增应用')}
@@ -423,6 +481,8 @@ export function OpenAppPage({
 
       <OpenAppFormSheet open={sheetOpen} onOpenChange={setSheetOpen} editing={editing} onIssued={setIssued} />
       <SecretDialog issued={issued} onClose={() => setIssued(null)} />
+      <McpAccessSheet app={mcpOf} onClose={() => setMcpOf(null)} onIssued={setIssuedToken} />
+      <TokenDialog issued={issuedToken} onClose={() => setIssuedToken(null)} />
       <DataChangeSheet
         entity="open_app" entityId={historyOf?.id ?? null} name={historyOf?.name}
         open={historyOf !== null} onOpenChange={(o) => !o && setHistoryOf(null)}
@@ -463,10 +523,48 @@ export function OpenAppPage({
         }}
       />
       <ConfirmDialog
+        open={pendingRotateMcp !== null}
+        onOpenChange={(o) => !o && setPendingRotateMcp(null)}
+        title={t('重新生成 MCP 令牌')}
+        description={t('「{{name}}」现在用的 MCP 令牌会立即失效。对方系统换成新令牌之前，所有 MCP 调用都会被拒绝。开放接口不受影响。', {
+          name: pendingRotateMcp?.name ?? '',
+        })}
+        confirmText={t('确定重新生成')}
+        pending={rotateMcp.isPending}
+        onConfirm={async () => {
+          setActionError(null)
+          try {
+            if (pendingRotateMcp) setIssuedToken(await rotateMcp.mutateAsync(pendingRotateMcp.id))
+          } catch (e) {
+            setActionError(e instanceof Error ? e.message : t('重新生成失败'))
+          }
+          setPendingRotateMcp(null)
+        }}
+      />
+      <ConfirmDialog
+        open={pendingRevokeMcp !== null}
+        onOpenChange={(o) => !o && setPendingRevokeMcp(null)}
+        title={t('撤销 MCP')}
+        description={t('「{{name}}」的 MCP 令牌会立即失效，凭据标识和白名单一起清掉；应用和它的开放接口保留。', {
+          name: pendingRevokeMcp?.name ?? '',
+        })}
+        destructive
+        pending={revokeMcp.isPending}
+        onConfirm={async () => {
+          setActionError(null)
+          try {
+            if (pendingRevokeMcp) await revokeMcp.mutateAsync(pendingRevokeMcp.id)
+          } catch (e) {
+            setActionError(e instanceof Error ? e.message : t('撤销失败'))
+          }
+          setPendingRevokeMcp(null)
+        }}
+      />
+      <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(o) => !o && setPendingDelete(null)}
         title={t('删除应用')}
-        description={t('确定删除「{{name}}」？它的密钥会立即失效，已有的调用日志保留。', { name: pendingDelete?.name ?? '' })}
+        description={t('确定删除「{{name}}」？它的密钥和 MCP 令牌会立即失效，已有的调用日志保留。', { name: pendingDelete?.name ?? '' })}
         destructive
         pending={del.isPending}
         onConfirm={async () => {

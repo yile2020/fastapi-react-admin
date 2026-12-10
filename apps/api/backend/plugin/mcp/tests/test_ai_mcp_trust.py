@@ -29,9 +29,9 @@ from backend.plugin.mcp.core import dispatcher as dispatcher_module
 from backend.plugin.mcp.core.dispatcher import tool_dispatcher
 from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest
 from backend.plugin.mcp.core.registry import load_builtin_tools
-from backend.plugin.mcp.model import AiMcpClient
 from backend.plugin.mcp.schema.mcp_client import CreateAiMcpClientParam, UpdateAiMcpClientParam
-from backend.plugin.mcp.service.mcp_client_service import ai_mcp_client_service
+from backend.plugin.mcp.service.mcp_client_service import legacy_mcp_client_service as ai_mcp_client_service
+from backend.plugin.open.model import OpenApp
 
 
 async def _noop_audit(*_args: Any, **_kwargs: Any) -> None:  # ruff: ignore[unused-async]
@@ -145,9 +145,9 @@ class TestOnlyGrantWhatYouHave:
             downgrade = self._param(UpdateAiMcpClientParam, act_as=['admin'], allow_superuser=False)
             with pytest.raises(errors.ForbiddenError):
                 await ai_mcp_client_service.update(db=db, pk=issued.id, obj=downgrade, operator=_user(superuser=False))
-            row = await db.get(AiMcpClient, issued.id)
-            assert json.loads(row.act_as) == ['*']
-            assert row.allow_superuser
+            row = await db.get(OpenApp, issued.id)
+            assert json.loads(row.mcp_act_as) == ['*']
+            assert row.mcp_allow_superuser
             # 普通的那份非超管照常能改
             plain = await ai_mcp_client_service.create(
                 db=db, obj=self._param(CreateAiMcpClientParam), operator=_user(superuser=True)
@@ -158,7 +158,7 @@ class TestOnlyGrantWhatYouHave:
                 obj=self._param(UpdateAiMcpClientParam, act_as=['admin']),
                 operator=_user(superuser=False),
             )
-            assert json.loads((await db.get(AiMcpClient, plain.id)).act_as) == ['admin']
+            assert json.loads((await db.get(OpenApp, plain.id)).mcp_act_as) == ['admin']
 
         _run(monkeypatch, scenario)
 
@@ -199,7 +199,7 @@ class TestOnlyGrantWhatYouHave:
             issued = await ai_mcp_client_service.create(db=db, obj=obj, operator=_user(superuser=True))
             with pytest.raises(errors.ForbiddenError):
                 await ai_mcp_client_service.delete(db=db, pk=issued.id, operator=_user(superuser=False))
-            assert (await db.get(AiMcpClient, issued.id)).deleted == 0
+            assert (await db.get(OpenApp, issued.id)).deleted == 0
 
         _run(monkeypatch, scenario)
 
@@ -209,15 +209,15 @@ class TestOnlyGrantWhatYouHave:
         async def scenario(db: Any) -> None:
             obj = self._param(CreateAiMcpClientParam, allow_superuser=True, act_as=['admin'])
             issued = await ai_mcp_client_service.create(db=db, obj=obj, operator=_user(superuser=True))
-            before = (await db.get(AiMcpClient, issued.id)).token_sha256
+            before = (await db.get(OpenApp, issued.id)).mcp_token_sha256
             with pytest.raises(errors.ForbiddenError):
                 await ai_mcp_client_service.rotate(db=db, pk=issued.id, operator=_user(superuser=False))
-            assert (await db.get(AiMcpClient, issued.id)).token_sha256 == before
+            assert (await db.get(OpenApp, issued.id)).mcp_token_sha256 == before
             # 普通的那份照常能换
             plain = await ai_mcp_client_service.create(
                 db=db, obj=self._param(CreateAiMcpClientParam), operator=_user(superuser=True)
             )
             assert (await ai_mcp_client_service.rotate(db=db, pk=plain.id, operator=_user(superuser=False))).mcp_token
-            assert json.loads((await db.get(AiMcpClient, plain.id)).act_as) == ['test']
+            assert json.loads((await db.get(OpenApp, plain.id)).mcp_act_as) == ['test']
 
         _run(monkeypatch, scenario)

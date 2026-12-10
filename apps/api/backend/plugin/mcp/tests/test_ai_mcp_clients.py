@@ -22,7 +22,7 @@ from backend.core.conf import settings
 from backend.database.db import create_database_async_engine, create_database_async_session, get_database_url
 from backend.middleware.opera_log_middleware import OperaLogMiddleware
 from backend.plugin.mcp.hooks import MCP_PATH
-from backend.plugin.mcp.model import AiMcpClient
+from backend.plugin.open.model import OpenApp
 
 _MGMT = '/ai/mcp-clients'
 _URL = MCP_PATH.removeprefix(settings.FASTAPI_API_V1_PATH)
@@ -38,7 +38,8 @@ def _purge() -> Iterator[None]:
         engine = create_database_async_engine(get_database_url(unittest=True))
         try:
             async with create_database_async_session(engine)() as db:
-                await db.execute(delete(AiMcpClient).where(AiMcpClient.client_id.like(f'{_PREFIX}%')))
+                # #515 起凭据是一个只开 MCP 的应用，编码由标识推（`pytest-mgmt-a` → `PYTEST_MGMT_A`）
+                await db.execute(delete(OpenApp).where(OpenApp.code.like('PYTEST\\_MGMT%', escape='\\')))
                 await db.commit()
         finally:
             await engine.dispose()

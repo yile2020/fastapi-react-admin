@@ -40,7 +40,7 @@ export function SecretDialog({ issued, onClose }: { issued: IssuedSecret | null;
         {issued ? (
           <div className="space-y-3 text-sm">
             <Field label="Access Key" value={issued.access_key} copyLabel={t('复制 Access Key')} testId="open-ak" />
-            <Field label="Secret Key" value={issued.secret_key} copyLabel={t('复制 Secret Key')} testId="open-sk" />
+            <Field label="Secret Key" value={issued.secret_key ?? ''} copyLabel={t('复制 Secret Key')} testId="open-sk" />
             <Field label={t('接口地址')} value={endpoint} copyLabel={t('复制接口地址')} testId="open-endpoint" />
             <Alert tone="warning">
               <Trans
