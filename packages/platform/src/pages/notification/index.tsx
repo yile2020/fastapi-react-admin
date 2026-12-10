@@ -63,6 +63,7 @@ const FIELDS: FilterField[] = [
       { value: CATEGORY.SYSTEM, label: '系统' },
       { value: CATEGORY.ANNOUNCEMENT, label: '公告' },
       { value: CATEGORY.TASK, label: '任务' },
+      { value: CATEGORY.WORKFLOW, label: '审批' },
     ],
   },
   {
