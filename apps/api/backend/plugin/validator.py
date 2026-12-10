@@ -248,7 +248,10 @@ def validate_plugin_config(plugin_name: str, config: dict[str, Any]) -> PluginLe
 
     plugin_dir = Path(PLUGIN_DIR) / plugin_name
     model_dir = plugin_dir / 'model'
-    if model_dir.is_dir():
+    # 🔴 看里面有没有 .py，不只看目录在不在：`model/` 被 git 删掉之后，没被跟踪的
+    # `__pycache__/` 会把空目录留在老检出里（`ai` 插件 2.0 前把 `model/` 改成了 `model.py`），
+    # 只看 is_dir() 就会因为「没声明 database」让启动直接失败
+    if model_dir.is_dir() and any(model_dir.glob('*.py')):
         if not config['plugin'].get('database'):
             raise PluginConfigError(f'插件 {plugin_name} 包含 model 目录时必须声明支持的数据库')
 
