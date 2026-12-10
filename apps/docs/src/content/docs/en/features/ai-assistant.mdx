@@ -20,11 +20,11 @@ The full-page chat under "AI assistant → Chat", the side drawer in the top bar
 
 | Screen | Path | Who can use it | What it does |
 |---|---|---|---|
-| **MCP access → MCP credentials** | `/mcp/client` | `mcp:client:list` / `add` / `edit` / `del` | Issue M2M credentials to external systems: who they may represent, whether they may write, tool allowlist, rate limit |
+| **Open platform → Applications**, row action "MCP" | `/open/app` | `mcp:client:list` / `add` / `edit` / `del` | Enable MCP on an external system's app and issue an M2M token (the same app can also enable the open API): who they may represent, whether they may write, tool allowlist, rate limit |
 | **MCP access → Tool logs** | `/mcp/tool-log` | `mcp:log:list` | Audit of every tool call |
 | Confirm page (not in the menu) | `/mcp/confirm?token=cf_…` | Any signed-in user, but only the person being represented can open a given link | Review the preview of a write and confirm it |
 
-The seed data deliberately gives these two menus to no non-superuser role; which roles get them is up to each deployment. The 1.2 addresses `/ai/mcp-client`, `/ai/tool-log` and `/ai/confirm?token=…` redirect to the new ones. The menus carry both the new and the old permission codes (`mcp:client:list,ai:mcp:list`) for desktop clients that have not upgraded yet; the backend checks only the new codes.
+The seed data deliberately gives these two menus to no non-superuser role; which roles get them is up to each deployment. MCP credentials used to have their own page (`/mcp/client`); since #515 they live on apps and the old address redirects to `/open/app`. The 1.2 addresses `/ai/mcp-client`, `/ai/tool-log` and `/ai/confirm?token=…` redirect to the new ones. The menus carry both the new and the old permission codes (`mcp:client:list,ai:mcp:list`) for desktop clients that have not upgraded yet; the backend checks only the new codes.
 
 :::note[Live demo]
 In the [demo](https://fra.wubunan.com/sign-in) (`admin` / `123456`), these pages are under **MCP access**. The gateway is off by default, so it may not be enabled on the demo.
@@ -59,7 +59,7 @@ When the hub wants to call a tool, these checks run in order. Neither the hub no
 
 | | Delegation JWT (recommended for hubs) | M2M credential (service accounts, unattended) |
 |---|---|---|
-| How it is issued | Register the issuer and shared secret in `MCP_DELEGATION_ISSUERS` in `.env` | On **MCP access → MCP credentials**. The `fra_mcp_…` token is shown once, when issued; only its SHA-256 is stored |
+| How it is issued | Register the issuer and shared secret in `MCP_DELEGATION_ISSUERS` in `.env` | Under the "MCP" row action in **Open platform → Applications**. The `fra_mcp_…` token is shown once, when issued; only its SHA-256 is stored |
 | Headers | `Authorization: Bearer <JWT>` | `Authorization: Bearer fra_mcp_<token>` + `X-Acting-User: <username>` |
 | Who it represents | The JWT's `sub` (a username in this system) | `X-Acting-User`, which must be in the credential's `act_as` list; `*` = any ordinary user |
 | Superusers | Not by default; set `allow_superuser` on the issuer | Not by default; turn on `allow_superuser` on the credential |

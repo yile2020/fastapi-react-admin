@@ -5,7 +5,8 @@
 
 🔴 **M2M 的代理用户是对方声明的，我们只能信到「这个凭据被允许代表谁」为止。** 所以：
 
-- 每个外部系统一份凭据（`ai_mcp_client` 表，「MCP 接入 → MCP 凭据」页里发），**只存 sha256**
+- 每个外部系统一份凭据，**长在能力开放的应用上**（#515：`open_app` 的 `mcp_*` 列，「能力开放 → 应用管理」里开通），
+  **只存 sha256**。应用停用 / 过期 / MCP 停用，令牌都即刻失效；限流额度用应用的那一份
 - 每份凭据带一张 `act_as` 白名单：只能代表名单里的用户（`"*"` = 任何普通用户）
 - **默认不能代表超管**（`allow_superuser` 显式打开才行）—— 超管绕过一切权限码和数据范围，
   一份泄露的凭据 + `X-Acting-User: admin` 就是整个系统
@@ -22,11 +23,13 @@
 import json
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 import jwt
 
 from pydantic import BaseModel
+from sqlalchemy import select, update
 
 from backend.common.enums import StatusType
 from backend.common.exception import errors
@@ -38,6 +41,7 @@ from backend.database.redis import redis_client
 from backend.plugin.mcp.core.ports import REVIEW_ENGINE_SERVICE, ServicePrincipal
 from backend.plugin.mcp.gateway.tokens import hash_token
 from backend.plugin.status import get_plugin_enable
+from backend.utils.timezone import timezone
 
 ACTING_USER_HEADER = 'x-acting-user'
 # 委托令牌 iat / exp 容许的时钟偏差（秒）。中枢和本系统不在一台机器上，差几秒很正常
@@ -53,7 +57,10 @@ def service_for_client(client_id: str) -> str | None:
 
 
 class McpClient(BaseModel):
-    """一个外部系统的凭据（从 `ai_mcp_client` 一行投影出来，只带鉴权要用的字段）"""
+    """一个外部系统的凭据（从应用的 `mcp_*` 列投影出来，只带鉴权要用的字段）。
+
+    `id` 是凭据标识（`mcp_client_id`），审计 channel 是 `mcp:<id>`：#515 迁移时原样搬过来，对接方和按它配的地方都不用改
+    """
 
     id: str
     act_as: list[str]
@@ -94,25 +101,40 @@ class McpAuthError(Exception):
         self.message = message
 
 
-async def _load_client(token: str) -> McpClient | None:
-    """按令牌哈希查一份**正常状态**的凭据，顺手记一笔最近使用时间。
+# 最近使用时间只为「发现不再用的凭据」服务，精确到分钟足够；
+# 每个请求都写一次的话，一个高频调用方就是一个高频写库的来源
+_LAST_USED_RESOLUTION = timedelta(minutes=1)
 
+
+async def _load_client(token: str) -> McpClient | None:
+    """按令牌哈希查一份**能用**的凭据，顺手记一笔最近使用时间。
+
+    能用 = 应用没删、应用启用、没过期、MCP 开着（#515：前三样是应用这一份，开放接口也认）。
     直接按哈希等值查（走索引）：比对的是哈希，响应时间泄露不出明文的任何信息。
     """
-    from backend.plugin.mcp.crud.crud_mcp_client import ai_mcp_client_dao
+    from backend.plugin.open.model import OpenApp
 
     async with async_db_session() as db:
-        row = await ai_mcp_client_dao.get_active_by_token_hash(db, hash_token(token))
-        if row is None:
+        row = await db.scalar(
+            select(OpenApp).where(
+                OpenApp.mcp_token_sha256 == hash_token(token),
+                OpenApp.mcp_enabled == True,  # ruff: ignore[true-false-comparison]
+                OpenApp.status == 1,
+                OpenApp.deleted == 0,
+            )
+        )
+        now = timezone.now()
+        if row is None or (row.expire_time is not None and row.expire_time <= now):
             return None
-        await ai_mcp_client_dao.touch(db, row)
-        await db.commit()
+        if row.mcp_last_used_time is None or now - row.mcp_last_used_time >= _LAST_USED_RESOLUTION:
+            await db.execute(update(OpenApp).where(OpenApp.id == row.id).values(mcp_last_used_time=now))
+            await db.commit()
         return McpClient(
-            id=row.client_id,
-            act_as=json.loads(row.act_as),
-            allow_superuser=row.allow_superuser,
-            allow_write=row.allow_write,
-            tools=json.loads(row.tools) if row.tools else None,
+            id=row.mcp_client_id,
+            act_as=json.loads(row.mcp_act_as or '[]'),
+            allow_superuser=row.mcp_allow_superuser,
+            allow_write=row.mcp_allow_write,
+            tools=json.loads(row.mcp_tools) if row.mcp_tools else None,
             rate_per_minute=row.rate_per_minute,
         )
 

@@ -217,6 +217,8 @@ error:
     request_failed: 请求处理失败
     scope_denied: 该应用未被授权调用此接口（{scope}）
     scope_unknown: 这些接口不存在：{scopes}
+    scope_required: 开通开放接口时至少勾选一个授权接口
+    needs_open_perm: '需要权限 {perm}：这一步动到了开放接口（AK/SK）'
     secret_key_invalid: OPEN_SECRET_KEY 不是合法的十六进制密钥（需 32 字节 / 64 位十六进制）
     secret_key_missing: 未配置 OPEN_SECRET_KEY，无法安全保存 Secret Key。生成方式：python -c "import os;print(os.urandom(32).hex())"，写入 .env 后重启服务
     sign_mismatch: 签名不匹配，请对照返回的 string_to_sign 逐行核对

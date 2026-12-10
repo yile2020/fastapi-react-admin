@@ -36,7 +36,6 @@ import { OpenLogPage } from "@admin/platform/pages/open-log"
 import { WorkflowInboxPage } from "@admin/platform/pages/workflow-inbox"
 import { WorkflowDefinitionPage } from "@admin/platform/pages/workflow-definition"
 import { WorkflowMonitorPage } from "@admin/platform/pages/workflow-monitor"
-import { McpClientPage } from "@admin/platform/pages/mcp-client"
 import { McpConfirmPage } from "@admin/platform/pages/mcp-confirm"
 import { McpToolLogPage } from "@admin/platform/pages/mcp-tool-log"
 
@@ -50,7 +49,6 @@ import { McpToolLogPage } from "@admin/platform/pages/mcp-tool-log"
  */
 export const pageRegistry: PageRegistry = {
   "/_auth/403": ForbiddenPage,
-  "/_auth/mcp/client": McpClientPage,
   "/_auth/mcp/confirm": McpConfirmPage,
   "/_auth/mcp/tool-log": McpToolLogPage,
   "/_auth/dashboard": DashboardPage,

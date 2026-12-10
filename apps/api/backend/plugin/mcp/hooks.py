@@ -52,10 +52,14 @@ def setup(app: FastAPI) -> None:
         )
 
 
-#: 权限码改名（#521：`ai:mcp:*` → `mcp:client:*`、`ai:log:list` → `mcp:log:list`）之后清一次用户快照的标记
-PERM_RENAME_MARKER = 'fba:mcp:perm_rename_521'
-# 库里的权限码迁移（`ax000000mcpmenu`）跑过没有
-_MIGRATED = sa.text("SELECT COUNT(*) FROM sys_menu WHERE name = 'QueryAiMcpClient' AND perms LIKE 'mcp:client:list%'")
+#: 清一次用户快照的标记。#521 权限码改名（`ai:mcp:*` → `mcp:client:*`）之后清过一次；#515 把「MCP 凭据」页并进
+#: 「应用管理」（按钮换了上级、角色补授了页面）又要清一次 —— 换个标记名，已经清过 #521 那次的库也会再清一次
+PERM_RENAME_MARKER = 'fba:mcp:menu_snapshot_515'
+# 库里的菜单迁移（`ax000000mcpmenu` 改码 + `ba000000mcpintoopen` 挪按钮）跑过没有
+_MIGRATED = sa.text(
+    "SELECT COUNT(*) FROM sys_menu WHERE name = 'QueryAiMcpClient' AND perms LIKE 'mcp:client:list%' "
+    "AND parent_id IN (SELECT id FROM sys_menu WHERE name = 'OpenApp')"
+)
 
 
 async def clear_stale_user_snapshots() -> int:
@@ -79,7 +83,7 @@ async def clear_stale_user_snapshots() -> int:
         cleared += await redis_client.delete(key)
     await redis_client.set(PERM_RENAME_MARKER, '1')
     if cleared:
-        log.info(f'MCP 权限码改名（#521）：清掉 {cleared} 个旧的用户快照')
+        log.info(f'MCP 菜单迁移（#521 / #515）：清掉 {cleared} 个旧的用户快照')
     return cleared
 
 

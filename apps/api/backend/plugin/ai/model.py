@@ -5,6 +5,7 @@
 而这个插件已经没有自己的表了（#514 删了 `ai_conversation` / `ai_message` / `ai_provider`）。
 """
 
-from backend.plugin.mcp.model import AiMcpClient, AiToolInvocation
+from backend.plugin.mcp.model import AiToolInvocation
 
-__all__ = ['AiMcpClient', 'AiToolInvocation']
+# `AiMcpClient` 没有别名可给：#515 把 `ai_mcp_client` 表并进了能力开放的应用（`plugin/open/model/app.py` 的 `mcp_*` 列）
+__all__ = ['AiToolInvocation']

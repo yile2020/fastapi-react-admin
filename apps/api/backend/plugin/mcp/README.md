@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | 地址 | `POST {后端}/api/v1/mcp`（1.2 及以前是 `/api/v1/ai/mcp`，并存到 2.0） |
-| 凭据（二选一） | **委托 JWT**（推荐给中枢，见下面「委托 JWT」）：中枢代表当前登录的人现场签短时令牌，`Authorization: Bearer <JWT>`<br>**M2M 凭据**（服务账号 / 无人值守）：「MCP 接入 → MCP 凭据」页里发（`Authorization: Bearer <令牌>`，令牌只在发的那一刻显示一次） |
+| 凭据（二选一） | **委托 JWT**（推荐给中枢，见下面「委托 JWT」）：中枢代表当前登录的人现场签短时令牌，`Authorization: Bearer <JWT>`<br>**M2M 凭据**（服务账号 / 无人值守）：「能力开放 → 应用管理」里给你的系统登记一个应用，行操作「MCP」开通（`Authorization: Bearer <令牌>`，令牌只在发的那一刻显示一次；同一个应用还能另开 AK/SK 的开放接口，见 [`open/README.md`](../open/README.md)）。1.3 之前单独的「MCP 凭据」页发的令牌升级后照样能用 |
 | 代表谁 | 委托 JWT：令牌里的 `sub`（本系统用户名）<br>M2M 凭据：请求头 `X-Acting-User: <本系统用户名>`，必须在凭据的「可代表的用户」里<br>两种都默认不能代表超级管理员 |
 | 开关 | `.env` 里 `MCP_ENABLED=true`（旧键 `AI_MCP_ENABLED` 照样认，到 2.0） |
 

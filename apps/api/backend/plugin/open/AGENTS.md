@@ -303,3 +303,17 @@ PostgreSQL 私有库全套 2316 条过（2026-12-02）。SQL Server / MySQL 交�
 （`_resolve` 打桩成抛 `OSError`：停用 200、停用时改名 200、改回启用 400 `dns_failed`、换地址 400）+
 `TestFanOut::test_scope_revoked_endpoint_can_still_be_disabled`（收回 `dept:read` 后停用 + 改名 200、改回启用 400）。
 变异：两项都改回恒查 → 前一条红；地址检查去掉「改回启用」→ 前一条红；事件检查改回恒查 → 后一条红。
+
+## 🔴 一个应用两种身份：开放接口和 MCP 分开开通、互不串用（#515）
+
+#515 把 MCP 凭据并进了应用（`mcp_*` 列，设计和迁移实测在 [`mcp` 分册](../mcp/AGENTS.md)「#515」）。这边要守的是开放接口那一半**一个字节都不变**：
+
+| 症状 | 根因 | 修法 | 实测证据 |
+|---|---|---|---|
+| 只开了 MCP 的应用，它的 AK（迁移时随手生成、从没发给过谁）能签开放接口 | `DependsOpenApp` 只看 AK 存不存在 | `gateway/auth.py` 查到应用后先看 `open_api_enabled`，关着就报 `open.invalid_key`（和 AK 不存在同一句，不透露「这个 AK 有、只是没开」） | `test_mcp_open_app.py::test_mcp_only_app_cannot_reach_the_open_api`；变异「不看 `open_api_enabled`」红 |
+| 旧前端保存应用时不带 `open_api_enabled`，开放接口被关掉、对方签名全挂 | 缺省当「关」 | 更新参数里缺省 = 不改；第一次打开时没发过 SK 才发一把（明文只这一次） | `test_old_clients_saving_without_the_flag_keep_it`（两个方向）· `test_turning_the_open_api_on_issues_a_secret_once` |
+| 只开 MCP 的应用建不出来（「至少勾一个接口」） | `scopes` 必填是给开放接口定的 | 只有开着开放接口时才要求 `scopes` 非空（`error.open.scope_required`） | 同上一组 |
+| 只有 `mcp:client:*` 的管理员借「应用管理」改掉别人的 AK/SK 配置 | 列表 / 增删改放宽成「`open:app:*` 或 `mcp:client:*` 任一」 | `app_service` 再判一道：开开放接口、改或删发过 SK 的应用要 `open:app:*`（`error.open.needs_open_perm`）；只开 MCP、从没发过 SK 的应用两族都能管，但 **scope 和 IP 白名单照样不能动**（scope 还决定这个应用的 Webhook 能订哪些事件）。旧的 MCP 凭据接口同一条：发过 SK 的应用（开放接口眼下关着也算）只撤 MCP 不删应用、共用的名称 / 限流 / 备注改了要 `open:app:edit` —— 这三处是独立评审抓出来的，第一版只判了 `open_api_enabled` | `TestMcpAdminsOnlyTouchMcpOnlyApps` 4 条 · 变异 6 处各红；「放行把开放接口打开」加了 scope 那道之后成了等价变异（打开必须带 scope，被它兜住），两道都留着 |
+
+开放接口和 Webhook 的回归：本目录 `tests/` 在这次改动后全量重跑通过（见 PR）。⚠️ IP 白名单只管开放接口、能力开放插件的启停开关不管 MCP —— 两条都是取舍，理由在 mcp 分册。
+

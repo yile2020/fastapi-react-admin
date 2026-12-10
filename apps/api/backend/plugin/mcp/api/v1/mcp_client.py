@@ -1,3 +1,9 @@
+"""旧的「MCP 凭据」管理接口（`/api/v1/mcp/clients` · `/api/v1/ai/mcp-clients`）—— #515 起 deprecated，2.0 删。
+
+凭据并进了能力开放的应用（`/api/v1/open-apps/{pk}/mcp`，见 `app_mcp.py`），这里读写都落到应用上，契约一个字段不动：
+旧桌面端（前端打在安装包里）还会调。`id` 是凭据所在应用的 ID
+"""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -13,9 +19,9 @@ from backend.plugin.mcp.schema.mcp_client import (
     IssuedAiMcpToken,
     UpdateAiMcpClientParam,
 )
-from backend.plugin.mcp.service.mcp_client_service import ai_mcp_client_service
+from backend.plugin.mcp.service.mcp_client_service import legacy_mcp_client_service as ai_mcp_client_service
 
-router = APIRouter()
+router = APIRouter(deprecated=True)
 
 
 @router.get(

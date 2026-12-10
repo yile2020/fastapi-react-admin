@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { z } from "zod"
 
-import { requirePerm } from "@admin/platform/auth/guards"
+import { requireAnyPerm } from "@admin/platform/auth/guards"
 
 /** 键 = `pages/open-app` 里 `FIELDS` 的 `key` */
 const searchSchema = z.object({
@@ -26,7 +26,8 @@ const searchSchema = z.object({
 /** 页面由 TabOutlet 挂载；这里只声明 search schema / staticData / 权限 */
 export const Route = createFileRoute("/_auth/open/app")({
   validateSearch: searchSchema,
-  beforeLoad: requirePerm("open:app:list"),
+  // #515：MCP 凭据长在应用上，管 MCP 的人（`mcp:client:list`）也要进得来；后端列表接口同样是任一即可
+  beforeLoad: requireAnyPerm("open:app:list", "mcp:client:list"),
   staticData: { title: "应用管理" },
   component: () => null,
 })
