@@ -34,8 +34,8 @@ from backend.database.db import create_database_async_engine, create_database_as
 from backend.plugin.mcp.gateway.tokens import hash_token, issue_token
 from backend.plugin.mcp.hooks import MCP_PATH
 from backend.plugin.mcp.model import AiToolInvocation
-from backend.plugin.mcp.schema.mcp_client import UpdateAiMcpClientParam
-from backend.plugin.mcp.service.mcp_client_service import legacy_mcp_client_service
+from backend.plugin.mcp.schema.mcp_client import EnableOpenAppMcpParam, UpdateAiMcpClientParam, UpdateOpenAppMcpParam
+from backend.plugin.mcp.service.mcp_client_service import legacy_mcp_client_service, mcp_access_service
 from backend.plugin.open.model import OpenApiLog, OpenApp
 from backend.plugin.open.schema.app import CreateOpenAppParam, UpdateOpenAppParam
 from backend.plugin.open.service.app_service import open_app_service
@@ -358,6 +358,61 @@ class TestEditingTheAppIsGuardedToo:
             return refused[0], refused[1]
 
         assert _run_db(_try) == (True, True)
+
+    def test_every_mcp_side_action_is_guarded_and_client_id_stays(
+        self, client: TestClient, token_headers: dict[str, str]
+    ) -> None:
+        """#545 按 client_id 认审批的 AI 审核引擎凭据，要求它 `allow_superuser`：这种凭据非超管一样都动不了，
+        不管走应用上的新接口、旧接口，还是手上有 `open:app:*` 的那条路；超管改完 client_id 原样不变
+        """
+        app = self._superuser_app(client, token_headers)
+        pk = int(app['id'])
+        client_id = client.get(f'{_APPS}/{pk}', headers=token_headers).json()['data']['mcp_client_id']
+        op = _operator(superuser=False, perms=['open:app:edit', 'open:app:del', 'mcp:client:edit', 'mcp:client:del'])
+        mcp_cfg = {'act_as': ['test'], 'allow_superuser': False}
+
+        async def _try(db: Any) -> list[str]:
+            allowed = []
+            for name, action in (
+                (
+                    'update',
+                    lambda: mcp_access_service.update(db=db, pk=pk, obj=UpdateOpenAppMcpParam(**mcp_cfg), operator=op),
+                ),
+                ('rotate', lambda: mcp_access_service.rotate(db=db, pk=pk, operator=op)),
+                ('revoke', lambda: mcp_access_service.revoke(db=db, pk=pk, operator=op)),
+                (
+                    'legacy update',
+                    lambda: legacy_mcp_client_service.update(
+                        db=db, pk=pk, obj=UpdateAiMcpClientParam(name='测试系统', **mcp_cfg), operator=op
+                    ),
+                ),
+                ('legacy rotate', lambda: legacy_mcp_client_service.rotate(db=db, pk=pk, operator=op)),
+                ('legacy delete', lambda: legacy_mcp_client_service.delete(db=db, pk=pk, operator=op)),
+            ):
+                try:
+                    await action()
+                    allowed.append(name)
+                except errors.ForbiddenError:
+                    pass
+            await db.rollback()
+            return allowed
+
+        assert _run_db(_try) == []
+        # 非超管也开不出这种凭据（抢注 client_id 也拿不到 allow_superuser）
+        other = int(_create_app(client, token_headers)['id'])
+
+        async def _enable(db: Any) -> None:
+            with pytest.raises(errors.ForbiddenError):
+                obj = EnableOpenAppMcpParam(act_as=['*'], allow_superuser=True)
+                await mcp_access_service.enable(db=db, pk=other, obj=obj, operator=op)
+            await db.rollback()
+
+        _run_db(_enable)
+        # 超管改配置、换令牌：client_id 不变
+        assert _put_app(client, token_headers, pk, name='改名')['code'] == 200
+        assert client.post(f'{_APPS}/{pk}/mcp/token', headers=token_headers).json()['code'] == 200
+        detail = client.get(f'{_APPS}/{pk}', headers=token_headers).json()['data']
+        assert (detail['mcp_client_id'], detail['mcp_allow_superuser']) == (client_id, True)
 
     def test_superuser_can_and_plain_mcp_does_not_block(
         self, client: TestClient, token_headers: dict[str, str]
