@@ -190,6 +190,7 @@ nonce 存活时间是窗口的两倍，所以窗口内的重放一定撞上 nonc
 | `user.created` · `user.updated` · `user.status_changed` · `user.deleted` | `user:read` |
 | `dept.created` · `dept.updated` · `dept.deleted` | `dept:read` |
 | `workflow.instance.started` · `.approved` · `.rejected` · `.withdrawn` · `.terminated` | `workflow:read` |
+| `workflow.ai_review.requested`（预审交给外部审核引擎，见[审批流](/features/approval-workflow/)的配置项） | `workflow:read` |
 
 推送的 `data` **只有标识和状态**，不含表单内容、手机号、邮箱。要详情，用 AK/SK 调上面的接口去拉。
 

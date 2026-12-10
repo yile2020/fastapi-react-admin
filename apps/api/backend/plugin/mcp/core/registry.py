@@ -92,6 +92,7 @@ def ai_tool(
     mutating: bool = False,
     preview: Callable[..., Awaitable[str]] | None = None,
     self_authorized: bool = False,
+    service: str | None = None,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """把一个 async 函数注册成 AI 可调用的工具。
 
@@ -102,6 +103,7 @@ def ai_tool(
     :param mutating: 会不会改变系统状态。`True` 触发二次确认 + `is_staff` 校验
     :param preview: 变更类工具**必填**的预演函数（只读），返回「会变成什么」给人确认
     :param self_authorized: 写操作的授权由业务自己判定、不要求 `is_staff`（见 `ToolSpec.self_authorized`）
+    :param service: 服务专用工具，只给这个服务身份调（见 `ToolSpec.service`）。不能带权限码、不能是写工具
     """
 
     def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -115,6 +117,10 @@ def ai_tool(
             raise TypeError(f'变更类 AI 工具 {name} 必须提供 preview（预演）')
         if self_authorized and not mutating:
             raise TypeError(f'AI 工具 {name}：self_authorized 只对写操作工具有意义')
+        # 服务专用工具：权限码对服务身份没有意义（它没有角色），写确认没有「本人」可以点 ——
+        # 两样都不许声明，免得看起来有一道闸、其实不起作用。它能动什么由工具自己判
+        if service is not None and (perm is not None or mutating):
+            raise TypeError(f'AI 工具 {name}：服务专用工具不能声明 perm / mutating，授权由工具自己判')
         if preview is not None and not inspect.iscoroutinefunction(preview):
             raise TypeError(f'AI 工具 {name} 的 preview 必须是 async 函数')
 
@@ -128,6 +134,7 @@ def ai_tool(
             mutating=mutating,
             preview=preview,
             self_authorized=self_authorized,
+            service=service,
             plugin=_owner_plugin(fn.__module__),
             wants_db='db' in inspect.signature(fn).parameters,
             wants_ctx='ctx' in inspect.signature(fn).parameters,

@@ -35,7 +35,7 @@ from backend.common.security.data_scope import scoped_to_user
 from backend.core.conf import settings
 from backend.database.redis import redis_client
 from backend.plugin.mcp.core.permission import user_can, user_can_mutate
-from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest, ToolSchema, ToolSpec
+from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest, ToolSchema, ToolSpec, service_of
 from backend.plugin.mcp.core.registry import all_tools, get_tool, tools_in_domains
 from backend.plugin.mcp.enums import ToolInvocationStatus
 from backend.plugin.status import get_plugin_enable
@@ -187,9 +187,17 @@ class ToolDispatcher:
         "我没有权限"，而用户看到的是一个像是系统坏了的循环。
         """
         candidates = tools_in_domains(settings.MCP_TOOL_DOMAINS)
+        caller_service = service_of(user)
         visible = []
         for spec in candidates:
             if spec.plugin in off_plugins:
+                continue
+            # 🔴 服务专用工具双向隔离（#517）：用户（含超管）看不到服务工具，服务身份只看得到自己的。
+            # 服务身份没有角色，下面的权限码闸本来也过不了 —— 但不能指望它：`perm=None` 的工具（system_whoami 这类）
+            # 对「有菜单的人」都可见，服务身份要是被当成普通用户判，换个形状就漏了
+            if spec.service is not None or caller_service is not None:
+                if spec.service == caller_service:
+                    visible.append(spec)
                 continue
             if not user_can(user, spec.perm):
                 continue
@@ -236,7 +244,8 @@ class ToolDispatcher:
         # 🔴 重新校验一次权限——绝不因为"它出现在可见清单里"就跳过。
         # 可见性是上一轮算的，而角色/菜单可能在这中间被改掉；更要紧的是：
         # 这条路径将来会被 sidecar 引擎直接打到，那时"可见清单"根本不在我们手上。
-        if not user_can(ctx.user, spec.perm):
+        # 服务专用工具没有权限码（`ai_tool` 不许声明），能不能调已经由上面的可见性按服务身份判过
+        if spec.service is None and not user_can(ctx.user, spec.perm):
             await self._audit(ctx, call, ToolInvocationStatus.DENIED, perm=spec.perm, error='权限不足', started=started)
             return DispatchOutcome(
                 kind='denied',
