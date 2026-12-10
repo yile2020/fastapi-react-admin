@@ -28,7 +28,7 @@ from backend.core.conf import settings
 from backend.database.db import create_database_async_engine, create_database_async_session, get_database_url
 from backend.plugin.mcp.core.ports import ServicePrincipal
 from backend.plugin.mcp.hooks import MCP_PATH
-from backend.plugin.mcp.model import AiMcpClient, AiToolInvocation
+from backend.plugin.mcp.model import AiToolInvocation
 from backend.plugin.open.model import OpenApp, OpenWebhook, OpenWebhookAttempt, OpenWebhookDelivery
 from backend.plugin.open.model.webhook import OpenEvent
 from backend.plugin.open.service import event_service
@@ -90,7 +90,7 @@ def _events(instance_id: str) -> list[dict[str, Any]]:
 
 def _purge() -> None:
     async def go(s: Any) -> None:
-        await s.execute(delete(AiMcpClient).where(AiMcpClient.client_id.in_([_ENGINE, _HUMAN])))
+        await s.execute(delete(OpenApp).where(OpenApp.mcp_client_id.in_([_ENGINE, _HUMAN])))
         await s.execute(
             delete(AiToolInvocation).where(AiToolInvocation.channel.in_([f'mcp:{_ENGINE}', f'mcp:{_HUMAN}']))
         )
@@ -316,7 +316,7 @@ def test_engine_credential_must_be_issued_by_a_superuser(client: TestClient, ext
 
     async def downgrade(s: Any) -> None:
         await s.execute(
-            text('UPDATE ai_mcp_client SET allow_superuser = :f WHERE client_id = :c'), {'f': False, 'c': _ENGINE}
+            text('UPDATE open_app SET mcp_allow_superuser = :f WHERE mcp_client_id = :c'), {'f': False, 'c': _ENGINE}
         )
         await s.commit()
 
