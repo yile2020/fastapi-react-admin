@@ -50,7 +50,7 @@ async def _candidates(db: AsyncSession, now: datetime) -> list[tuple[int, int]]:
 
 
 async def handle_timeouts(session_maker: Callable[[], Any], *, now: datetime | None = None) -> dict[str, int]:
-    """扫一遍、逐条处理。返回 `{remind, approve, reject, skipped}` 计数（给任务日志）"""
+    """扫一遍、逐条处理。返回 `{remind, approve, reject, skipped, ai_review_expired}` 计数（给任务日志）"""
     now = now or timezone.now()
     counts = {'remind': 0, 'approve': 0, 'reject': 0, 'skipped': 0}
     async with session_maker() as db:
@@ -66,4 +66,12 @@ async def handle_timeouts(session_maker: Callable[[], Any], *, now: datetime | N
                 log.error(f'审批超时处理失败（实例 {instance_id}，待办 {task_id}）：{e!s}')
                 done = None
         counts[done or 'skipped'] += 1
+    # 等外部审核引擎超时的预审（#517）搭这一班：同样是「到点了没人管就按规则收尾」，不另开一条调度
+    # （新调度要种子 + 数据迁移，漏了的话配置照样能存、beat 永远不排 —— 见分册「超时」一节）
+    from backend.plugin.workflow.service.review_engine_service import expire_overdue
+
+    try:
+        counts['ai_review_expired'] = await expire_overdue(session_maker, now=now)
+    except Exception as e:
+        log.error(f'外部审核引擎超时处理失败：{e!s}')
     return counts

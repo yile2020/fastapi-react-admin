@@ -4,8 +4,10 @@
 
 - **业务这边**（`ai_review_service.run_review`）：什么时候审、读哪些材料（含附件）、最多等多久、结论合不合格式、
   落到 `wf_ai_review`、要不要据此自动同意、谁看得见 —— 这些都不随「谁来审」变
-- **审核端**（这里的 `Reviewer`）：拿到材料，给出结论。现在的实现是调一次 LLM（`ai_review_service.LlmReviewer`），
-  以后可以换成外部的审核引擎（#517），只改 `ai_review_service.get_reviewer()` 这一处
+- **审核端**（这里的 `Reviewer`）：拿到材料，给出结论。Celery 里同步等的实现是调一次 LLM
+  （`ai_review_service.LlmReviewer`）。
+  外部审核引擎（#517，`review_engine_service`）是异步的：提交时发 Webhook、引擎经 MCP 读材料回结论 ——
+  它不实现这个 Protocol，但回来的结论走的是同一道 `accept_outcome` 和同一个自动同意
 
 🔴 **审核端只给建议，不受信任。** 它返回的结论业务这边会再按白名单校验一遍（`ai_review_service.accept_outcome`）：
 verdict 不在三个值里、理由超长 / 超条数 → 这次预审作废（`bad_output`）；理由指向不存在的字段 → 降级成整体意见。

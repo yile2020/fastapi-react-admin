@@ -195,11 +195,14 @@ Celery beat 没起，或者 **任务调度 → 任务管理** 里那条 `workflo
 
 ## 配置项
 
-审批的行为大多是**按流程、按节点**配的（设计器里的审批方式、超时提醒与自动处理、字段权限、AI 节点），不是全局开关。全局的只有一个，在 `.env` 里改，改完重启后端：
+审批的行为大多是**按流程、按节点**配的（设计器里的审批方式、超时提醒与自动处理、字段权限、AI 节点），不是全局开关。全局的在 `.env` 里改，改完重启后端：
 
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | `WORKFLOW_AI_APPROVE_ENABLED` | `true` | AI 自动同意的总闸。`false` = 所有流程的 AI 自动同意都停，AI 预审照常给建议。开着也只是「允许」：节点自己要开，而且这个流程 × 模型的数据够了才会真的替人同意 |
+| `WORKFLOW_AI_REVIEW_ENGINE` | `llm` | AI 预审由谁来审。`llm` = 调 `LLM_*` 配置的模型；`external` = 交给外部审核引擎：提交时发 Webhook 事件 `workflow.ai_review.requested`（只带 `review_id` / `instance_id`），引擎经 MCP 读材料、回结论（工具 `wf_review_request_get` / `wf_review_submit`）。结论同样只是建议，能不能自动同意仍由本系统判 |
+| `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT` | 空 | 哪一份 MCP 凭据（填 `client_id`）是审核引擎。这份凭据不代表任何用户、只能调上面两个工具。选了 `external` 却没填，预审当场记失败 |
+| `WORKFLOW_AI_REVIEW_ENGINE_TIMEOUT_MINUTES` | `30` | 等外部引擎多久。超了按「模型超时」记失败，审批人可以重试 |
 
 ## 代码位置
 

@@ -20,10 +20,13 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def emit(db: AsyncSession, type: str, *, aggregate_id: int | None, data: dict[str, Any]) -> None:
-    """记一个业务事件。不 commit；调用方的事务提交了，事件才算发生"""
+async def emit(db: AsyncSession, type: str, *, aggregate_id: int | None, data: dict[str, Any]) -> Any:
+    """记一个业务事件。不 commit；调用方的事务提交了，事件才算发生。
+
+    返回事件行（`OpenEvent`，没装能力开放时是 `None`）：要知道「到底有没有人收」的调用方拿它去数投递行（#517）
+    """
     if not check_plugin_installed('open'):
-        return
+        return None
     from backend.plugin.open.service.event_service import record_event
 
-    await record_event(db, type, aggregate_id=aggregate_id, data=data)
+    return await record_event(db, type, aggregate_id=aggregate_id, data=data)

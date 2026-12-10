@@ -46,7 +46,7 @@
 
 「怎么审」收进 `ai_reviewer.py: Reviewer`（默认 `ai_review_service.LlmReviewer`，调一次 `LLM_*` 配置的模型），
 其余都留在 `run_review`：读材料（含附件）、限时（`MODEL_TIMEOUT_SECONDS` 套在 `reviewer.review` 外面）、校验结论、落库、
-自动同意、按人裁字段，都不随审核端变。换成外部审核引擎（#517）只改 `get_reviewer()`。
+自动同意、按人裁字段，都不随审核端变。外部审核引擎（#517）的结论是异步回来的，不走 `get_reviewer()`，见下一节。
 
 🔴 **审核端给的结论落库前过 `accept_outcome` 白名单再校验一遍，不管是谁给的。** LLM 审核端自己 `parse_output` 过，再过一次幂等；
 换成外部引擎时这就是唯一的闸。变异「直接信审核端」时，`verdict='approve'` 这种不认识的值**被拿去自动同意了**（`pass:approved`）——
@@ -58,3 +58,33 @@
 **实测证据**（2026-12-07，PG 私有库）：`tests/test_ai_reviewer_port.py` 10 条（假审核端走通预审 → 自动同意 · 四种不合格结论 ·
 不存在的字段降级 · 抛异常带名字 · 超长名字和怪 token 数 · 构造就失败 · 等审核端时没开着事务）。变异各自红：跳过 `accept_outcome` → 5 条 ·
 名字不截 / token 不校验 → 超长那条 · 去掉等待前的 `_no_tx` → 连接那条。审批插件 188 passed / 14 skipped。
+
+## 🔴 外部审核引擎（#517）：Webhook 触发 + MCP 读写，结论照样过白名单和自动同意的闸
+
+`WORKFLOW_AI_REVIEW_ENGINE=external` 时，提交 / 重新提交 / 重试的事务里预审行直接落成 `waiting`、同一个事务记
+Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`），不派 Celery。引擎用
+`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT` 点名的那份 M2M 凭据调 `wf_review_request_get` / `wf_review_submit`
+（`review_engine_tools.py` → `review_engine_service.py`）。没走 `get_reviewer()`：结论是异步回来的，但回来之后过的是同一个
+`accept_outcome` 和同一个 `maybe_approve`。对外 `waiting` 显示成 `pending`（旧客户端只认四个值）。
+
+| 不这么做会怎样（都是静默的） | 修法 |
+|---|---|
+| 引擎报一个攒够了数据的 LLM 模型名，**直接继承那个模型的自动同意资格** —— 放闸数据按「流程 × 模型名」算 | 落库的模型名强制 `external:<引擎报的名字>` |
+| 两次回调同时到（引擎重试），两次都过了「还在 waiting」那道读，**后到的把先到的结论盖掉** | 落库的 `UPDATE` 自己带 `status='waiting'`，0 行就当没在等 |
+| 引擎看了人的决定（它收得到 `workflow.instance.*` 事件）再交一个「对上了」的结论，**自己那份放闸数据刷到 100%**，之后的「建议通过」就真的替人同意了 | 读、写都要求单子还是 `running`（`_waiting`）；LLM 那条路上没人挑得了交卷时间，外部引擎挑得了（评审翻出来的） |
+| 接不上（没点名凭据 / 没开网关 / `workflow` 域关了 / 插件停用 / **没有端点订阅这个事件**）：每一单安安静静等满超时，最后显示「模型太久没有返回」，查的人去查一个从没被叫过的引擎 | 提交时判 `engine_ready()` + 插件启用 + 数 `emit` 那条事件 fan-out 出的投递行，有一样不齐当场 `failed` + `engine_unavailable`（`emit` 因此改成返回事件行） |
+| 过了截止时间、超时扫描（5 分钟一次）还没轮到：界面还在「预审中」、引擎还读得到 | `_effective_status` / `_waiting` 都按截止时间现算，不等扫描 |
+| 引擎等太久 | 搭审批超时那个 beat 任务（`handle_timeouts`）扫，记成和 LLM 超时**一字不差**的 `failed` + `model_timeout`，照样能重试。不另开调度：新调度要种子 + 数据迁移，漏了配置照样能存、beat 永远不排 |
+
+⚠️ 结论格式不对 = 这次预审作废（同 LLM 输出不合格），引擎不能改了再交；但参数**类型**不对（`reasons` 传成字符串）在 dispatcher
+就拦下了、单子还在等，可以重交。表结构没动：`waiting` 放得进 `status` 的 16 位，没有迁移。
+
+**实测证据**（2026-12-10，PG 私有库 `fba_517_test` + 一次性 Redis）：`tests/test_ai_review_engine.py` 25 条（含参数化），全走真实 HTTP + 真实发出来的凭据 + 真实的 Webhook 订阅，读库断言。
+变异 19 处，18 处各自打红：凭据不认成服务身份 · 服务凭据放过 `X-Acting-User` · 去掉双向隔离 · 服务工具也重查权限码 · 读不查 waiting · 读不查过期 ·
+结论不过白名单 · 模型名不加前缀 · 建议通过不走自动同意 · 回写不限 waiting（竞争那条）· 超时扫描不挂到 beat · 超时记成别的 key · 事件带表单内容 ·
+没点名凭据也当配好了 · `waiting` 原样下发 · 过期未扫的不算失败 · 外部模式照样派 Celery · ID 用 `isdigit` 判（`'²'` 变成「工具内部出错」）。
+⚠️ 「没点名凭据」和「回写不限 waiting」第一版**没打红**：前者测试没开 `MCP_ENABLED`，`engine_ready()` 被网关开关先挡了（测试只差一样时才守得住那一样）；
+后者没有并发测试，补了 `test_two_verdicts_racing_land_only_once`（真并发，连跑 5 次稳定）。
+评审之后又补 5 处、各自打红：事件没人收也当请求成功 · 单子结束了还收结论 · 引擎凭据不要求超管发 · 不查 `workflow` 域 · 不查插件启用。
+等价变异两处：读实例时去掉 `populate_existing`（每次工具调用都是新会话，身份映射不会旧）；
+「只隔离一个方向」（服务身份走普通用户的判法）**没打红，是纵深**：它没有角色，`perm=None` 的工具对它也不可见，见 [MCP gateway 分册](../../mcp/gateway/AGENTS.md)。

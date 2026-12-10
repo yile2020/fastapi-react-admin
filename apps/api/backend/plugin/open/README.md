@@ -165,6 +165,7 @@ webhook-signature: v1,<base64>           # 轮换期间可能有多个，空格�
 | `user.created` · `user.updated` · `user.status_changed` · `user.deleted` | 新建（含批量导入、第三方登录首次建号）· 改资料 · 启用 / 停用 · 删除 | `id` `username` `dept_id` `status` |
 | `dept.created` · `dept.updated` · `dept.deleted` | 新建 · 修改 · 删除 | `id` `code` `name` `parent_id` `status` |
 | `workflow.instance.started` · `.approved` · `.rejected` · `.withdrawn` · `.terminated` | 发起 · 通过 · 驳回 · 撤回 · 终止 | `id` `definition_code` `title` `status` `initiator_id` `biz_type` `biz_id` |
+| `workflow.ai_review.requested` | 预审交给外部审核引擎（`WORKFLOW_AI_REVIEW_ENGINE=external`）：提交 · 重新提交 · 重试 | `review_id` `instance_id`。材料和结论都走 MCP（审核引擎凭据，工具 `wf_review_request_get` / `wf_review_submit`），见 `plugin/workflow/AGENTS.md`「外部审核引擎」 |
 
 管理员点「发测试」时你会收到一条 `{"type":"ping", ...}`，不用处理，回 2xx 即可。
 

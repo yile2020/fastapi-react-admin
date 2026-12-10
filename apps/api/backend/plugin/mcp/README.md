@@ -77,6 +77,27 @@ MCP_DELEGATION_ISSUERS='{"yuxi": {"secret": "<至少 32 字节的随机串>"}}'
 
 > 这一步刻意不用 MCP 的 elicitation（客户端问用户）：那个回答中枢可以代答，这边验证不了是不是本人点的。
 
+## 审核引擎（服务身份，不代表任何人）
+
+审批预审可以交给外部审核引擎（`WORKFLOW_AI_REVIEW_ENGINE=external`）。引擎用一份**专门的** M2M 凭据接入：
+由**超级管理员**在「MCP 凭据」页发一份、勾上「允许代表超级管理员」（`act_as` 随便填一个；这两项对它都不起代表人的作用，
+勾选只是让非超管改不了、删不掉、换不了它的令牌 —— 没勾的话网关不认，回 403），把它的 `client_id` 配进 `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`。
+工具白名单留空（这两个工具不会出现在凭据页的工具选择里）。
+
+- 这份凭据**不代表任何用户**：不要带 `X-Acting-User`（带了是 400）。它的工具清单里只有下面两个，别的工具一个都看不到、调不了；
+  反过来，任何用户（包括超管、包括代表超管的凭据）也看不到这两个
+- 通知走 Webhook：订阅 `workflow.ai_review.requested`（应用要授权 `workflow:read`），`data` 只有 `review_id` / `instance_id`
+- 提交审批时就判接不接得上：没点名凭据 · 没开 MCP 网关 / `workflow` 域 · MCP 或能力开放插件停用 · **没有端点订阅这个事件**，
+  任何一样都当场记「外部审核引擎接不上」，不等超时
+- 只能读、写「请求了外部审核、还在等结论、没过期、单子还在审批中」的那一单（撤回 / 通过 / 驳回之后就交不了）；
+  别的 ID 一律回「这一单不在等待外部审核结论」
+- 超过 `WORKFLOW_AI_REVIEW_ENGINE_TIMEOUT_MINUTES`（默认 30）没回结论，这一单按「模型超时」作废，审批人可以重试（会再发一条事件）
+
+| 工具 | 参数 | 说明 |
+|---|---|---|
+| `wf_review_request_get` | `review_id`: string | 表单字段与值 · 附件元数据（文件名 / 类型 / 大小 / sha256，不含内容）· 审核要点 · 截止时间 |
+| `wf_review_submit` | `review_id`: string、`verdict`: string、`reasons`?: array、`engine`?: string、`prompt_tokens`?: integer、`completion_tokens`?: integer | 每张只收一次。`verdict` 是 `pass` / `attention` / `reject`；`reasons` 最多 10 条 `{"field_id": 字段 id 或 null, "text": ≤300 字}`。格式不对这次预审作废。结论只给审批人参考，**改不了审批状态**；能不能自动同意由本系统按历史数据判，引擎的数据单独算（模型名记成 `external:<engine>`） |
+
 ## 工具
 
 参数后面带 `?` 的是可选的。所有 ID 都是**字符串**（雪花 ID，超出 JS 安全整数），原样回传，不要当数字处理。
