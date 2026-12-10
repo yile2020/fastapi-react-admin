@@ -116,6 +116,7 @@ async def queue_in_tx(ctx: _Ctx, inst: WfInstance) -> None:
 
     行在事务里插：审批回滚，这一行一起没了，不会留下一个永远 `pending` 的孤儿。
     派发在提交**之后**（`ctx.effects`）：事务还没提交就派发，worker 可能先跑、读不到这一行。
+    外部审核引擎（#517）不派发：同一个事务里落成 `waiting` + 记 Webhook 事件（`review_engine_service.request_in_tx`）
     """
     cfg = ai_config(json.loads(inst.model_snapshot))
     if cfg is None:
@@ -126,10 +127,22 @@ async def queue_in_tx(ctx: _Ctx, inst: WfInstance) -> None:
         points_version=points_version(cfg.get('points') or ''),
         instance_version=inst.version,
     )
+    if await _request_external(ctx.db, review):
+        return
     ctx.db.add(review)
     await ctx.db.flush()
     db = ctx.db
     ctx.effects.append(lambda rid=review.id: dispatch(db, rid))
+
+
+async def _request_external(db: AsyncSession, review: WfAiReview) -> bool:
+    """选的是外部审核引擎就交给它（行落成 `waiting` / 引擎没配好当场 `failed`），返回 True；LLM 返回 False"""
+    from backend.plugin.workflow.service import review_engine_service
+
+    if not review_engine_service.is_external():
+        return False
+    await review_engine_service.request_in_tx(db, review)
+    return True
 
 
 async def dispatch(db: AsyncSession, review_id: int) -> None:
@@ -349,7 +362,10 @@ class LlmReviewer:
 
 
 def get_reviewer() -> Reviewer:
-    """这次预审由谁来审。换成外部审核引擎（#517）只改这里；每次预审新建一个"""
+    """Celery 里同步等结论的审核端；每次预审新建一个。
+
+    外部审核引擎（#517）不走这里：它的结论是异步回来的（MCP 回调），在提交那一刻就分流了（`_request_external`），
+    回来之后过的是同一道 `accept_outcome` 和同一个 `maybe_approve`（`review_engine_service.submit`）"""
     return LlmReviewer()
 
 
@@ -472,7 +488,19 @@ async def _latest(db: AsyncSession, instance_id: int) -> tuple[WfAiReview | None
 def _effective_status(review: WfAiReview) -> str:
     if review.status == 'pending' and timezone.now() - review.created_time > PENDING_TIMEOUT:
         return 'timeout'
+    if review.status == 'waiting':
+        from backend.plugin.workflow.service.review_engine_service import overdue
+
+        # 等外部引擎（#517）：对外就是「预审中」（旧客户端只认 pending / done / failed / timeout）；
+        # 等过了头、超时扫描还没轮到它，就已经按 LLM 超时那样算失败（扫描是每 5 分钟一次）
+        return 'failed' if overdue(review) else 'pending'
     return review.status
+
+
+def _error_of_row(review: WfAiReview) -> str | None:
+    if review.status == 'waiting':
+        return f'{_KEY_PREFIX}model_timeout'
+    return review.error
 
 
 def for_viewer(review: WfAiReview, hidden: set[str]) -> list[dict[str, Any]]:
@@ -509,7 +537,7 @@ async def get_for(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:
         'status': status,
         'verdict': review.verdict if status == 'done' else None,
         'reasons': for_viewer(review, hidden) if status == 'done' else [],
-        'error': _error_text(review.error) if status == 'failed' else None,
+        'error': _error_text(_error_of_row(review)) if status == 'failed' else None,
         'model': review.model,
         'points_version': review.points_version,
         'created_time': review.created_time,
@@ -548,6 +576,8 @@ async def retry(db: AsyncSession, pk: int, actor: Actor) -> None:
             points_version=points_version(cfg.get('points') or ''),
             instance_version=review.instance_version,
         )
+        if await _request_external(db, new):
+            return
         db.add(new)
         await db.flush()
         new_id = new.id

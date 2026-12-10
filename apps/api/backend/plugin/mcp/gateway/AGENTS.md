@@ -92,3 +92,24 @@ M2M 凭据在中枢模式下 `act_as` 基本就是 `*`，泄露一份就能冒�
 算法放宽到 HS256+HS512 · 不挡超管 · 不走 `get_jwt_user`（停用的人那条）· 不查 `X-Acting-User` 不一致 · channel 不带签发方 ·
 不要求 `exp`/`iat` · 无视 `allow_write`。MCP 插件全部测试照旧通过。
 评审后补到 30 条，又打红 5 处：去掉类型判断（数字字符串那两条）· 额度不设界 · 不报拼错的工具 · 不报没开写却放写工具 · 启动钩子不调检查函数。
+
+## 🔴 服务身份（#517 审核引擎）：不代表任何人，只能调登记给它的工具
+
+外部审核引擎不是某个用户，而 dispatcher 处处以 `ctx.user` 为准。**不能让它「没有用户」**：`_current_user` 为 `None` 时数据范围不过滤 = 看全部。
+做法是让它长成一个什么都没有的用户（`core/ports.py: ServicePrincipal`，`id=0`、无角色、非超管非员工），现成的闸全部 fail-closed：
+`user_has_perm` 恒 False、`filter_data_permission_for_user` 给 `1 != 1`。能调什么只看 `ToolSpec.service`（`@ai_tool(service=...)`，
+不许同时声明 `perm` / `mutating`），dispatcher **双向**隔离：服务工具对任何用户（含超管）不可见，服务身份只看得到自己的。
+
+- 哪份凭据是服务身份由配置点名（`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`），**不往凭据表加列**（凭据管理在 #515 里挪位置）。
+  点名的凭据上 `act_as` / `allow_superuser` 不起代表人的作用；带 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人
+- 🔴 **但点名的凭据必须勾着 `allow_superuser`，否则 403**（评审翻出来的）：身份只认 `client_id` 这个字符串，配置里点名了一个还不存在的 ID，
+  有 `mcp:client:add` 的非超管抢先建一份就成了审核引擎、读得到每一张等预审的单。要求这个勾 = 借 #314 那道 `_check_grantable`：
+  非超管建不了、改不了、删不掉、换不了它的令牌。不加列就拿到「只有超管能管它」
+- 审计 `user_id = 0`、`channel = mcp:<client_id>`（同 #521 之前 `conversation_id` 的占位做法）
+- ⚠️ 只去掉一个方向（服务身份照普通用户判）**测试不红**：它没有角色，连 `perm=None` 的 `system_whoami` 都过不了 `user_has_perm`。
+  那是纵深，不是承重的那道 —— 哪天给「没有角色的人」放开 `perm=None` 的工具，就只剩双向隔离在挡
+
+**实测证据**（2026-12-10，PG 私有库）：`plugin/workflow/tests/test_ai_review_engine.py` 走真实网关，两份凭据都开到「任何人 + 超管 + 可写」：
+引擎那份 `tools/list` 恰好两个，硬调 `system_whoami` / `dept_list` / `wf_todo_list` 都拒；另一份代表 admin 看得到 `dept_list`、看不到也调不了两个服务工具。
+`tests/test_ai_security.py::test_service_tools_are_isolated_both_ways`。变异：凭据不认成服务身份 · 放过 `X-Acting-User` · 去掉双向隔离 · 服务工具也重查权限码，各自红；
+其余见 [审批 service 分册](../../workflow/service/AGENTS.md)「外部审核引擎」。

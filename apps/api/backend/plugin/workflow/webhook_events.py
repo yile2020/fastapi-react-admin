@@ -27,3 +27,12 @@ for _type, _label, _status in (
     ('workflow.instance.terminated', '审批已终止', 'terminated'),
 ):
     register_webhook_event(_type, label=_label, scope='workflow:read', sample={**_SAMPLE, 'status': _status})
+
+# 预审请求外部审核引擎（#517）。🔴 只带定位信息：引擎拿 review_id 经 MCP（审核引擎凭据）来读材料、回结论 ——
+# 表单内容不进 Webhook，读只有一条路、走审计。名字发布了就不能改（1.0 兼容约定）
+register_webhook_event(
+    'workflow.ai_review.requested',
+    label='预审已请求外部审核引擎',
+    scope='workflow:read',
+    sample={'review_id': '2231877432617197570', 'instance_id': '2231877432617197568'},
+)

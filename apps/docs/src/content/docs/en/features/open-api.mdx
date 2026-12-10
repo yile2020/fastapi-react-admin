@@ -184,6 +184,7 @@ Under **Open platform → Applications → Webhook**, register a receiving URL (
 | `user.created` · `user.updated` · `user.status_changed` · `user.deleted` | `user:read` |
 | `dept.created` · `dept.updated` · `dept.deleted` | `dept:read` |
 | `workflow.instance.started` · `.approved` · `.rejected` · `.withdrawn` · `.terminated` | `workflow:read` |
+| `workflow.ai_review.requested` (pre-review handed to an external review engine; see the settings in [Approval workflow](/en/features/approval-workflow/)) | `workflow:read` |
 
 The payload carries IDs and status only, with no form content, phone numbers or email addresses; fetch details through the API. Signing follows [Standard Webhooks](https://www.standardwebhooks.com/):
 

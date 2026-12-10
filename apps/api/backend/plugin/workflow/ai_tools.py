@@ -22,6 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.plugin.mcp.core.ports import RunContext
 from backend.plugin.mcp.core.registry import ai_tool
+
+# 外部审核引擎的两个工具（#517）：注册表只扫 `ai_tools.py`，在这里带进来
+from backend.plugin.workflow import review_engine_tools as review_engine_tools
 from backend.plugin.workflow.enums import Action
 from backend.plugin.workflow.service import query_service, runtime_service
 from backend.plugin.workflow.service.runtime_service import Actor

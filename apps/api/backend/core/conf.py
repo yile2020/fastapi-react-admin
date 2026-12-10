@@ -713,6 +713,15 @@ class Settings(BaseSettings):
     # AI 自动同意的总闸（#111 第 5 条）。关掉 = 所有流程的 AI 自动同意立刻停（要重启）；
     # 开着也只是「允许」：节点要自己开、而且这个流程 × 模型的数据够了才会真的替人同意
     WORKFLOW_AI_APPROVE_ENABLED: bool = True
+    # 预审由谁来审（#517，见 plugin/workflow/AGENTS.md「外部审核引擎」）：
+    # `llm` = 调一次 LLM_* 配置的模型（默认，#517 之前的行为）；`external` = 交给外部审核引擎 ——
+    # 提交时发 Webhook 事件 `workflow.ai_review.requested`，引擎经 MCP 读材料、回写结论
+    WORKFLOW_AI_REVIEW_ENGINE: Literal['llm', 'external'] = 'llm'
+    # 哪一份 MCP M2M 凭据是审核引擎（填它的 client_id）。🔴 这份凭据只能调审核引擎专用的两个工具、
+    # 不代表任何用户（带 X-Acting-User 直接 400）。空 = 没有审核引擎；选了 external 又没填，预审当场记失败
+    WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT: str = ''
+    # 等外部引擎给结论最多等多久（分钟）。超了按「模型超时」记失败（和 LLM 超时同一个状态），可以重试
+    WORKFLOW_AI_REVIEW_ENGINE_TIMEOUT_MINUTES: int = Field(default=30, ge=1, le=1440)
 
     ##################################################
     # [ Plugin ] mcp

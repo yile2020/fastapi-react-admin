@@ -14,6 +14,10 @@
 - 用户本身走和 JWT 完全相同的 `get_jwt_user()`：账号停用 / 部门停用 / 角色全停用，
   在网页上登不进来的人，经 MCP 也代表不了
 - 凭据停用 / 删除 / 换令牌即刻生效：每个请求都按哈希现查，不缓存
+
+**服务身份**（#517）：配置里点名的那一份 M2M 凭据（`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`）是外部审核引擎，
+它**不代表任何用户**：身份是 `ServicePrincipal`，只能调 `service` 对得上的工具（dispatcher 双向隔离），
+带了 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人，不能两样都是（凭据上的 `act_as` 对它不起作用）
 """
 
 import json
@@ -34,6 +38,7 @@ from backend.common.security.jwt import get_jwt_user
 from backend.core.conf import MCP_DELEGATED_CHANNEL_PREFIX, McpDelegationIssuer, settings
 from backend.database.db import async_db_session
 from backend.database.redis import redis_client
+from backend.plugin.mcp.core.ports import REVIEW_ENGINE_SERVICE, ServicePrincipal
 from backend.plugin.mcp.gateway.tokens import hash_token
 from backend.plugin.status import get_plugin_enable
 from backend.utils.timezone import timezone
@@ -43,6 +48,12 @@ ACTING_USER_HEADER = 'x-acting-user'
 DELEGATION_LEEWAY_SECONDS = 30
 # `McpClient.id` 的前缀：channel 由 `mcp:<id>` 拼出来，正好是 `mcp:delegated:<iss>`
 _DELEGATED_ID_PREFIX = MCP_DELEGATED_CHANNEL_PREFIX.removeprefix('mcp:')
+
+
+def service_for_client(client_id: str) -> str | None:
+    """这份 M2M 凭据是不是某个服务身份。按配置点名（不往凭据表加列：凭据管理在 #515 里要挪位置）"""
+    engine = settings.WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT.strip()
+    return REVIEW_ENGINE_SERVICE if engine and client_id == engine else None
 
 
 class McpClient(BaseModel):
@@ -164,12 +175,28 @@ async def authenticate(headers: Any) -> McpPrincipal:
     if token.count('.') == 2:
         return await _authenticate_delegated(token, headers)
 
+    return await _authenticate_m2m(token, headers)
+
+
+async def _authenticate_m2m(token: str, headers: Any) -> McpPrincipal:
+    """M2M 凭据 + `X-Acting-User`；点名成服务身份的那份不代表任何人（见模块说明）"""
     client = await _load_client(token)
     if client is None:
         # 不区分「令牌不对」和「凭据已停用」：区分了就告诉了持有旧令牌的人「这把曾经有效」
         raise McpAuthError(401, '凭据无效')
 
     username = (headers.get(ACTING_USER_HEADER) or '').strip()
+    service = service_for_client(client.id)
+    if service is not None:
+        # 🔴 服务凭据不代表任何人：带了代理用户多半是接错了凭据，不猜它想干什么
+        if username:
+            raise McpAuthError(400, f'这个凭据是服务身份（{service}），不代表任何用户，不要带 {ACTING_USER_HEADER}')
+        # 🔴 服务身份的凭据只认超管发的：要求勾上 `allow_superuser`，#314 那道闸就让非超管新建不了、改不了、
+        # 换不了令牌、删不掉它。不要求的话，配置里点名了一个还不存在的 client_id，有 `mcp:client:add` 的非超管
+        # 抢先建一份就成了审核引擎 —— 能读到每一张等预审的单（这个勾在这里只当「只有超管能管它」用）
+        if not client.allow_superuser:
+            raise McpAuthError(403, '审核引擎凭据要由超级管理员发（勾选「允许代表超级管理员」），否则不认')
+        return McpPrincipal(client=client, user=ServicePrincipal(service=service, client_id=client.id))
     if not username:
         raise McpAuthError(400, f'缺少代理用户（{ACTING_USER_HEADER} 请求头）')
     # 不区分「用户不存在」和「不在白名单里」：区分了就成了一个枚举用户名的口子
