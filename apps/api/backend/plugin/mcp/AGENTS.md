@@ -338,7 +338,7 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
   `test_staff_gate_still_holds_for_other_mutating_tools`：变异（清单过滤对所有写工具放开 `is_staff`）当场红。
   ⚠️ dispatch 那一侧的同一个变异（执行时不再查 `is_staff`）**一条都没红，是等价变异**：`dispatch()` 开头先判「在不在 `visible_tools` 里」，
   非员工调 `dept_create` 在那一步就是 `denied`（变异下实测）。执行时那道是纵深，清单过滤才是承重的 —— 改 dispatcher 时两处一起改
-- 🔴 **`RunContext.user_said`：用户在这段对话里亲口说过的话**（网页对话的 `plugin/ai/service/chat_service.py` 从历史里填）。给「参数必须是用户原话」的工具核对用
+- 🔴 **`RunContext.user_said`：用户在这段对话里亲口说过的话**（#514 之前网页对话从历史里填；对话删了之后没有入口填它）。给「参数必须是用户原话」的工具核对用
   （审批意见）。只写进工具描述不够，真模型照样编（审批分册有原话）。`None` = 入口拿不到原话（MCP），那时网页确认页上原样显示的意见是兜底
 - `test_ai_read_tools.py` 对**要指向一条具体记录**的只读工具（`wf_instance_detail`）给格式对、但不存在的 ID，断言「查无此单」：
   `'x'` 会在工具自己的格式检查里被拦下，等于什么都没测到

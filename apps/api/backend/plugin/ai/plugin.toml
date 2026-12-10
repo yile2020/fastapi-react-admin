@@ -1,26 +1,8 @@
 [plugin]
-summary = "AI 助手"
-version = "0.0.1"
-description = "对话式 AI 助手：可插拔 agent 引擎 + 受 RBAC 约束的系统操作工具"
+summary = "AI 助手（兼容别名）"
+version = "0.0.2"
+description = "网页对话已下线（#514，改由外部 agent 中枢经 MCP 接入）。这里只剩 #513 留下的导入路径兼容别名（@ai_tool 等），2.0 删"
 author = "yile"
-tags = ["agent", "ai"]
-database = ["mysql", "postgresql", "sqlserver"]
-# 对话里调工具走 MCP 插件的 dispatcher（#513）
+tags = ["ai"]
+# 别名全都转发到 MCP 插件
 depends_on = ["mcp"]
-
-[app]
-router = ["v1"]
-
-[settings]
-# 引擎选择：native（自写的 OpenAI 兼容循环，零额外依赖）/ pydantic_ai（需装 requirements.txt）。
-# 两者走同一个 dispatcher，权限 / 确认 / 审计不随引擎变。
-AI_AGENT_ENGINE = "native"
-# 网页对话每人每分钟最多发多少句。按人计，不按 IP（一个出口 IP 后面可能是整个公司）。
-# 每一句都是一次或几次（工具轮）计费的模型请求，不设上限的话一个循环脚本就能把网关额度用光
-AI_CHAT_RATE_PER_MINUTE = 20
-# 供应商密钥的落库加密密钥（32 字节 = 64 位十六进制字符串）。
-# 留空则「模型密钥管理」拒绝保存密钥并明确报错——不会静默存明文。
-# 生成：python -c "import os;print(os.urandom(32).hex())"
-AI_ENCRYPT_SECRET_KEY = ""
-# 一轮对话里最多允许模型连续调用多少次工具，超过就收尾（防打转烧钱）
-AI_MAX_TOOL_ROUNDS = 5

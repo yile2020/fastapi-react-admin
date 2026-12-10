@@ -411,7 +411,7 @@ class Settings(BaseSettings):
     # 存储（本地 + S3 兼容，见 utils/storage_ops.py 与 sys_storage）
     #
     # 对象存储的 SecretKey 落库前用它加密（64 位十六进制）。🔴 留空 = 拒绝保存 S3 存储，
-    # 不会静默存明文 —— 同 AI_ENCRYPT_SECRET_KEY / OPEN_SECRET_KEY 的 fail-closed 约定。
+    # 不会静默存明文 —— 同 OPEN_SECRET_KEY 的 fail-closed 约定。
     # 生成：python -c "import os;print(os.urandom(32).hex())"
     STORAGE_ENCRYPT_SECRET_KEY: str = ''
     # 预签名下载地址的有效期（秒）。预签名 URL 签出去就**撤不回来**，谁拿到都能下，所以宜短
@@ -714,22 +714,13 @@ class Settings(BaseSettings):
     WORKFLOW_AI_APPROVE_ENABLED: bool = True
 
     ##################################################
-    # [ Plugin ] ai（网页对话；#514 删）
-    ##################################################
-    # 基础配置（in plugin.toml）
-    AI_AGENT_ENGINE: str
-    AI_MAX_TOOL_ROUNDS: int
-    # 模型密钥的落库加密密钥（64 位十六进制）。留空 = 拒绝保存密钥，不会静默存明文
-    AI_ENCRYPT_SECRET_KEY: str
-    # 网页对话每人每分钟最多发多少句（每句都是一次或几次计费的模型请求）
-    AI_CHAT_RATE_PER_MINUTE: int
-
-    ##################################################
     # [ Plugin ] mcp
     ##################################################
     # 🔴 新键名（#521）在这里给默认值、**不写进 plugin.toml**：只有这样「这个键是不是部署方自己设的」才分得出来
     # （env / .env 设了才进 `model_fields_set`），旧键名才能在没设新键时接上（`_legacy_mcp_keys`）
     # MCP 网关（`/api/v1/mcp`，旧路径 `/api/v1/ai/mcp` 并存）：外部系统以「M2M 凭据 + 声明的代理用户」调工具
+    # （#514 起网页对话下线，AI_AGENT_ENGINE / AI_MAX_TOOL_ROUNDS / AI_ENCRYPT_SECRET_KEY / AI_CHAT_RATE_PER_MINUTE /
+    # AI_CONFIRM_MUTATING_TOOLS 都删了；`extra='allow'`，老 .env 里还留着这几行也不影响启动）
     # （见 plugin/mcp/AGENTS.md）
     MCP_ENABLED: bool = False
     # 每份凭据每分钟最多多少次请求（凭据里的 rate_per_minute 可单独覆盖）。按凭据计，不按 IP、不按代理用户
@@ -749,9 +740,6 @@ class Settings(BaseSettings):
     MCP_DELEGATION_AUDIENCE: str = 'fastapi-react-admin'
     # exp - iat 的上限（秒）。签了一张一天有效的令牌 = 泄露一次就能代表那个人一天，签得再对也拒
     MCP_DELEGATION_MAX_TTL_SECONDS: int = 300
-    # 网页对话里变更类工具是否强制二次确认 —— 只管本人在网页上聊天这一个入口，MCP 发起的写操作永远要确认（#314）。
-    # 网页对话的开关，跟对话一起在 #514 删，不改名
-    AI_CONFIRM_MUTATING_TOOLS: bool
     # 旧键名（1.2 及以前），新旧并存一个 minor（1.0 兼容约定），2.0 删。没设新键时接上旧键的值，见 `_legacy_mcp_keys`
     AI_MCP_ENABLED: bool | None = None
     AI_MCP_RATE_PER_MINUTE: int | None = None

@@ -10,7 +10,8 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 
 import { api } from '../../api-client/client'
 import { ApiError } from '../../api-client/errors'
-import { streamChat, type AgentEvent } from '../ai-chat/api'
+import { lostOutcome, outcomeOf, type ConfirmOutcome } from './outcome'
+import { streamSse } from './stream'
 
 export type McpConfirmSearch = { token?: string }
 
@@ -24,8 +25,13 @@ type Pending = { tool: string; preview: string; channel: string | null; expires_
  * 所以页面只做两件事：把「会变成什么」原样摆出来，给一个确认按钮。
  */
 export function McpConfirmPage({ search = {} }: { search?: McpConfirmSearch; onSearchChange?: (n: McpConfirmSearch) => void }) {
+  // 🔴 按令牌重新挂载：多页签外壳复用同一个 /mcp/confirm 页签，换一个确认链接打开时
+  // 上一个令牌的结果（组件状态）不会自己清掉 —— 实测第二个链接显示的是第一个的「已执行」
+  return <ConfirmView key={search.token ?? ''} token={search.token} />
+}
+
+function ConfirmView({ token }: { token?: string }) {
   const { t } = useTranslation()
-  const token = search.token
   const pending = useQuery({
     queryKey: ['ai-confirm', token],
     queryFn: () => api.GET<Pending>(`/api/v1/mcp/confirm/${token}`),
@@ -34,21 +40,37 @@ export function McpConfirmPage({ search = {} }: { search?: McpConfirmSearch; onS
     // 令牌一次性：确认之后再取就是 404，别让窗口重新聚焦时把成功页刷成「已过期」
     refetchOnWindowFocus: false,
   })
-  const [result, setResult] = React.useState<{ ok: boolean; text: string } | null>(null)
+  const [outcome, setOutcome] = React.useState<ConfirmOutcome | null>(null)
   const [running, setRunning] = React.useState(false)
+  // 页签关掉后不再 setState。🔴 刻意**不**中止请求：令牌一旦被抢占，断开连接可能让服务端
+  // 在执行途中被取消 —— 令牌没了、操作也没提交。让它跑完，只是结果没人看
+  const alive = React.useRef(true)
+  React.useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
 
   async function confirm() {
     if (!token) return
     setRunning(true)
+    setOutcome(null)
+    let settled: ConfirmOutcome | null = null
     try {
-      await streamChat('/api/v1/mcp/confirm', { token }, (e: AgentEvent) => {
-        if (e.type === 'tool_result') setResult({ ok: e.ok, text: e.summary })
-        if (e.type === 'error') setResult({ ok: false, text: e.message })
+      await streamSse('/api/v1/mcp/confirm', { token }, (e) => {
+        settled = outcomeOf(e) ?? settled
       })
-    } finally {
-      setRunning(false)
+    } catch {
+      // 断网 / 流读到一半断了：下面按「没拿到结论」处理（硬纪律 9：不能什么都不显示）
     }
+    if (!alive.current) return
+    // 流结束了却没有结论：令牌可能已经用掉，也可能没送到 —— 留着按钮，再点一次是安全的
+    setOutcome(settled ?? lostOutcome())
+    setRunning(false)
   }
+
+  const result = outcome && outcome.kind !== 'retry' ? outcome : null
 
   return (
     <div className="flex flex-1 justify-center">
@@ -66,13 +88,15 @@ export function McpConfirmPage({ search = {} }: { search?: McpConfirmSearch; onS
           <Skeleton className="h-48" />
         ) : result ? (
           <div className="flex items-start gap-3 rounded-lg border bg-card p-4" data-testid="ai-confirm-result">
-            {result.ok ? (
+            {result.kind === 'done' ? (
               <IconCircleCheck className="mt-0.5 size-5 shrink-0 text-emerald-600" />
             ) : (
               <IconCircleX className="mt-0.5 size-5 shrink-0 text-destructive" />
             )}
             <div className="space-y-1">
-              <p className="font-medium">{result.ok ? t('已执行') : t('没有执行')}</p>
+              <p className="font-medium">
+                {result.kind === 'done' ? t('已执行') : result.kind === 'gone' ? t('无法再确认') : t('没有执行')}
+              </p>
               <p className="text-sm text-muted-foreground">{result.text}</p>
             </div>
           </div>
@@ -92,6 +116,11 @@ export function McpConfirmPage({ search = {} }: { search?: McpConfirmSearch; onS
             <pre className="overflow-x-auto rounded bg-background/70 p-3 font-mono text-xs whitespace-pre-wrap" data-testid="ai-confirm-preview">
               {pending.data.preview}
             </pre>
+            {outcome?.kind === 'retry' && (
+              <Alert tone="danger" data-testid="ai-confirm-retry">
+                {outcome.text}
+              </Alert>
+            )}
             <div className="flex items-center gap-3">
               <Button onClick={() => void confirm()} disabled={running}>
                 {t('确认执行')}

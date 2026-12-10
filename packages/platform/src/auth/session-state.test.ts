@@ -3,7 +3,6 @@ import { ApiError } from '@admin/api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { tokenStore } from '../api-client/token-store'
-import { useAiDrawerStore } from '../pages/ai-chat/drawer-store'
 import { useUploadStore } from '../shell/upload-store'
 import { createResumeStore, fingerprint } from '../upload/resume'
 import { deferred, memoryStorage } from '../upload/test-utils'
@@ -28,7 +27,6 @@ const file = (name: string) => new File(['private bytes'], name, { lastModified:
 beforeEach(() => {
   tokenStore.clear()
   useUploadStore.getState().reset()
-  useAiDrawerStore.getState().reset()
   vi.resetAllMocks()
   vi.stubGlobal('localStorage', memoryStorage())
   client.api.GET.mockImplementation(async (path: string) => {
@@ -47,17 +45,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('上传与 AI 状态的身份边界', () => {
+describe('上传状态的身份边界', () => {
   it.each(['logout', 'expired', 'login'] as const)(
-    '%s 会取消旧上传、清除文件名和 AI 会话，迟到的完成不能挂载附件',
+    '%s 会取消旧上传、清除文件名，迟到的完成不能挂载附件',
     async (kind) => {
       const pending = deferred<{ id: string }>()
       const onDone = vi.fn()
       client.uploadFile.mockReturnValueOnce(pending.promise)
       useUploadStore.getState().enqueue([file('A-private.zip'), file('A-queued.zip')], { onDone })
       useUploadStore.getState().setCollapsed(true)
-      useAiDrawerStore.getState().setOpen(true)
-      useAiDrawerStore.getState().setConversationId('A-conversation')
       await vi.waitFor(() => expect(client.uploadFile).toHaveBeenCalledOnce())
       const signal = client.uploadFile.mock.calls[0]![3].signal as AbortSignal
       expect(useUploadStore.getState().items.map((item) => item.name)).toEqual(['A-private.zip', 'A-queued.zip'])
@@ -69,7 +65,6 @@ describe('上传与 AI 状态的身份边界', () => {
 
       expect(signal.aborted).toBe(true)
       expect(useUploadStore.getState()).toMatchObject({ items: [], resumable: [], open: false, collapsed: false })
-      expect(useAiDrawerStore.getState()).toMatchObject({ open: false, conversationId: undefined })
       pending.resolve({ id: 'A-file' })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(onDone).not.toHaveBeenCalled()
@@ -84,17 +79,14 @@ describe('上传与 AI 状态的身份边界', () => {
     },
   )
 
-  it('同账号刷新 access token 不取消上传，也不关 AI 抽屉', async () => {
+  it('同账号刷新 access token 不取消上传', async () => {
     const pending = deferred<{ id: string }>()
     client.uploadFile.mockReturnValueOnce(pending.promise)
     useUploadStore.getState().enqueue([file('A.zip')])
-    useAiDrawerStore.getState().setOpen(true)
-    useAiDrawerStore.getState().setConversationId('A-conversation')
     await vi.waitFor(() => expect(client.uploadFile).toHaveBeenCalledOnce())
     const signal = client.uploadFile.mock.calls[0]![3].signal as AbortSignal
     tokenStore.set(jwt(a, 'refreshed'))
     expect(signal.aborted).toBe(false)
-    expect(useAiDrawerStore.getState()).toMatchObject({ open: true, conversationId: 'A-conversation' })
     pending.resolve({ id: 'A-file' })
     await vi.waitFor(() => expect(useUploadStore.getState().items[0]?.status).toBe('done'))
   })
@@ -155,7 +147,6 @@ describe('登出请求失败（#319）', () => {
     ['限流 429', new ApiError(429, 429, 'Too Many Requests')],
   ])('%s：不清本地登录态、把错误抛给调用方', async (_label, error) => {
     client.api.POST.mockRejectedValueOnce(error)
-    useAiDrawerStore.getState().setConversationId('A-conversation')
     const qc = new QueryClient()
     qc.setQueryData(['me'], { id: a })
 
@@ -164,7 +155,6 @@ describe('登出请求失败（#319）', () => {
     // 服务端会话和 httpOnly cookie 都还活着：本地清了就是「刷新又登回去」的半死状态
     expect(tokenStore.get()).toBe(jwt(a))
     expect(qc.getQueryData(['me'])).toEqual({ id: a })
-    expect(useAiDrawerStore.getState().conversationId).toBe('A-conversation')
   })
 
   it.each([401, 403])('%s：会话本来就结束了，按登出成功收尾、由调用方跳登录页', async (status) => {

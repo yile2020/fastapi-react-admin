@@ -75,9 +75,6 @@ def harness(monkeypatch: pytest.MonkeyPatch, probe_tool: None) -> dict[str, Any]
 
     monkeypatch.setattr(confirm_module.tool_dispatcher, 'dispatch', _dispatch)
     monkeypatch.setattr(confirm_module, 'async_db_session', _fake_session)
-    # 网页对话导入时挂的回调（把结果写回卡片）会开真会话 —— 它绑在 TestClient 的事件循环上，在这里的 asyncio.run 里
-    # 用会撞「attached to a different loop」，还把连接池弄坏，下一个文件的登录就 500。这组只测确认本身，回调清空
-    monkeypatch.setattr(confirm_module, '_settled_hooks', [])
     return {'executed': executed, 'monkeypatch': monkeypatch}
 
 
@@ -128,12 +125,8 @@ async def _stage(client: RedisCli, *, owner: int) -> str:
 
 class TestConfirmToken:
     @pytest.mark.parametrize('failure', ['dispatch', 'commit'])
-    def test_failure_settles_card_and_completes_stream(self, harness: dict[str, Any], failure: str) -> None:
-        settled = []
+    def test_failure_rolls_back_and_completes_stream(self, harness: dict[str, Any], failure: str) -> None:
         rolled_back = []
-
-        async def settle(*args):  # ruff: ignore[unused-async]
-            settled.append(args)
 
         async def dispatch(*args, **kwargs):  # ruff: ignore[unused-async]
             if failure == 'dispatch':
@@ -151,7 +144,6 @@ class TestConfirmToken:
             yield SimpleNamespace(commit=commit, rollback=rollback)
 
         patch = harness['monkeypatch']
-        patch.setattr(confirm_module, '_settle', settle)
         patch.setattr(confirm_module.tool_dispatcher, 'dispatch', dispatch)
         patch.setattr(confirm_module, 'async_db_session', session)
 
@@ -165,7 +157,6 @@ class TestConfirmToken:
         assert _codes(frames) == ['tool_result', 'done']
         assert json.loads(frames[0].removeprefix('data: ').strip())['ok'] is False
         assert rolled_back == [True]
-        assert settled[0][2] == 'failed'
 
     def test_concurrent_confirms_execute_once(self, harness: dict[str, Any]) -> None:
         async def scenario(client: RedisCli) -> list[list[str]]:

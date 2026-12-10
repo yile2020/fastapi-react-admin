@@ -2,15 +2,12 @@
 
 dispatcher 遇到要确认的写工具时只**发令牌**（`tool_dispatcher._stage_confirm`，存在 Redis，
 记着发起人、工具、参数、入口），不执行；被代表的那个人登录网页、看过预演、点确认，才走到这里真正执行。
-网页对话和 MCP 发起的写操作都是这一条路。
-
-确认之后「把结果写回对话里那张卡片」是网页对话自己的事：它在导入时用 `on_settled()` 挂一个回调，
-这里不认识对话表（AI 插件删掉之后这边照常可用，#514）。
+MCP 发起的写操作都是这一条路（#514 之前网页对话也是，它用 `on_settled()` 回调把结果写回卡片，跟对话一起删了）。
 """
 
 import json
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator
 from typing import Any
 
 from backend.common.exception import errors
@@ -22,28 +19,6 @@ from backend.plugin.mcp.core.dispatcher import DispatchOutcome, _error_text, too
 from backend.plugin.mcp.core.events import AgentEvent, DoneEvent, ErrorEvent, ToolResultEvent
 from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest
 from backend.plugin.mcp.core.registry import get_tool
-
-Settled = Callable[[int | None, str, str, str | None], Awaitable[None]]
-"""(conversation_id, token, 'done' | 'failed', detail) —— 工具已经执行完、事务已经提交 / 回滚之后调。
-MCP 发起的没有会话，`conversation_id` 是 `None`"""
-
-_settled_hooks: list[Settled] = []
-
-
-def on_settled(hook: Settled) -> Settled:
-    """挂一个「确认执行完了」的回调（网页对话用它把结果写回卡片）。同一个函数挂两次只算一次"""
-    if hook not in _settled_hooks:
-        _settled_hooks.append(hook)
-    return hook
-
-
-async def _settle(conversation_id: int | None, token: str, outcome: str, detail: str | None) -> None:
-    for hook in _settled_hooks:
-        try:
-            await hook(conversation_id, token, outcome, detail)
-        except Exception:
-            # 工具已经执行了：回调失败不能让人以为没执行、再点一次
-            log.exception('确认结果回调失败（工具本身已执行）')
 
 
 def sse(event: AgentEvent) -> str:
@@ -131,7 +106,6 @@ async def confirm_stream(*, user: Any, token: str) -> AsyncIterator[str]:
 
     ok = outcome.kind == 'ok'
     detail = None if ok else outcome.payload[:300]
-    await _settle(conversation_id, token, 'done' if ok else 'failed', detail)
 
     yield sse(ToolResultEvent(call_id=token, name=call.name, ok=ok, summary=outcome.summary, detail=detail))
     yield sse(DoneEvent())

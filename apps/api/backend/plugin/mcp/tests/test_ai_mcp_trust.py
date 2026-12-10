@@ -2,7 +2,8 @@
 
 两条单看都要非默认配置，叠在一起就是「外部系统以超管身份直接写」：
 
-- `AI_CONFIRM_MUTATING_TOOLS = false` 原来同时放开了 MCP：替别人发起的写操作不经本人确认直接执行
+- `AI_CONFIRM_MUTATING_TOOLS = false` 原来同时放开了 MCP：替别人发起的写操作不经本人确认直接执行。
+  #514 连开关带网页对话一起删了：写操作现在一律要本人确认，`user_present` 不再免掉任何东西
 - 凭据管理只校验「用户名存在」，不校验发放者自己够不够格：非超管能发 `allow_superuser` / `act_as=["*"]` 的凭据，
   也能给超管发的凭据换令牌、拿到明文
 
@@ -22,7 +23,6 @@ from sqlalchemy import select
 
 from backend.app.admin.model import Dept
 from backend.common.exception import errors
-from backend.core.conf import settings
 from backend.database.db import create_database_async_engine, create_database_async_session, get_database_url
 from backend.database.redis import RedisCli
 from backend.plugin.mcp.core import dispatcher as dispatcher_module
@@ -66,14 +66,13 @@ def _run(monkeypatch: pytest.MonkeyPatch, scenario: Any) -> Any:
     return asyncio.run(_main())
 
 
-class TestConfirmSwitchOnlyCoversThePersonPresent:
+class TestWritesAlwaysNeedConfirmation:
     _CODE = 'MCP_TRUST_PYTEST'
 
     @pytest.fixture(autouse=True)
     def _setup(self, monkeypatch: pytest.MonkeyPatch) -> None:
         load_builtin_tools()
         monkeypatch.setattr(tool_dispatcher, '_audit', _noop_audit)
-        monkeypatch.setattr(settings, 'AI_CONFIRM_MUTATING_TOOLS', False)
 
     def _create_dept(self, monkeypatch: pytest.MonkeyPatch, *, user_present: bool) -> tuple[str, bool]:
         async def scenario(db: Any) -> tuple[str, bool]:
@@ -89,16 +88,17 @@ class TestConfirmSwitchOnlyCoversThePersonPresent:
 
         return _run(monkeypatch, scenario)
 
-    def test_someone_acting_for_the_user_still_needs_confirmation(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """MCP 那种：身份是外部系统声明的，开关关了也只预演、发确认令牌"""
-        assert self._create_dept(monkeypatch, user_present=False) == ('confirm_required', False)
-
-    def test_the_switch_still_works_for_the_person_in_the_web_chat(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """开关本来的用途不能被这次修复一起拿掉"""
-        assert self._create_dept(monkeypatch, user_present=True) == ('ok', True)
+    @pytest.mark.parametrize('user_present', [False, True], ids=['acting-for-someone', 'flag-set'])
+    def test_write_only_stages_a_confirmation(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        user_present: bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+    ) -> None:
+        """🔴 #514：免确认的开关和「本人在场」的网页对话一起删了 —— `user_present` 置上也只预演、发令牌，库里没建出来"""
+        assert self._create_dept(monkeypatch, user_present=user_present) == ('confirm_required', False)
 
     def test_new_entries_are_fail_closed(self) -> None:
-        """以后加入口忘了设 `user_present`：照样要确认，而不是悄悄放开"""
+        """`RunContext` 默认 `user_present=False`：第三方插件构造它时不设也不会放开什么"""
         assert RunContext(user=None, conversation_id=1, db=None, provider=None).user_present is False  # type: ignore[arg-type]
 
 

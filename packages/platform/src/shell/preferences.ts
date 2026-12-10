@@ -181,12 +181,6 @@ export type Preferences = {
   tabShowIcon: boolean
   /** 拖拽调整标签页顺序（固定与非固定分区互不跨越） */
   tabDraggable: boolean
-  /**
-   * AI 抽屉的宽度（px）。按 shell 分册「设备 vs 人」那张表：宽度描述
-   * "这块屏幕上我想要多宽"，是**设备**属性 —— 换台机器重新拖一次很正常，
-   * 所以放这里而不是落服务端。开没开着是瞬时状态，在 `ai-chat/drawer-store.ts`。
-   */
-  aiDrawerWidth: number
 }
 
 export const PREF_DEFAULTS: Preferences = {
@@ -203,7 +197,6 @@ export const PREF_DEFAULTS: Preferences = {
   tabMiddleClickClose: true,
   tabShowIcon: true,
   tabDraggable: true,
-  aiDrawerWidth: 420,
 }
 
 type PrefState = Preferences & {
@@ -225,10 +218,17 @@ export const usePreferences = create<PrefState>()(
       // 新增字段时老用户的本地记录里没有它 —— 用默认值补齐，别让 undefined 漏进 UI。
       // `fontSize` 是旧版独立偏好，密度合并后已统一负责字号，读取时顺便丢弃旧字段。
       // `toursSeen` 是功能引导自动弹出时记的「看过了」，自动弹出去掉后没人读，同样丢弃。
+      // `aiDrawerWidth` 是内置 AI 对话抽屉的宽度，抽屉随内置 Agent 一起删了（#523），同样丢弃。
       merge: (persisted, current) => {
-        const { fontSize: _legacyFontSize, toursSeen: _legacyToursSeen, ...rest } = persisted as Partial<PrefState> & {
+        const {
+          fontSize: _legacyFontSize,
+          toursSeen: _legacyToursSeen,
+          aiDrawerWidth: _legacyAiDrawerWidth,
+          ...rest
+        } = persisted as Partial<PrefState> & {
           fontSize?: unknown
           toursSeen?: unknown
+          aiDrawerWidth?: unknown
         }
         return { ...current, ...rest }
       },

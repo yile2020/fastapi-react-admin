@@ -1,21 +1,31 @@
-"""供应商「失败重试次数」（#498：原来能存、进审计，两个引擎都不读）。
+"""`common/llm/client.py`（业务里调一次模型用，#511）的守卫：流式解析 · 失败重试 · 给人看的错误文案。
 
-只在还没吐出内容之前重试（连接失败 / 超时 / 408 · 409 · 429 · 5xx，同 openai SDK 的判据）；
-流开始之后不重来 —— 前半截已经推给用户了，再来一遍是重复输出。不连真网关：`_client` 换成 MockTransport。
+#514 删网页对话时从 `plugin/ai/tests/` 挪过来（`test_ai_llm_retry` · `test_ai_engine_security` 的流式解析 ·
+`test_ai_provider_errors` 的 `user_facing_error`）：
+客户端留着（审批预审 / 填单 / 设计器生成在用），它的测试不能跟着对话一起删。
+
+重试只在还没吐出内容之前（连接失败 / 超时 / 408 · 409 · 429 · 5xx，同 openai SDK 的判据）；
+流开始之后不重来 —— 前半截已经推给调用方了。不连真网关：`_client` 换成 MockTransport。
 """
 
 import asyncio
 import json
 
 from collections.abc import AsyncIterator, Callable
+from typing import Any
 
 import httpx
 import pytest
 
 from backend.common.exception import errors
-from backend.plugin.ai.engines.pydantic_ai_engine import build_model
-from backend.plugin.ai.llm import client as client_mod
-from backend.plugin.ai.llm.client import OpenAICompatClient
+from backend.common.llm import client as client_mod
+from backend.common.llm.client import (
+    CONNECT_FAILED,
+    OpenAICompatClient,
+    _parse_sse_line,
+    accumulate_tool_calls,
+    user_facing_error,
+)
 
 
 def _sse(text: str) -> bytes:
@@ -106,21 +116,6 @@ def test_no_retry_once_output_has_started(monkeypatch: pytest.MonkeyPatch) -> No
     assert (len(calls), seen) == (1, ['前半截'])
 
 
-def test_provider_setting_reaches_both_engines(monkeypatch: pytest.MonkeyPatch) -> None:
-    """build_client 把配置带进客户端；pydantic-ai 引擎交给 SDK 的 max_retries（原来写死 0）"""
-    from types import SimpleNamespace
-
-    from backend.plugin.ai.service import provider_service
-
-    monkeypatch.setattr(provider_service, '_decrypt_api_key', lambda _p: 'k')
-    provider = SimpleNamespace(
-        base_url='http://gw/v1', model='m', timeout=30, verify_ssl=True, use_proxy=False, max_retries=3
-    )
-    c = provider_service.AiProviderService.build_client(provider)  # type: ignore[arg-type]
-    assert c.max_retries == 3
-    assert build_model(c).client.max_retries == 3
-
-
 @pytest.mark.parametrize(
     'exc',
     [httpx.ConnectTimeout('slow connect'), httpx.ReadTimeout('no first byte'), httpx.RemoteProtocolError('gw dropped')],
@@ -167,3 +162,80 @@ def test_closing_the_stream_early_closes_the_http_response_right_away(monkeypatc
         assert closed == [True], 'aclose 返回时 HTTP 响应还没关'
 
     asyncio.run(go())
+
+
+class TestStreamParsing:
+    def test_tool_call_fragments_are_concatenated(self) -> None:
+        """🔴 OpenAI 把一次工具调用拆成多个 delta 发，arguments 是被切碎的字符串。
+
+        每个 delta 当成一次独立调用的话，表现是"模型调用了 N 次工具、
+        每次参数都是残缺 JSON"，而错误会被当成模型的锅。
+        """
+        buffer: dict[int, dict[str, Any]] = {}
+        accumulate_tool_calls(
+            buffer, [{'index': 0, 'id': 'call_1', 'function': {'name': 'role_list', 'arguments': '{"a"'}}]
+        )
+        accumulate_tool_calls(buffer, [{'index': 0, 'function': {'arguments': ':1}'}}])
+        assert buffer[0] == {'id': 'call_1', 'name': 'role_list', 'arguments': '{"a":1}'}
+
+    def test_parallel_tool_calls_keep_separate_slots(self) -> None:
+        buffer: dict[int, dict[str, Any]] = {}
+        accumulate_tool_calls(
+            buffer,
+            [
+                {'index': 0, 'id': 'a', 'function': {'name': 'role_list', 'arguments': '{}'}},
+                {'index': 1, 'id': 'b', 'function': {'name': 'dept_list', 'arguments': '{}'}},
+            ],
+        )
+        assert buffer[0]['name'] == 'role_list'
+        assert buffer[1]['name'] == 'dept_list'
+
+    @pytest.mark.parametrize('line', ['', ': ping', 'data: [DONE]', 'event: message'])
+    def test_non_data_lines_are_skipped(self, line: str) -> None:
+        """空行 / 心跳 / [DONE] 当 JSON 解析会在对话中途抛异常，而上一秒还在正常出字"""
+        assert _parse_sse_line(line) is None
+
+    def test_malformed_json_is_skipped_not_raised(self) -> None:
+        assert _parse_sse_line('data: {not json') is None
+
+
+SECRET = 'INTERNAL-ONLY-7f3a'
+
+
+class _UpstreamHTTPError(Exception):
+    """带 `status_code`、`str()` 里带着上游响应体 —— httpx / openai 的 HTTP 错误都是这个形状"""
+
+    def __init__(self, status_code: int, body: Any) -> None:
+        super().__init__(f'status_code: {status_code}, body: {body}')
+        self.status_code = status_code
+
+
+class TestUserFacingError:
+    """审批预审 / 填单 / 设计器的兜底都走它：上游异常的 `str()` 里带着响应体（内网地址、密钥回显）"""
+
+    def test_http_error_keeps_the_status_drops_the_body(self) -> None:
+        e = _UpstreamHTTPError(500, {'error': SECRET})
+        assert SECRET in str(e), '前置：str(e) 本来就带着响应体'
+        message = user_facing_error(e)
+        assert '500' in message
+        assert SECRET not in message
+
+    def test_connect_failure_is_explained(self) -> None:
+        cause = httpx.ConnectError('All connection attempts failed')
+        assert user_facing_error(cause) == CONNECT_FAILED
+
+    def test_wrapped_connect_failure_is_recognised_through_the_chain(self) -> None:
+        """调用方把连接错误包一层再 `raise … from e`：只看最外层的话说的是「RuntimeError」，不是「连不上」"""
+        try:
+            try:
+                raise httpx.ConnectError('All connection attempts failed')
+            except httpx.ConnectError as cause:
+                raise RuntimeError('llm call failed') from cause
+        except RuntimeError as wrapped:
+            assert user_facing_error(wrapped) == CONNECT_FAILED
+
+    def test_unknown_exception_text_is_not_shown(self) -> None:
+        message = user_facing_error(RuntimeError(f'connect to http://10.0.0.5:9200/{SECRET} failed'))
+        assert SECRET not in message
+        assert '10.0.0.5' not in message
+        assert 'RuntimeError' in message

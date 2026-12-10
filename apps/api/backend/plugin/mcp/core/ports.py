@@ -1,8 +1,8 @@
 """工具层的核心类型（#513 从 `plugin/ai/core/ports.py` 搬来）。
 
-🔴 **这个文件不许 import 任何调用方**（网页对话的引擎、MCP 网关、以后的别的入口）。它是那条"接缝"本身：
+🔴 **这个文件不许 import 任何调用方**（MCP 网关、以后的别的入口）。它是那条"接缝"本身：
 入口和工具只通过这里的类型互相认识，入口（谁来调）不拿工具的可执行体，工具不知道是谁在调。
-引擎相关的类型（`AgentRuntimePort`）留在 `plugin/ai/core/ports.py`，那边删掉不影响这里。
+网页对话引擎的端口（`AgentRuntimePort`）#514 跟对话一起删了，这里本来就不依赖它。
 """
 
 from collections.abc import Awaitable, Callable
@@ -128,12 +128,10 @@ class RunContext:
     read_only: bool = False
     """只读入口：dispatcher 直接拒绝变更类工具（并审计），不出预演、不发确认令牌"""
     user_present: bool = False
-    """被代表的那个人此刻就在这个会话里亲手发话（只有网页对话是）。
+    """⚠️ **#514 起不再有任何效果，2.0 删**（`RunContext` 是插件扩展点，字段先留着，第三方插件构造它时不报错）。
 
-    🔴 **`AI_CONFIRM_MUTATING_TOOLS = false` 只对本人在场的入口生效**（#314）。
-    那个开关的本意是「我自己聊天时别老弹卡片」；原来 dispatcher 只看开关，于是关掉它的同时也放开了 MCP：
-    外部系统带 `X-Acting-User: 张三` 调写工具，不经张三确认直接执行。
-    **默认 `False`（fail-closed）**：以后加入口忘了设它，结果是照样要确认，而不是悄悄放开写操作"""
+    原来是「被代表的那个人此刻就在会话里亲手发话」（只有网页对话是），配合 `AI_CONFIRM_MUTATING_TOOLS = false`
+    免掉本人在场时的写操作确认（#314）。对话和那个开关一起删了：写操作现在一律要本人在网页确认"""
     user_said: list[str] | None = None
     """这段对话里用户**亲口**说过的话（网页对话从历史里取）。给「参数必须是用户原话」的工具核对用 ——
     审批意见：工具描述里写了「不要替他拟」，真模型（Qwen3-VL）照样填了一句「用户未提供驳回理由」。

@@ -407,8 +407,8 @@ SAVEPOINT、其余走 suppress、离线 `--sql` 模式直接放行（那时 bind
 
 **实测证据**（2026-11-22）：SQL Server 2022 一次性容器，按 `g0000000aiproxy` 的写法加列后 `drop_column` 报
 `The object 'DF__ai_provid__use_p__…' is dependent on column 'use_proxy'`；跑过新迁移之后 default 是 `None`、再跑一次不报错、
-`drop_column` 成功。MySQL 8.4：default `'0'` → `None`，注释和非空都还在。PostgreSQL：`app/task/tests/test_migration_aiproxy_default.py`
-（事务里先加回 DEFAULT 再跑两遍，最后回滚）。
+`drop_column` 成功。MySQL 8.4：default `'0'` → `None`，注释和非空都还在。PostgreSQL：当时有一条测试（事务里先加回 DEFAULT 再跑两遍，最后回滚），
+#514 删 `ai_provider` 表（`az000000dropaichat`）时一起删了 —— head 上已经没有那张表可测。
 
 ## 🔴 开发环境启动不再抢建迁移的表（#492）
 

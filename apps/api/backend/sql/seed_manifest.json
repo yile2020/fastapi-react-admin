@@ -1,7 +1,4 @@
 {
-  "plugin/ai/sql/mysql/init_snowflake.sql": "b2c188b74213ce3917665b1bb342924e51f17074fe0641c049b90b9cf5d9b8a9",
-  "plugin/ai/sql/postgresql/init_snowflake.sql": "b2c188b74213ce3917665b1bb342924e51f17074fe0641c049b90b9cf5d9b8a9",
-  "plugin/ai/sql/sqlserver/init_snowflake.sql": "708331d97da9e76e8c3eb3ee6f490b4dba2b829da987f1907499803baffbb6ed",
   "plugin/config/sql/mysql/init_snowflake.sql": "06d59ede8a3ed481d76b89ed0bc341a156782cbb5516c24bd84194290a3ea87e",
   "plugin/config/sql/postgresql/init_snowflake.sql": "7e1619378735ac6f55c684831e3d568a6704e1fbdf437f1985a45f1fba069ca2",
   "plugin/config/sql/sqlserver/init_snowflake.sql": "54105cc261e8f78619b227d2f106424efd6c5e30f41437f88d4283bc4f6488b8",

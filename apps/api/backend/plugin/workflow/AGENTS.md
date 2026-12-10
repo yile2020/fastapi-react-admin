@@ -329,12 +329,11 @@ Qwen3-VL 和 DeepSeek-V3.2 都给 `reject`，理由原话「报销金额 1280 �
   变异：去掉核对 → `test_an_opinion_the_user_never_said_is_refused` 红
 - `act()` 进来会回滚会话上的事务 —— dispatcher 的审计行写在工具**之后**，所以不受影响；测试读回了那一行（status 0）
 - ⚠️ **写工具走的是独立会话**（`_act` 从调用方的 bind 新开 `AsyncSession`，#315 之后），和对话那一轮不是同一个事务。
-  `AI_CONFIRM_MUTATING_TOOLS=false` 的网页对话里，同一轮先由别的写工具改了用户 / 部门行（整轮结束才提交）、再调审批工具：
-  独立会话读那些行时，**没开 RCSI 的 SQL Server 上可能被外层事务的行锁挡住**，等到锁超时。**未实测**（#372 复核时推断出来的，
-  默认配置开着确认，走不到这条路）—— 有条件时在 SQL Server 上实跑一次再改成结论
+  （#514 之前担心过一种情形：`AI_CONFIRM_MUTATING_TOOLS=false` 的网页对话里同一轮先改了别的行、再调审批工具，独立会话可能被
+  外层事务的行锁挡住。**没实测过**，#514 连开关带对话一起删了，现在每个写工具都是单独确认、单独提交，这条路不存在了）
 
 **实测证据**：`tests/test_ai_workflow_tools.py` 6 条（真实测试库 + 真实 Redis，写操作像网页确认那样提交、读回库里断言），
-PG 和 SQL Server 都过。真模型 `tests/test_ai_workflow_tools_real_model.py` 3 条（2026-10-24，内网网关）：
+PG 和 SQL Server 都过。真模型 3 条（2026-10-24，内网网关；那份测试驱动的是网页对话的引擎，#514 随引擎删了，以后由 agent 中枢那边验）：
 「看看待办、把 X 同意了」两个模型都先 `wf_todo_list` 拿到真 ID、停在确认卡片上；带理由的驳回卡片上是用户原话。
 没给理由的驳回：加核对之前 Qwen3-VL **红**（出了一张带自拟意见的驳回卡片），DeepSeek-V3.2 回头问了用户；
 加核对之后 Qwen3-VL 被拦下、转而问用户要理由，两个模型 3/3。

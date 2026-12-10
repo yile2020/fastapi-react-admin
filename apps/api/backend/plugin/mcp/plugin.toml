@@ -10,10 +10,6 @@ database = ["mysql", "postgresql", "sqlserver"]
 router = ["v1"]
 
 [settings]
-# 网页对话里变更类工具是否强制二次确认（关掉 = 模型说调用就直接执行，谨慎）。
-# 只管本人在网页上聊天这一个入口：MCP 等替别人发起的写操作**永远**要本人在网页确认，不受它影响（#314）。#514 跟对话一起删
-AI_CONFIRM_MUTATING_TOOLS = true
-#
 # 🔴 下面这几项的默认值在 backend/core/conf.py，**不要写进这里**（#521）：写在这里就分不出部署方有没有自己设，
 # 旧键名（AI_MCP_ENABLED / AI_MCP_RATE_PER_MINUTE / AI_TOOL_DOMAINS / AI_WEB_BASE_URL /
 # AI_CONFIRM_TOKEN_EXPIRE_SECONDS / AI_CONFIRM_REDIS_PREFIX）就没法在没设新键时接上。在 .env 里改：

@@ -31,8 +31,6 @@ import { NotifyDeliveryPage } from "@admin/platform/pages/notify-delivery"
 import { NotifyPolicyPage } from "@admin/platform/pages/notify-policy"
 import { SmsConfigPage } from "@admin/platform/pages/sms-config"
 import { SmsLogPage } from "@admin/platform/pages/sms-log"
-import { AiChatPage } from "@admin/platform/pages/ai-chat"
-import { AiProviderPage } from "@admin/platform/pages/ai-provider"
 import { OpenAppPage } from "@admin/platform/pages/open-app"
 import { OpenLogPage } from "@admin/platform/pages/open-log"
 import { WorkflowInboxPage } from "@admin/platform/pages/workflow-inbox"
@@ -52,8 +50,6 @@ import { McpToolLogPage } from "@admin/platform/pages/mcp-tool-log"
  */
 export const pageRegistry: PageRegistry = {
   "/_auth/403": ForbiddenPage,
-  "/_auth/ai/chat": AiChatPage,
-  "/_auth/ai/provider": AiProviderPage,
   "/_auth/mcp/client": McpClientPage,
   "/_auth/mcp/confirm": McpConfirmPage,
   "/_auth/mcp/tool-log": McpToolLogPage,

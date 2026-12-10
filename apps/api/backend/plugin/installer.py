@@ -35,7 +35,7 @@ async def _append_env_example(plugin_path: anyio.Path) -> None:
     追加主 .env 文件
 
     🔴 只追加 `.env` 里**还没有**的键（#395）。原来整份 `.env.example` 无条件接到末尾，重复的键以最后一个为准：
-    重装 `ai` 会让 `AI_ENCRYPT_SECRET_KEY=''` 盖掉真密钥（已存的供应商密钥全部解不开），重装 `oauth2` 把
+    重装带落库密钥的插件会让示例里的空值盖掉真密钥（已存的密文全部解不开），重装 `oauth2` 把
     client secret 盖回示例值 —— 而且不报错，要到用的时候才发现
 
     :param plugin_path: 插件目录路径

@@ -89,8 +89,7 @@ async def _call_tool(ctx: Any, params: types.CallToolRequestParams) -> types.Cal
             db=db,
             provider=None,
             channel=principal.channel,
-            # 没开 allow_write 的凭据：dispatcher 直接拒绝写操作并审计。开了也只走到预演 + 确认令牌 ——
-            # 不论 `AI_CONFIRM_MUTATING_TOOLS` 怎么配：身份是外部系统声明的，`user_present` 恒为假（#314）。
+            # 没开 allow_write 的凭据：dispatcher 直接拒绝写操作并审计。开了也只走到预演 + 确认令牌（#314）
             # 委托 JWT 也一样（#516）：中枢签的令牌证明的是「中枢说他在」，不是他本人在我们这里点了头
             read_only=not principal.client.allow_write,
             user_present=False,
