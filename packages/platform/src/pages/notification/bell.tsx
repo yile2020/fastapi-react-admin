@@ -33,12 +33,13 @@ import { useNotificationOpen } from './use-open'
 /** 下拉里一次显示几条。翻历史去「消息中心」页，这里只是最近的一小截 */
 const PREVIEW_SIZE = 8
 
-type TabKey = 'all' | 'system' | 'announcement'
+type TabKey = 'all' | 'system' | 'announcement' | 'workflow'
 
 const TABS: { key: TabKey; label: string; category?: number }[] = [
   { key: 'all', label: '全部' },
   { key: 'system', label: '消息', category: CATEGORY.SYSTEM },
   { key: 'announcement', label: '公告', category: CATEGORY.ANNOUNCEMENT },
+  { key: 'workflow', label: '审批', category: CATEGORY.WORKFLOW },
 ]
 
 /**
