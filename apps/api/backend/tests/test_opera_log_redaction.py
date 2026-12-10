@@ -352,7 +352,8 @@ def test_every_credential_like_field_in_the_api_is_redacted():
         for name in getattr(model, 'model_fields', {})
         if _CREDENTIAL_LIKE.search(name)
     }
-    assert {'password', 'api_key', 'access_token'} <= names, '前置：扫得到真接口的 schema'
+    # 前置用的是真接口里一定有的几个字段名（#514 之前用的 `api_key` 是模型密钥接口的，随网页对话删了）
+    assert {'password', 'access_token', 'mcp_token'} <= names, '前置：扫得到真接口的 schema'
     missing = sorted(names - set(settings.OPERA_LOG_REDACT_KEYS) - set(_NOT_CREDENTIALS))
     assert not missing, f'这些字段名像凭据、操作日志却不打码：{missing}'
 

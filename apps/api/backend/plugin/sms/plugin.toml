@@ -10,15 +10,15 @@ database = ["mysql", "postgresql", "sqlserver"]
 router = ["v1"]
 
 [settings]
-# 凭据 secret 的落库加密密钥（32 字节 = 64 位十六进制字符串）。独立于 AI_ENCRYPT_SECRET_KEY：两个插件可以单独装卸。
+# 手机验证码（个人中心绑定手机号 / 手机验证码登录，issue #168）：有效期（秒）和同一个码最多试错几次
+SMS_CAPTCHA_EXPIRE_SECONDS = 300
+SMS_CAPTCHA_MAX_ATTEMPTS = 5
+# 凭据 secret 的落库加密密钥（32 字节 = 64 位十六进制字符串）。独立于别的插件的落库密钥：插件可以单独装卸。
 # 留空则「短信配置」拒绝保存带凭据的厂商并明确报错 —— 不会静默存明文。
 # 生成：python -c "import os;print(os.urandom(32).hex())"，真值放 .env
 SMS_ENCRYPT_SECRET_KEY = ""
 # 全站每小时最多发多少条（防使用方写错循环把余额刷光），0 = 不限。触发时 log.error，调用方拿到 kind = circuit_open
 SMS_GLOBAL_HOURLY_MAX = 500
+SMS_REDIS_PREFIX = "fba:sms"
 # 「发送中」停留超过多少秒就在日志页显示成「结果未知」（进程在「插日志」和「更新终态」之间崩溃了）
 SMS_SENDING_STALE_SECONDS = 180
-SMS_REDIS_PREFIX = "fba:sms"
-# 手机验证码（个人中心绑定手机号 / 手机验证码登录，issue #168）：有效期（秒）和同一个码最多试错几次
-SMS_CAPTCHA_EXPIRE_SECONDS = 300
-SMS_CAPTCHA_MAX_ATTEMPTS = 5

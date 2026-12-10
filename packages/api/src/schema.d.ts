@@ -3528,6 +3528,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/emails/captcha": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 发送电子邮件验证码 */
+        post: operations["send_email_captcha_api_v1_emails_captcha_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/tools": {
         parameters: {
             query?: never;
@@ -3808,147 +3825,6 @@ export interface paths {
         get: operations["get_pending_api_v1_ai_chat_tools_confirm__token__get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/chat/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 发起一轮对话（SSE 流式） */
-        post: operations["chat_stream_api_v1_ai_chat_stream_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/conversations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 分页获取我的会话 */
-        get: operations["get_my_conversations_api_v1_ai_conversations_get"];
-        put?: never;
-        /** 新建会话 */
-        post: operations["create_conversation_api_v1_ai_conversations_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/conversations/{pk}/messages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取会话消息 */
-        get: operations["get_conversation_messages_api_v1_ai_conversations__pk__messages_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/conversations/{pk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** 重命名会话 */
-        put: operations["update_conversation_api_v1_ai_conversations__pk__put"];
-        post?: never;
-        /** 删除会话 */
-        delete: operations["delete_conversation_api_v1_ai_conversations__pk__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/providers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 分页获取模型供应商 */
-        get: operations["get_providers_paginated_api_v1_ai_providers_get"];
-        put?: never;
-        /** 创建模型供应商 */
-        post: operations["create_provider_api_v1_ai_providers_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/providers/{pk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取模型供应商详情 */
-        get: operations["get_provider_api_v1_ai_providers__pk__get"];
-        /** 更新模型供应商 */
-        put: operations["update_provider_api_v1_ai_providers__pk__put"];
-        post?: never;
-        /** 删除模型供应商 */
-        delete: operations["delete_provider_api_v1_ai_providers__pk__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ai/providers/{pk}/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 测试模型供应商连通性 */
-        post: operations["test_provider_api_v1_ai_providers__pk__test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/emails/captcha": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 发送电子邮件验证码 */
-        post: operations["send_email_captcha_api_v1_emails_captcha_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5051,22 +4927,6 @@ export interface components {
             duration_ms: number;
         };
         /**
-         * ChatParam
-         * @description 发起一轮对话
-         */
-        ChatParam: {
-            /**
-             * Conversation Id
-             * @description 会话 ID
-             */
-            conversation_id: string | number;
-            /**
-             * Content
-             * @description 用户输入
-             */
-            content: string;
-        };
-        /**
          * ConfirmToolParam
          * @description 确认执行一个变更类工具
          */
@@ -5168,75 +5028,6 @@ export interface components {
             client_id: string;
         };
         /**
-         * CreateAiProviderParam
-         * @description 创建 AI 供应商参数
-         */
-        CreateAiProviderParam: {
-            /**
-             * Name
-             * @description 供应商名称
-             */
-            name: string;
-            /** @description 类型（openai/deepseek/qwen/glm/custom） */
-            provider_type: components["schemas"]["ProviderType"];
-            /**
-             * Base Url
-             * @description OpenAI 兼容接口地址，必须带 /v1，如 https://api.deepseek.com/v1
-             */
-            base_url: string;
-            /**
-             * Model
-             * @description 默认模型名
-             */
-            model: string;
-            /**
-             * Timeout
-             * @description 请求超时（秒）
-             * @default 120
-             */
-            timeout: number;
-            /**
-             * Verify Ssl
-             * @description 是否校验 TLS 证书（内网自签证书需要关掉）
-             * @default true
-             */
-            verify_ssl: boolean;
-            /**
-             * Max Retries
-             * @description 失败重试次数
-             * @default 1
-             */
-            max_retries: number;
-            /**
-             * Use Proxy
-             * @description 是否走系统代理（内网网关按实际可达路径选，配错表现为纯超时）
-             * @default false
-             */
-            use_proxy: boolean;
-            /**
-             * Is Default
-             * @description 是否默认供应商
-             * @default false
-             */
-            is_default: boolean;
-            /**
-             * Status
-             * @description 状态（0：停用、1：正常）
-             * @default 1
-             */
-            status: number;
-            /**
-             * Remark
-             * @description 备注
-             */
-            remark?: string | null;
-            /**
-             * Api Key
-             * @description API Key（明文，只在这一次请求里出现，落库即加密）
-             */
-            api_key: string;
-        };
-        /**
          * CreateBotParam
          * @description 🔴 `webhook_url` / `sign_secret` 都在 `OPERA_LOG_REDACT_KEYS` 里：地址本身就是凭据，不能原样进操作日志
          */
@@ -5310,23 +5101,6 @@ export interface components {
              * @description 备注
              */
             remark?: string | null;
-        };
-        /**
-         * CreateConversationParam
-         * @description 新建会话参数
-         */
-        CreateConversationParam: {
-            /**
-             * Title
-             * @description 会话标题
-             * @default 新对话
-             */
-            title: string;
-            /**
-             * Provider Id
-             * @description 指定供应商；不传则用默认供应商
-             */
-            provider_id?: string | number | null;
         };
         /**
          * CreateDataRuleParam
@@ -6422,90 +6196,6 @@ export interface components {
             created_time: string;
         };
         /**
-         * GetAiProviderDetail
-         * @description AI 供应商详情
-         *
-         *     🔴 **这里没有 `api_key` 也没有 `api_key_cipher`，是刻意的。**
-         *     密文一旦出现在任何响应里，它就和明文一样值钱了（拿到密文 + 一次代码泄露 = 明文）。
-         *     前端要展示的只有掩码。想改密钥就重新填一次，没有"回显"这回事 —— 同密码字段。
-         */
-        GetAiProviderDetail: {
-            /**
-             * Name
-             * @description 供应商名称
-             */
-            name: string;
-            /** @description 类型（openai/deepseek/qwen/glm/custom） */
-            provider_type: components["schemas"]["ProviderType"];
-            /**
-             * Base Url
-             * @description OpenAI 兼容接口地址，必须带 /v1，如 https://api.deepseek.com/v1
-             */
-            base_url: string;
-            /**
-             * Model
-             * @description 默认模型名
-             */
-            model: string;
-            /**
-             * Timeout
-             * @description 请求超时（秒）
-             * @default 120
-             */
-            timeout: number;
-            /**
-             * Verify Ssl
-             * @description 是否校验 TLS 证书（内网自签证书需要关掉）
-             * @default true
-             */
-            verify_ssl: boolean;
-            /**
-             * Max Retries
-             * @description 失败重试次数
-             * @default 1
-             */
-            max_retries: number;
-            /**
-             * Use Proxy
-             * @description 是否走系统代理（内网网关按实际可达路径选，配错表现为纯超时）
-             * @default false
-             */
-            use_proxy: boolean;
-            /**
-             * Is Default
-             * @description 是否默认供应商
-             * @default false
-             */
-            is_default: boolean;
-            /**
-             * Status
-             * @description 状态（0：停用、1：正常）
-             * @default 1
-             */
-            status: number;
-            /**
-             * Remark
-             * @description 备注
-             */
-            remark?: string | null;
-            /**
-             * Id
-             * @description 供应商 ID
-             */
-            id: string | number;
-            /**
-             * Api Key Mask
-             * @description API Key 掩码（仅展示）
-             */
-            api_key_mask: string;
-            /**
-             * Created Time
-             * Format: date-time
-             * @description 创建时间
-             */
-            created_time: string;
-        };
-        /**
          * GetBotDetail
          * @description 🔴 没有地址明文、没有密钥，只有 `webhook_hint` / `has_secret`
          */
@@ -6650,38 +6340,6 @@ export interface components {
              * @description 密钥是否已配置；仅表示数据库中有值
              */
             readonly is_configured: boolean;
-        };
-        /**
-         * GetConversationDetail
-         * @description 会话详情
-         */
-        GetConversationDetail: {
-            /**
-             * Id
-             * @description 会话 ID
-             */
-            id: string | number;
-            /**
-             * Title
-             * @description 会话标题
-             */
-            title: string;
-            /**
-             * Provider Id
-             * @description 供应商 ID
-             */
-            provider_id?: number | null;
-            /**
-             * Created Time
-             * Format: date-time
-             * @description 创建时间
-             */
-            created_time: string;
-            /**
-             * Updated Time
-             * @description 更新时间
-             */
-            updated_time?: string | null;
         };
         /**
          * GetCurrentUserInfoWithRelationDetail
@@ -7877,38 +7535,6 @@ export interface components {
              * @description 子菜单
              */
             children?: components["schemas"]["GetMenuTree"][] | null;
-        };
-        /**
-         * GetMessageDetail
-         * @description 消息详情
-         */
-        GetMessageDetail: {
-            /**
-             * Id
-             * @description 消息 ID
-             */
-            id: string | number;
-            /**
-             * Role
-             * @description 角色（user/assistant/tool）
-             */
-            role: string;
-            /**
-             * Content
-             * @description 文本内容
-             */
-            content: string;
-            /**
-             * Tool Calls
-             * @description 工具调用 JSON
-             */
-            tool_calls?: string | null;
-            /**
-             * Created Time
-             * Format: date-time
-             * @description 创建时间
-             */
-            created_time: string;
         };
         /**
          * GetMfaEnrollToken
@@ -10901,62 +10527,10 @@ export interface components {
             total_pages: number;
             links: components["schemas"]["_Links"];
         };
-        /** PageData[GetAiProviderDetail] */
-        PageData_GetAiProviderDetail_: {
-            /** Items */
-            items: components["schemas"]["GetAiProviderDetail"][];
-            /**
-             * Total
-             * @description 数据总条数
-             */
-            total: number;
-            /**
-             * Page
-             * @description 当前页码
-             */
-            page: number;
-            /**
-             * Size
-             * @description 每页数量
-             */
-            size: number;
-            /**
-             * Total Pages
-             * @description 总页数
-             */
-            total_pages: number;
-            links: components["schemas"]["_Links"];
-        };
         /** PageData[GetConfigDetail] */
         PageData_GetConfigDetail_: {
             /** Items */
             items: components["schemas"]["GetConfigDetail"][];
-            /**
-             * Total
-             * @description 数据总条数
-             */
-            total: number;
-            /**
-             * Page
-             * @description 当前页码
-             */
-            page: number;
-            /**
-             * Size
-             * @description 每页数量
-             */
-            size: number;
-            /**
-             * Total Pages
-             * @description 总页数
-             */
-            total_pages: number;
-            links: components["schemas"]["_Links"];
-        };
-        /** PageData[GetConversationDetail] */
-        PageData_GetConversationDetail_: {
-            /** Items */
-            items: components["schemas"]["GetConversationDetail"][];
             /**
              * Total
              * @description 数据总条数
@@ -11865,15 +11439,6 @@ export interface components {
             };
         };
         /**
-         * ProviderType
-         * @description 模型供应商类型
-         *
-         *     全部走 **OpenAI 兼容** 的 `/chat/completions`，所以这个枚举只影响默认值与界面展示，
-         *     不影响协议——内网自建网关（`CUSTOM`）和 DeepSeek 在代码路径上是同一条。
-         * @enum {string}
-         */
-        ProviderType: "openai" | "deepseek" | "qwen" | "glm" | "custom";
-        /**
          * PutUserPreferenceParam
          * @description 写一个偏好：整份覆盖，不做合并
          */
@@ -12120,22 +11685,6 @@ export interface components {
             msg: string;
             data: components["schemas"]["GetAiMcpClientDetail"];
         };
-        /** ResponseSchemaModel[GetAiProviderDetail] */
-        ResponseSchemaModel_GetAiProviderDetail_: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            data: components["schemas"]["GetAiProviderDetail"];
-        };
         /** ResponseSchemaModel[GetBotDetail] */
         ResponseSchemaModel_GetBotDetail_: {
             /**
@@ -12183,22 +11732,6 @@ export interface components {
              */
             msg: string;
             data: components["schemas"]["GetConfigDetail"];
-        };
-        /** ResponseSchemaModel[GetConversationDetail] */
-        ResponseSchemaModel_GetConversationDetail_: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            data: components["schemas"]["GetConversationDetail"];
         };
         /** ResponseSchemaModel[GetCurrentUserInfoWithRelationDetail] */
         ResponseSchemaModel_GetCurrentUserInfoWithRelationDetail_: {
@@ -12984,22 +12517,6 @@ export interface components {
             msg: string;
             data: components["schemas"]["PageData_GetAiMcpClientDetail_"];
         };
-        /** ResponseSchemaModel[PageData[GetAiProviderDetail]] */
-        ResponseSchemaModel_PageData_GetAiProviderDetail__: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            data: components["schemas"]["PageData_GetAiProviderDetail_"];
-        };
         /** ResponseSchemaModel[PageData[GetConfigDetail]] */
         ResponseSchemaModel_PageData_GetConfigDetail__: {
             /**
@@ -13015,22 +12532,6 @@ export interface components {
              */
             msg: string;
             data: components["schemas"]["PageData_GetConfigDetail_"];
-        };
-        /** ResponseSchemaModel[PageData[GetConversationDetail]] */
-        ResponseSchemaModel_PageData_GetConversationDetail__: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            data: components["schemas"]["PageData_GetConversationDetail_"];
         };
         /** ResponseSchemaModel[PageData[GetDataChangeDetail]] */
         ResponseSchemaModel_PageData_GetDataChangeDetail__: {
@@ -13560,22 +13061,6 @@ export interface components {
             msg: string;
             data: components["schemas"]["TaskSchedulerMeta"];
         };
-        /** ResponseSchemaModel[TestAiProviderResult] */
-        ResponseSchemaModel_TestAiProviderResult_: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            data: components["schemas"]["TestAiProviderResult"];
-        };
         /** ResponseSchemaModel[TestStorageResult] */
         ResponseSchemaModel_TestStorageResult_: {
             /**
@@ -13917,23 +13402,6 @@ export interface components {
             msg: string;
             /** Data */
             data: components["schemas"]["GetMenuTree"][];
-        };
-        /** ResponseSchemaModel[list[GetMessageDetail]] */
-        ResponseSchemaModel_list_GetMessageDetail__: {
-            /**
-             * Code
-             * @description 返回状态码
-             * @default 200
-             */
-            code: number;
-            /**
-             * Msg
-             * @description 返回信息
-             * @default 请求成功
-             */
-            msg: string;
-            /** Data */
-            data: components["schemas"]["GetMessageDetail"][];
         };
         /** ResponseSchemaModel[list[GetNoticeFeedDetail]] */
         ResponseSchemaModel_list_GetNoticeFeedDetail__: {
@@ -14667,27 +14135,6 @@ export interface components {
          */
         TaskSchedulerType: 0 | 1;
         /**
-         * TestAiProviderResult
-         * @description 连通性测试结果
-         */
-        TestAiProviderResult: {
-            /**
-             * Ok
-             * @description 是否连通
-             */
-            ok: boolean;
-            /**
-             * Message
-             * @description 结果说明
-             */
-            message: string;
-            /**
-             * Latency Ms
-             * @description 往返耗时（毫秒）
-             */
-            latency_ms?: number | null;
-        };
-        /**
          * TestSmsParam
          * @description 发测试短信：绕过业务模板，直接给厂商模板 ID 和厂商侧参数，真发一条
          */
@@ -14774,75 +14221,6 @@ export interface components {
              * @description 备注
              */
             remark?: string | null;
-        };
-        /**
-         * UpdateAiProviderParam
-         * @description 更新 AI 供应商参数
-         */
-        UpdateAiProviderParam: {
-            /**
-             * Name
-             * @description 供应商名称
-             */
-            name: string;
-            /** @description 类型（openai/deepseek/qwen/glm/custom） */
-            provider_type: components["schemas"]["ProviderType"];
-            /**
-             * Base Url
-             * @description OpenAI 兼容接口地址，必须带 /v1，如 https://api.deepseek.com/v1
-             */
-            base_url: string;
-            /**
-             * Model
-             * @description 默认模型名
-             */
-            model: string;
-            /**
-             * Timeout
-             * @description 请求超时（秒）
-             * @default 120
-             */
-            timeout: number;
-            /**
-             * Verify Ssl
-             * @description 是否校验 TLS 证书（内网自签证书需要关掉）
-             * @default true
-             */
-            verify_ssl: boolean;
-            /**
-             * Max Retries
-             * @description 失败重试次数
-             * @default 1
-             */
-            max_retries: number;
-            /**
-             * Use Proxy
-             * @description 是否走系统代理（内网网关按实际可达路径选，配错表现为纯超时）
-             * @default false
-             */
-            use_proxy: boolean;
-            /**
-             * Is Default
-             * @description 是否默认供应商
-             * @default false
-             */
-            is_default: boolean;
-            /**
-             * Status
-             * @description 状态（0：停用、1：正常）
-             * @default 1
-             */
-            status: number;
-            /**
-             * Remark
-             * @description 备注
-             */
-            remark?: string | null;
-            /**
-             * Api Key
-             * @description API Key（留空表示不修改）
-             */
-            api_key?: string | null;
         };
         /**
          * UpdateBotParam
@@ -14980,17 +14358,6 @@ export interface components {
              * @description 参数配置 ID
              */
             id: number;
-        };
-        /**
-         * UpdateConversationParam
-         * @description 重命名会话
-         */
-        UpdateConversationParam: {
-            /**
-             * Title
-             * @description 会话标题
-             */
-            title: string;
         };
         /**
          * UpdateDataRuleParam
@@ -24118,6 +23485,39 @@ export interface operations {
             };
         };
     };
+    send_email_captcha_api_v1_emails_captcha_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Body_send_email_captcha_api_v1_emails_captcha_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_my_tools_api_v1_mcp_tools_get: {
         parameters: {
             query?: never;
@@ -24765,444 +24165,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseSchemaModel_dict_str__Any__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    chat_stream_api_v1_ai_chat_stream_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChatParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_my_conversations_api_v1_ai_conversations_get: {
-        parameters: {
-            query?: {
-                /** @description 会话标题 */
-                title?: string | null;
-                /** @description 页码 */
-                page?: number;
-                /** @description 每页数量 */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetConversationDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_conversation_api_v1_ai_conversations_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateConversationParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_GetConversationDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_conversation_messages_api_v1_ai_conversations__pk__messages_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 会话 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_list_GetMessageDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_conversation_api_v1_ai_conversations__pk__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 会话 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateConversationParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_conversation_api_v1_ai_conversations__pk__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 会话 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_providers_paginated_api_v1_ai_providers_get: {
-        parameters: {
-            query?: {
-                /** @description 供应商名称 */
-                name?: string | null;
-                /** @description 状态 */
-                status?: number | null;
-                /** @description 页码 */
-                page?: number;
-                /** @description 每页数量 */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetAiProviderDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_provider_api_v1_ai_providers_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateAiProviderParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_provider_api_v1_ai_providers__pk__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 供应商 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_GetAiProviderDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_provider_api_v1_ai_providers__pk__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 供应商 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateAiProviderParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_provider_api_v1_ai_providers__pk__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 供应商 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    test_provider_api_v1_ai_providers__pk__test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 供应商 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_TestAiProviderResult_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    send_email_captcha_api_v1_emails_captcha_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Body_send_email_captcha_api_v1_emails_captcha_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
                 };
             };
             /** @description Validation Error */

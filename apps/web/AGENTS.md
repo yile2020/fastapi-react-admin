@@ -136,7 +136,7 @@ HTTPS 生产配置另外显式设 `COOKIE_SECURE=true`（生产示例已开启�
 
 **症状**：地址栏是 `?c=2239776241832038400`，页面拿到的 `search.c` 却是 **number**。值一位不差，类型变了 ——
 `id === search.c` 永远不成立、按 id 拼的 react-query key 对不上，表现在 AI 对话页是「气泡和报错被清掉、左栏不高亮」，
-而且只对一部分 ID 发生（E2E 偶发红，见 [`ai-chat` 分册](../../packages/platform/src/pages/ai-chat/AGENTS.md)）。
+而且只对一部分 ID 发生（E2E 偶发红）。AI 对话页已随内置 Agent 删除（#523），但这道闸对所有带雪花 ID 的 search 参数都成立。
 
 **根因**：`lib/search-params.ts` 原来是 `parseSearchWith(parseValue)`。TanStack 的 `parseSearchWith` 先过自己的 `qss.decode`，
 它对每个值跑 `toValue`：`+v + '' === v` 就转成 number。我们的 `parseValue`（超安全范围的纯整数保持字符串，硬纪律 6 那道闸）
@@ -151,4 +151,4 @@ HTTPS 生产配置另外显式设 `COOKIE_SECURE=true`（生产示例已开启�
 
 **实测证据**（2026-12-03）：`scripts/tests/search-params.test.mjs`（`pnpm test:ci`，Node 22 直接 import 这份 .ts）5 条；
 换回 `parseSearchWith(parseValue)` 红 2 条（「整的」ID 解析成 number · 写出去读不回来），另一条断言 qss 的 `toValue` 真会把那批 ID 转成 number（前提不成立时提醒回来看）。
-E2E `ai-chat-limit.spec.ts` 第二条把会话 ID 钉成 `2239776241832038400`，只换回旧解析时 3/3 红。
+当时 E2E `ai-chat-limit` 第二条把会话 ID 钉成 `2239776241832038400`，只换回旧解析时 3/3 红（那条 E2E 随内置 Agent 删了，#514；守卫留在上面的单测）。

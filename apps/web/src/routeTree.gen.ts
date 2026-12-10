@@ -18,10 +18,8 @@ import { Route as AuthNotificationRouteImport } from './routes/_auth/notificatio
 import { Route as AuthProfileRouteImport } from './routes/_auth/profile'
 import { Route as GuestSignInRouteImport } from './routes/_guest/sign-in'
 import { Route as Oauth2CallbackRouteImport } from './routes/oauth2/callback'
-import { Route as AuthAiChatRouteImport } from './routes/_auth/ai/chat'
 import { Route as AuthAiConfirmRouteImport } from './routes/_auth/ai/confirm'
 import { Route as AuthAiMcpClientRouteImport } from './routes/_auth/ai/mcp-client'
-import { Route as AuthAiProviderRouteImport } from './routes/_auth/ai/provider'
 import { Route as AuthAiToolLogRouteImport } from './routes/_auth/ai/tool-log'
 import { Route as AuthEmbeddedNameRouteImport } from './routes/_auth/embedded/$name'
 import { Route as AuthLogChangeRouteImport } from './routes/_auth/log/change'
@@ -103,11 +101,6 @@ const Oauth2CallbackRoute = Oauth2CallbackRouteImport.update({
   path: '/oauth2/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthAiChatRoute = AuthAiChatRouteImport.update({
-  id: '/ai/chat',
-  path: '/ai/chat',
-  getParentRoute: () => AuthRoute,
-} as any)
 const AuthAiConfirmRoute = AuthAiConfirmRouteImport.update({
   id: '/ai/confirm',
   path: '/ai/confirm',
@@ -116,11 +109,6 @@ const AuthAiConfirmRoute = AuthAiConfirmRouteImport.update({
 const AuthAiMcpClientRoute = AuthAiMcpClientRouteImport.update({
   id: '/ai/mcp-client',
   path: '/ai/mcp-client',
-  getParentRoute: () => AuthRoute,
-} as any)
-const AuthAiProviderRoute = AuthAiProviderRouteImport.update({
-  id: '/ai/provider',
-  path: '/ai/provider',
   getParentRoute: () => AuthRoute,
 } as any)
 const AuthAiToolLogRoute = AuthAiToolLogRouteImport.update({
@@ -318,10 +306,8 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthProfileRoute
   '/sign-in': typeof GuestSignInRoute
   '/oauth2/callback': typeof Oauth2CallbackRoute
-  '/ai/chat': typeof AuthAiChatRoute
   '/ai/confirm': typeof AuthAiConfirmRoute
   '/ai/mcp-client': typeof AuthAiMcpClientRoute
-  '/ai/provider': typeof AuthAiProviderRoute
   '/ai/tool-log': typeof AuthAiToolLogRoute
   '/embedded/$name': typeof AuthEmbeddedNameRoute
   '/log/change': typeof AuthLogChangeRoute
@@ -368,10 +354,8 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthProfileRoute
   '/sign-in': typeof GuestSignInRoute
   '/oauth2/callback': typeof Oauth2CallbackRoute
-  '/ai/chat': typeof AuthAiChatRoute
   '/ai/confirm': typeof AuthAiConfirmRoute
   '/ai/mcp-client': typeof AuthAiMcpClientRoute
-  '/ai/provider': typeof AuthAiProviderRoute
   '/ai/tool-log': typeof AuthAiToolLogRoute
   '/embedded/$name': typeof AuthEmbeddedNameRoute
   '/log/change': typeof AuthLogChangeRoute
@@ -421,10 +405,8 @@ export interface FileRoutesById {
   '/_auth/profile': typeof AuthProfileRoute
   '/_guest/sign-in': typeof GuestSignInRoute
   '/oauth2/callback': typeof Oauth2CallbackRoute
-  '/_auth/ai/chat': typeof AuthAiChatRoute
   '/_auth/ai/confirm': typeof AuthAiConfirmRoute
   '/_auth/ai/mcp-client': typeof AuthAiMcpClientRoute
-  '/_auth/ai/provider': typeof AuthAiProviderRoute
   '/_auth/ai/tool-log': typeof AuthAiToolLogRoute
   '/_auth/embedded/$name': typeof AuthEmbeddedNameRoute
   '/_auth/log/change': typeof AuthLogChangeRoute
@@ -473,10 +455,8 @@ export interface FileRouteTypes {
     | '/profile'
     | '/sign-in'
     | '/oauth2/callback'
-    | '/ai/chat'
     | '/ai/confirm'
     | '/ai/mcp-client'
-    | '/ai/provider'
     | '/ai/tool-log'
     | '/embedded/$name'
     | '/log/change'
@@ -523,10 +503,8 @@ export interface FileRouteTypes {
     | '/profile'
     | '/sign-in'
     | '/oauth2/callback'
-    | '/ai/chat'
     | '/ai/confirm'
     | '/ai/mcp-client'
-    | '/ai/provider'
     | '/ai/tool-log'
     | '/embedded/$name'
     | '/log/change'
@@ -575,10 +553,8 @@ export interface FileRouteTypes {
     | '/_auth/profile'
     | '/_guest/sign-in'
     | '/oauth2/callback'
-    | '/_auth/ai/chat'
     | '/_auth/ai/confirm'
     | '/_auth/ai/mcp-client'
-    | '/_auth/ai/provider'
     | '/_auth/ai/tool-log'
     | '/_auth/embedded/$name'
     | '/_auth/log/change'
@@ -690,13 +666,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof Oauth2CallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_auth/ai/chat': {
-      id: '/_auth/ai/chat'
-      path: '/ai/chat'
-      fullPath: '/ai/chat'
-      preLoaderRoute: typeof AuthAiChatRouteImport
-      parentRoute: typeof AuthRoute
-    }
     '/_auth/ai/confirm': {
       id: '/_auth/ai/confirm'
       path: '/ai/confirm'
@@ -709,13 +678,6 @@ declare module '@tanstack/react-router' {
       path: '/ai/mcp-client'
       fullPath: '/ai/mcp-client'
       preLoaderRoute: typeof AuthAiMcpClientRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/ai/provider': {
-      id: '/_auth/ai/provider'
-      path: '/ai/provider'
-      fullPath: '/ai/provider'
-      preLoaderRoute: typeof AuthAiProviderRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/ai/tool-log': {
@@ -985,10 +947,8 @@ interface AuthRouteChildren {
   AuthDashboardRoute: typeof AuthDashboardRoute
   AuthNotificationRoute: typeof AuthNotificationRoute
   AuthProfileRoute: typeof AuthProfileRoute
-  AuthAiChatRoute: typeof AuthAiChatRoute
   AuthAiConfirmRoute: typeof AuthAiConfirmRoute
   AuthAiMcpClientRoute: typeof AuthAiMcpClientRoute
-  AuthAiProviderRoute: typeof AuthAiProviderRoute
   AuthAiToolLogRoute: typeof AuthAiToolLogRoute
   AuthEmbeddedNameRoute: typeof AuthEmbeddedNameRoute
   AuthLogChangeRoute: typeof AuthLogChangeRoute
@@ -1033,10 +993,8 @@ const AuthRouteChildren: AuthRouteChildren = {
   AuthDashboardRoute: AuthDashboardRoute,
   AuthNotificationRoute: AuthNotificationRoute,
   AuthProfileRoute: AuthProfileRoute,
-  AuthAiChatRoute: AuthAiChatRoute,
   AuthAiConfirmRoute: AuthAiConfirmRoute,
   AuthAiMcpClientRoute: AuthAiMcpClientRoute,
-  AuthAiProviderRoute: AuthAiProviderRoute,
   AuthAiToolLogRoute: AuthAiToolLogRoute,
   AuthEmbeddedNameRoute: AuthEmbeddedNameRoute,
   AuthLogChangeRoute: AuthLogChangeRoute,

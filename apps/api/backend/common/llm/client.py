@@ -180,8 +180,8 @@ def _retry_delay(attempt: int) -> float:
 def _explain_http_error(status: int) -> str:
     """把网关 HTTP 状态翻译成面向用户的话。
 
-    🔴 **不带上游响应体、不带地址**（#317）。这句话会出现在两个地方：「测试连接」的结果，
-    和对话里的错误帧（发给每一个有 `ai:chat:use` 的普通用户）。`base_url` 可以指向任意内网地址，
+    🔴 **不带上游响应体、不带地址**（#317）。这句话会回给发起操作的普通用户（审批预审 / 填单 / 设计器生成的报错；
+    #514 之前还有网页对话的错误帧）。`base_url` 可以指向任意内网地址，
     回显响应体 = 能读内网服务报错内容的半盲 SSRF。响应体只进服务端日志
     """
     if status == 400:
@@ -200,33 +200,23 @@ def _explain_http_error(status: int) -> str:
 def user_facing_error(e: BaseException) -> str:
     """模型调用失败时**给人看**的那句话。调用方自己先 `log.exception` 留全文。
 
-    🔴 不要把 `str(e)` 直接给人（#317）：pydantic-ai 的 `ModelHTTPError` 里带着上游响应体，httpx / openai 的
-    连接错误里可能带地址，未知异常里可能是 SQL。认得出的翻成人话，认不出的只说类型
+    🔴 不要把 `str(e)` 直接给人（#317）：HTTP 错误的 `str` 里带着上游响应体，httpx 的连接错误里可能带地址，
+    未知异常里可能是 SQL。认得出的翻成人话，认不出的只说类型
     """
     if isinstance(e, errors.BaseExceptionError):
         # 自己抛的（`stream_chat` 里那几句）：本来就是给人看的
         return str(e.msg)
-    # 顺着异常链按**类型**认：pydantic-ai 把 openai 的连接 / 超时错误包成 `ModelAPIError` 再 `raise … from e`，
-    # 只看最外层的话 pydantic_ai 引擎说「ModelAPIError」、native 引擎说「连不上」—— 同一次断网两种说法
+    # 顺着异常链按**类型**认，不只看最外层：调用方把 httpx 的连接 / 超时错误包一层再 `raise … from e` 时照样认得出
+    # （#514 之前 pydantic-ai 引擎就是这么包的，同一次断网两个引擎两种说法）
     for cause in _chain(e):
         status = getattr(cause, 'status_code', None)
         if isinstance(status, int):
-            # pydantic-ai 的 ModelHTTPError / openai 的 APIStatusError
             return _explain_http_error(status)
-        if isinstance(cause, (httpx.TimeoutException, TimeoutError, *_OPENAI_TIMEOUT)):
+        if isinstance(cause, (httpx.TimeoutException, TimeoutError)):
             return '模型响应超时，请稍后再试'
-        if isinstance(cause, (httpx.ConnectError, ConnectionError, *_OPENAI_CONNECT)):
+        if isinstance(cause, (httpx.ConnectError, ConnectionError)):
             return CONNECT_FAILED
     return f'模型调用失败（{type(e).__name__}），详情见服务端日志'
-
-
-try:  # openai 只有 pydantic_ai 引擎用得到（`requirements.txt`），native 引擎不依赖它
-    import openai
-
-    _OPENAI_TIMEOUT: tuple[type[BaseException], ...] = (openai.APITimeoutError,)
-    _OPENAI_CONNECT: tuple[type[BaseException], ...] = (openai.APIConnectionError,)
-except ImportError:  # pragma: no cover
-    _OPENAI_TIMEOUT = _OPENAI_CONNECT = ()
 
 
 def _chain(e: BaseException) -> list[BaseException]:

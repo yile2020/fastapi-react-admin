@@ -233,7 +233,7 @@ Webhook 每投递一次）原来没有，每次白查两次整行。测试要走
 （实测：私有库 117 行里 15 段缺口）；CI 的 E2E 用单独新建的库，不受影响。本地要跑那条就先 `test:db` 重建。
 
 **实测证据**：各模块的测试各加一条生命周期（新建 → 改 → 换密钥 → 删）：`test_open_apps.py` · `test_webhooks.py` ·
-`test_bots.py` · `test_sms_config_api.py` · `test_storage.py` · `test_ai_change_records.py`（两条），都读库断言明文、密文、哈希
+`test_bots.py` · `test_sms_config_api.py` · `test_storage.py` · `test_mcp_change_records.py`（MCP 凭据；当时还有模型密钥一条，#514 随表删了），都读库断言明文、密文、哈希
 一个字都不在记录里；E2E `data-change-secrets.spec.ts`（开放应用的行操作 · MCP 凭据的卡片按钮）。
 变异 11 处各有测试红：7 个密钥列逐个改成普通值 · 4 个「每次都写」的列逐个移出忽略；评审补的：去掉改属性那条捷径 → Webhook 那条红在查询次数；守卫按 import 认文件，在三个新登记表的 DAO / service 里塞绕过写法各红一条；E2E 去掉两个入口各红一条
 （只改权限码是等价变异：admin 是超管）。
