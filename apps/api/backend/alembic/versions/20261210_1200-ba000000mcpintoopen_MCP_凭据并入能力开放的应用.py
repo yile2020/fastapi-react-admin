@@ -278,6 +278,10 @@ def _menus_up(conn: sa.Connection) -> None:
         for menu_id in (new_dir, new_page):
             if menu_id is not None:
                 _insert_role_menu(conn, role_id, menu_id, next_pk)
+    # 部署方自己挂在「MCP 凭据」下面的菜单（四个按钮以外的）挪到上一级再删页：直接删父级会留下孤儿，
+    # `traversal_to_tree` 把孤儿提到根、侧边栏凭空多一条顶层菜单（`az000000dropaichat` 同一个坑）
+    old_parent = scalar(conn, 'sys_menu', 'parent_id', id=old_page)
+    conn.execute(sa.update(_menu).where(_menu.c.parent_id == old_page).values(parent_id=old_parent))
     conn.execute(sa.delete(_role_menu).where(_role_menu.c.menu_id == old_page))
     conn.execute(sa.delete(_menu).where(_menu.c.id == old_page))
 

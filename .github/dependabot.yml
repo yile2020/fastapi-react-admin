@@ -29,3 +29,8 @@ updates:
       images:
         patterns: ["*"]
         update-types: [minor, patch]
+    # node 的大版本跟 `.nvmrc` / CI 一起手动升，不让 Dependabot 单独升：它升过一次 node:25（不带 corepack），
+    # PR 里构建镜像的 job 是 skipped，合进 main 才炸（见 apps/web/Dockerfile 的 FROM 注释）
+    ignore:
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]

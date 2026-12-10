@@ -18,6 +18,7 @@ import asyncio
 import sys
 
 import cappa
+import sqlalchemy as sa
 
 # 注册所有模型 —— 不 import 的话 metadata 是空的，drop/create 都成了空操作。
 # 少 import 一个插件，它的表就会被漏掉，且不报错
@@ -34,6 +35,13 @@ from backend.core.conf import settings
 from backend.database.db import create_database_async_engine, create_database_async_session, get_database_url
 
 
+def _drop_leftover_tables(conn: sa.Connection) -> list[str]:
+    leftover = sa.MetaData()
+    leftover.reflect(conn)
+    leftover.drop_all(conn)
+    return sorted(leftover.tables)
+
+
 async def main() -> None:
     url = get_database_url(unittest=True)
     print(f'目标库：{url.database}（不是开发库 {settings.DATABASE_SCHEMA}）')
@@ -44,6 +52,11 @@ async def main() -> None:
     async with engine.begin() as conn:
         print('删除旧表…')
         await conn.run_sync(MappedBase.metadata.drop_all)
+        # 🔴 模型里删掉的表 `drop_all` 不认识，会一直留在老测试库里（#514 删了 `ai_*` 三张表之后，
+        # `test_model_matches_migrations` 在本地报 remove_table）。测试库没有要保的东西，剩下的照库里实际有的全删
+        leftover = await conn.run_sync(_drop_leftover_tables)
+        if leftover:
+            print(f'  另删了模型里已经没有的表：{", ".join(leftover)}')
         print('按模型建表…')
         await conn.run_sync(MappedBase.metadata.create_all)
     print(f'  {len(MappedBase.metadata.tables)} 张表')

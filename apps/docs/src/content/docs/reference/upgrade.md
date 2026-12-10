@@ -145,7 +145,9 @@ LLM_MODEL='deepseek-chat'
 
 **8. 这一版带数据库迁移**：`ax000000mcpmenu`（权限码改名、菜单挪位、调用审计的会话列可空）、`ay000000mcppaths`（MCP 两页的菜单路径），以及删除 AI 对话三张表和菜单的那一条。`bash prod.sh up` 会自动跑。
 
-**9. MCP 凭据并进了「能力开放 → 应用管理」（#515）。** 一个外部系统只登记一次：同一个应用上分别开通**开放接口**（AK/SK 签名）和 **MCP**（令牌代表用户），各自启停。迁移 `ba000000mcpintoopen` 把每一份在用的 MCP 凭据变成一个只开了 MCP 的应用：**令牌不变、照样能用**，凭据标识（审计里的 `mcp:<标识>`）、可代表的用户、写权限、工具白名单、限流都原样搬过去；已删除的凭据不搬。
+**9. 自己写了插件的，查一下有没有引用对话的代码。** 下面这些随对话一起删了，**没有留兼容别名**，引用了它们的插件在启动加载时会 `ImportError`：引擎端口 `AgentRuntimePort`、`MessageRole` / `ProviderType` 两个枚举、`backend.plugin.ai.model` 里的 `AiConversation` / `AiMessage` / `AiProvider`，以及整个 `backend.plugin.ai.llm`（业务里调模型改用 `backend.common.llm`，配置见第 2 条）。工具注册（`@ai_tool`）、dispatcher、`backend.plugin.ai.model` 里 MCP 的两张表这些导入路径照旧能用，到 2.0 才删。
+
+**10. MCP 凭据并进了「能力开放 → 应用管理」（#515）。** 一个外部系统只登记一次：同一个应用上分别开通**开放接口**（AK/SK 签名）和 **MCP**（令牌代表用户），各自启停。迁移 `ba000000mcpintoopen` 把每一份在用的 MCP 凭据变成一个只开了 MCP 的应用：**令牌不变、照样能用**，凭据标识（审计里的 `mcp:<标识>`）、可代表的用户、写权限、工具白名单、限流都原样搬过去；已删除的凭据不搬。
 
 - 「MCP 凭据」菜单没了，开通 / 修改 / 撤销 MCP 在「应用管理」每一行的「MCP」里；权限码还是 `mcp:client:*`，原来有「MCP 凭据」页的角色升级时自动补上「应用管理」页（只看得到、管得了只开了 MCP 的应用；动开放接口照样要 `open:app:*`）
 - `/mcp/client`、`/ai/mcp-client` 跳到 `/open/app`；接口 `/api/v1/mcp/clients`、`/api/v1/ai/mcp-clients` 照样能用（读写都落到应用上，2.0 删）。新代码用 `/api/v1/open-apps/{id}/mcp`
