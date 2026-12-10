@@ -118,8 +118,23 @@ class TestToolVisibility:
         from backend.plugin.mcp.core.dispatcher import tool_dispatcher
 
         visible = {spec.name for spec in tool_dispatcher.visible_tools(_user(superuser=True))}
-        expected = {spec.name for spec in all_tools() if spec.domain in settings.MCP_TOOL_DOMAINS}
+        expected = {
+            spec.name for spec in all_tools() if spec.domain in settings.MCP_TOOL_DOMAINS and spec.service is None
+        }
         assert visible == expected
+
+    def test_service_tools_are_isolated_both_ways(self) -> None:
+        """🔴 服务专用工具（#517 审核引擎）：超管也看不到；服务身份只看得到自己的，`perm=None` 的工具也没有"""
+        from backend.plugin.mcp.core.dispatcher import tool_dispatcher
+        from backend.plugin.mcp.core.ports import ServicePrincipal
+
+        service_tools = {spec.name for spec in all_tools() if spec.service == 'workflow.review_engine'}
+        assert service_tools == {'wf_review_request_get', 'wf_review_submit'}
+        assert not service_tools & {spec.name for spec in tool_dispatcher.visible_tools(_user(superuser=True))}
+        engine = ServicePrincipal(service='workflow.review_engine', client_id='x')
+        assert {spec.name for spec in tool_dispatcher.visible_tools(engine)} == service_tools
+        other = ServicePrincipal(service='something.else', client_id='y')
+        assert tool_dispatcher.visible_tools(other) == []
 
     def test_schema_is_inferred_from_signature(self) -> None:
         """入参 schema 是从函数签名推出来的，且注入参数（db/ctx）不暴露给模型"""

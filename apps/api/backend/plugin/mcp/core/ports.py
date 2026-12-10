@@ -93,6 +93,13 @@ class ToolSpec:
     数据范围是**按调用者**算的，拿不到 user 就只能退化成"看全部"，
     而那正是最不该静默发生的事。"""
 
+    service: str | None = None
+    """🔴 **服务专用工具**：只给这个服务身份（`ServicePrincipal.service`）用（#517，审核引擎）。
+
+    可见性是**双向隔离**的（`ToolDispatcher.visible_tools`）：带 `service` 的工具任何用户（包括超管）都看不到、调不了；
+    服务身份反过来只看得到自己那几个，别的工具一个都没有。服务身份没有角色、没有权限码，
+    数据范围按它算是「什么都看不到」—— 授权完全由工具自己判（审核引擎：只碰「请求了外部审核、还在等结论」的那一单）"""
+
     args_model: type[BaseModel] | None = None
     """按签名生成的参数模型，dispatcher 调用前拿它校验一遍类型（#498）。不收参数的工具为 `None`。
 
@@ -104,6 +111,45 @@ class ToolSpec:
         """去掉可执行体的投影 —— 引擎 / MCP 客户端能看到的只有这些。写工具的描述末尾统一补上「怎么确认」（#522）"""
         description = f'{self.description.rstrip("。")}。{NEEDS_CONFIRM}' if self.mutating else self.description
         return ToolSchema(name=self.name, description=description, parameters=self.parameters, mutating=self.mutating)
+
+
+@dataclass(frozen=True, slots=True)
+class ServicePrincipal:
+    """不代表任何用户的调用方（#517：外部审核引擎）。放在 `RunContext.user` 上。
+
+    🔴 刻意长得像一个「什么都没有的用户」，让所有现成的闸都 fail-closed，而不是靠记得判它：
+    - 没有角色 → `user_has_perm` 恒 False、`filter_data_permission_for_user` 给 `1 != 1`
+      （数据范围 = 空，不是「看全部」）
+    - 不是超管、不是员工 → 写工具的 `is_staff` 闸也不过
+    - `id = 0`：审计表的 `user_id` 是非空列，0 占位（同 #521 之前 `conversation_id` 的做法），是谁看 `channel`
+
+    能调什么只由 `ToolSpec.service` 决定（见那里）
+    """
+
+    service: str
+    client_id: str
+    id: int = 0
+    is_superuser: bool = False
+    is_staff: bool = False
+    roles: tuple[Any, ...] = ()
+    dept_id: int | None = None
+
+    @property
+    def username(self) -> str:
+        return f'service:{self.service}'
+
+    @property
+    def nickname(self) -> str:
+        return self.username
+
+
+#: 外部审核引擎的服务身份（#517）。审批插件的两个审核引擎工具声明 `service=REVIEW_ENGINE_SERVICE`
+REVIEW_ENGINE_SERVICE = 'workflow.review_engine'
+
+
+def service_of(user: Any) -> str | None:
+    """调用方是哪个服务身份；普通用户是 `None`"""
+    return user.service if isinstance(user, ServicePrincipal) else None
 
 
 @dataclass(slots=True)

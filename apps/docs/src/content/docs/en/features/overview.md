@@ -39,7 +39,7 @@ The desktop app loads the web build directly, so **everything on the web is on t
 | Approval workflow | Approvals → Approval center / Workflow definitions / Instance monitor | `workflow` | To-dos, details, starting a request |
 | In-app messages · notices | Bell in the top bar · System → Notices | `notification` · `notice` | Readable, not real-time (refreshes on open or pull-down) |
 | Notification channels · SMS | Notifications → Notification policy / Delivery records · SMS → SMS configurations / SMS logs | `notification` · `sms` · `email` | None |
-| MCP access | MCP access → MCP credentials / Tool logs | `mcp` | None |
+| MCP access | MCP access → Tool logs; credentials under Open platform → Applications (row action "MCP") | `mcp` (needs `open`) | None |
 | Open API | Open platform → Applications | `open` | None |
 | Scheduled jobs | Scheduler → Tasks / Task history | | None |
 | Config · dictionaries | System → Config · Dictionaries | `config` · `dict` | None |

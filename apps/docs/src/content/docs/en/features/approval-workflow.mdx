@@ -195,11 +195,14 @@ Cause: the person is already an approver of this step in the current round (incl
 
 ## Settings
 
-Most approval behaviour is configured **per workflow and per node** in the designer (approval mode, timeout reminders and auto-actions, field permissions, AI nodes), not as global switches. There is one global switch, in `.env`; restart the backend after changing it:
+Most approval behaviour is configured **per workflow and per node** in the designer (approval mode, timeout reminders and auto-actions, field permissions, AI nodes), not as global switches. The global settings live in `.env`; restart the backend after changing them:
 
 | Key | Default | Notes |
 |---|---|---|
 | `WORKFLOW_AI_APPROVE_ENABLED` | `true` | Master switch for AI auto-approval. `false` stops AI auto-approval in every workflow while AI pre-review keeps giving suggestions. Even when on it only *allows* it: the node has to enable it, and there must be enough data for that workflow × model before the AI actually approves on someone's behalf |
+| `WORKFLOW_AI_REVIEW_ENGINE` | `llm` | Who runs AI pre-review. `llm` calls the model configured in `LLM_*`; `external` hands it to an external review engine: submitting a request emits the webhook event `workflow.ai_review.requested` (only `review_id` / `instance_id`), and the engine reads the material and returns its verdict over MCP (tools `wf_review_request_get` / `wf_review_submit`). The verdict is still only advice; auto-approval is still decided here |
+| `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT` | empty | The `client_id` of the MCP credential that is the review engine. That credential acts for no user and can only call the two tools above. Choosing `external` without setting it fails the pre-review immediately |
+| `WORKFLOW_AI_REVIEW_ENGINE_TIMEOUT_MINUTES` | `30` | How long to wait for the external engine. Past it, the pre-review fails as a model timeout and approvers can retry |
 
 ## Source code
 

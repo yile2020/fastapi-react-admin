@@ -145,6 +145,15 @@ So after upgrading the server to 1.3.0, install the new desktop app too (on Wind
 
 **8. This release has database migrations**: `ax000000mcpmenu` (permission-code rename, menu move, nullable conversation column in the tool audit), `ay000000mcppaths` (menu paths of the two MCP pages), and the one that drops the three chat tables and their menus. `bash prod.sh up` runs them automatically.
 
+**9. If you wrote your own plugins, check them for references to the chat code.** The following were removed together with the chat, **with no compatibility alias**, so a plugin that imports them fails with `ImportError` when it loads: the engine port `AgentRuntimePort`, the enums `MessageRole` / `ProviderType`, `AiConversation` / `AiMessage` / `AiProvider` in `backend.plugin.ai.model`, and all of `backend.plugin.ai.llm` (call models from business code through `backend.common.llm` instead; configuration is in item 2). Tool registration (`@ai_tool`), the dispatcher and the two MCP tables in `backend.plugin.ai.model` keep their import paths until 2.0.
+
+**10. MCP credentials moved into "Open platform → Applications" (#515).** Each external system is registered once: the same app can separately enable the **open API** (AK/SK signatures) and **MCP** (a token that acts for users), each switched on and off on its own. Migration `ba000000mcpintoopen` turns every active MCP credential into an app with only MCP enabled. **The token does not change and keeps working.** The credential ID (`mcp:<id>` in audit logs), the users it may act as, write permission, tool allowlist and rate limit move over as they are; deleted credentials are not moved.
+
+- The "MCP credentials" menu is gone. Enabling, editing and revoking MCP is under the "MCP" action on each row of "Applications". The permission codes are still `mcp:client:*`; roles that had the "MCP credentials" page get the "Applications" page during the upgrade (they can see and manage MCP-only apps; touching the open API still needs `open:app:*`)
+- `/mcp/client` and `/ai/mcp-client` redirect to `/open/app`. The endpoints `/api/v1/mcp/clients` and `/api/v1/ai/mcp-clients` keep working (reads and writes land on apps; removed in 2.0). New code should use `/api/v1/open-apps/{id}/mcp`
+- Disabling, expiring or deleting an app applies to MCP too; the IP allowlist applies to the open API only
+- Desktop app: older versions lose the "MCP credentials" item from the sidebar; upgrade the desktop app
+
 ## Upgrading to 1.1.1+
 
 This applies to image deployments and forks alike, and to jumps across versions (for example 1.1.0 straight to 1.1.2).

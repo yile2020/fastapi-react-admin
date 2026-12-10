@@ -207,7 +207,9 @@ class DependsOpenApp:
         # 配置读取，不是展示给某个人看的数据
         with bypass_data_scope():
             app = await open_app_dao.get_by_access_key(db, access_key)  # type: ignore[arg-type]
-        if app is None:
+        # 没开通开放接口（只接 MCP，#515）的应用当「AK 无效」拒：开放接口的错误码在 1.0 兼容承诺里，不为它加新码。
+        # 没有 SK（`secret_cipher` 空串）同理 —— 不拦的话走到解密那一步是 500
+        if app is None or not app.open_api_enabled or not app.secret_cipher:
             raise OpenApiError(401, 'open.invalid_key')
         ctx.app = app
 

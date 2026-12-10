@@ -25,7 +25,8 @@ from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest
 from backend.plugin.mcp.core.registry import _REGISTRY, load_builtin_tools
 
 load_builtin_tools()
-_READ_TOOLS = sorted(s.name for s in _REGISTRY.values() if not s.mutating)
+# 服务专用工具（#517 审核引擎）不给用户跑，在 `plugin/workflow/tests/test_ai_review_engine.py` 里经真实网关跑
+_READ_TOOLS = sorted(s.name for s in _REGISTRY.values() if not s.mutating and s.service is None)
 
 # 必须指向一条具体记录的工具：给一个格式对、但不存在的 ID，「查无此单」就说明调用一路走到了 service
 # （签名漂移会在那之前就炸成参数错误）。`'x'` 会在工具自己的格式检查里被拦下，什么都没测到
