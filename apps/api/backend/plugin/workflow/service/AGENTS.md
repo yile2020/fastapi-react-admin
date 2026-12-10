@@ -87,4 +87,7 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 后者没有并发测试，补了 `test_two_verdicts_racing_land_only_once`（真并发，连跑 5 次稳定）。
 评审之后又补 5 处、各自打红：事件没人收也当请求成功 · 单子结束了还收结论 · 引擎凭据不要求超管发 · 不查 `workflow` 域 · 不查插件启用。
 等价变异两处：读实例时去掉 `populate_existing`（每次工具调用都是新会话，身份映射不会旧）；
+⚠️ CI 的 SQL Server job 红过一次（`test_overdue_before_the_scan_already_reads_as_failed`，读到 `pending`）：是**测试**把 `created_time`
+往前拨时用了裸 `text()` —— [tests 分册](../../../tests/AGENTS.md)「测试里用 `text()` 写带时区的时间」那个坑，偏移被丢、「31 分钟前」存成了八小时之后。
+判定本身没问题（两边都是带时区的 datetime，ORM 读写），改成走 Core 写。同一个文件里另一条超时测试走的是 `handle_timeouts(now=...)`，一直绿。
 「只隔离一个方向」（服务身份走普通用户的判法）**没打红，是纵深**：它没有角色，`perm=None` 的工具对它也不可见，见 [MCP gateway 分册](../../mcp/gateway/AGENTS.md)。

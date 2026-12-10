@@ -19,7 +19,7 @@ from typing import Any
 
 import pytest
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from starlette.testclient import TestClient
 
 from backend.app.task.celery import celery_app
@@ -451,7 +451,9 @@ def test_overdue_before_the_scan_already_reads_as_failed(
 
     async def age(s: Any) -> None:
         old = timezone.now() - timedelta(minutes=settings.WORKFLOW_AI_REVIEW_ENGINE_TIMEOUT_MINUTES + 1)
-        await s.execute(text('UPDATE wf_ai_review SET created_time = :t WHERE id = :i'), {'t': old, 'i': int(rid)})
+        # 🔴 走 Core（列类型 `TimeZone` 处理绑定），不能用 text()：SQL Server 上 pyodbc 会丢掉偏移、按 +00:00 存，
+        # 「31 分钟前」变成八小时之后（tests 分册「测试里用 text() 写带时区的时间」）
+        await s.execute(update(WfAiReview).where(WfAiReview.id == int(rid)).values(created_time=old))
         await s.commit()
 
     _db(age)
@@ -540,7 +542,7 @@ def test_engine_cannot_answer_after_the_instance_is_decided(
     🔴 不然引擎收到 `workflow.instance.*` 事件、看了人的决定再交一个「对上了」的结论，
     自己那份放闸数据（`external:<名字>` 的准确率）就能刷满，之后的「建议通过」就真的替人同意了"""
     gate['external:yuxi'] = (40, 40)
-    pk, rid = _waiting(client, token_headers, login, uid, 'PYTEST_ENG_LATE')
+    pk, rid = _waiting(client, token_headers, login, uid, 'PYTEST_ENG_DECIDED')
     ok(
         client.post(
             f'/sys/workflow/instances/{pk}/actions',
