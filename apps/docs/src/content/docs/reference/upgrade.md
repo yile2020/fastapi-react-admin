@@ -145,6 +145,8 @@ LLM_MODEL='deepseek-chat'
 
 **8. 这一版带数据库迁移**：`ax000000mcpmenu`（权限码改名、菜单挪位、调用审计的会话列可空）、`ay000000mcppaths`（MCP 两页的菜单路径），以及删除 AI 对话三张表和菜单的那一条。`bash prod.sh up` 会自动跑。
 
+**9. 自己写了插件的，查一下有没有引用对话的代码。** 下面这些随对话一起删了，**没有留兼容别名**，引用了它们的插件在启动加载时会 `ImportError`：引擎端口 `AgentRuntimePort`、`MessageRole` / `ProviderType` 两个枚举、`backend.plugin.ai.model` 里的 `AiConversation` / `AiMessage` / `AiProvider`，以及整个 `backend.plugin.ai.llm`（业务里调模型改用 `backend.common.llm`，配置见第 2 条）。工具注册（`@ai_tool`）、dispatcher、`backend.plugin.ai.model` 里 MCP 的两张表这些导入路径照旧能用，到 2.0 才删。
+
 ## 升级到 1.1.1 及以后
 
 这一段同时适用于镜像部署和 fork。跨版本升级（比如 1.1.0 直接升到 1.1.2）也照这里做。

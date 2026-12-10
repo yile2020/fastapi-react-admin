@@ -145,6 +145,8 @@ So after upgrading the server to 1.3.0, install the new desktop app too (on Wind
 
 **8. This release has database migrations**: `ax000000mcpmenu` (permission-code rename, menu move, nullable conversation column in the tool audit), `ay000000mcppaths` (menu paths of the two MCP pages), and the one that drops the three chat tables and their menus. `bash prod.sh up` runs them automatically.
 
+**9. If you wrote your own plugins, check them for references to the chat code.** The following were removed together with the chat, **with no compatibility alias**, so a plugin that imports them fails with `ImportError` when it loads: the engine port `AgentRuntimePort`, the enums `MessageRole` / `ProviderType`, `AiConversation` / `AiMessage` / `AiProvider` in `backend.plugin.ai.model`, and all of `backend.plugin.ai.llm` (call models from business code through `backend.common.llm` instead; configuration is in item 2). Tool registration (`@ai_tool`), the dispatcher and the two MCP tables in `backend.plugin.ai.model` keep their import paths until 2.0.
+
 ## Upgrading to 1.1.1+
 
 This applies to image deployments and forks alike, and to jumps across versions (for example 1.1.0 straight to 1.1.2).
