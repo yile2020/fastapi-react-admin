@@ -55,6 +55,24 @@ export function requirePerm(...perms: string[]) {
 }
 
 /**
+ * 几个权限码有任一即可（后端同一条路由挂的是 `RequestAnyPermission`）。
+ *
+ * 用处：能力开放的「应用管理」（#515），管开放接口的（`open:app:list`）和管 MCP 的（`mcp:client:list`）都要进得来。
+ * 用 `requirePerm` 的话，只管 MCP 的人被挡在 `/403` —— 而 MCP 凭据就长在这一页上
+ */
+export function requireAnyPerm(...perms: string[]) {
+  return async ({ context, location }: { context: GuardContext; location: { href: string } }) => {
+    await requireAuth({ context, location })
+    const me = context.queryClient.getQueryData(meQuery.queryKey)
+    if (me?.is_superuser) return
+    const codes = await context.queryClient.ensureQueryData(codesQuery)
+    if (!perms.some((p) => codes.includes(p))) {
+      throw redirect({ to: '/403' as never, search: { from: location.href, need: perms.join(',') } as never })
+    }
+  }
+}
+
+/**
  * 需要超级管理员。
  *
  * 有些接口是 `DependsSuperUser` 而不是权限码保护的（监控三件套里的

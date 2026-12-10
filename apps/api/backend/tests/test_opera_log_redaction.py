@@ -312,6 +312,7 @@ _NOT_CREDENTIALS = {
     'secret_mask': '掩码',
     'api_key_mask': '掩码',
     'token_hint': '令牌前几位',
+    'mcp_token_hint': '应用上 MCP 令牌的前几位（#515，同 token_hint）',
     'has_secret': '有没有配，布尔',
     'clear_sign_secret': '要不要清掉，布尔',
     'clear_secret': '参数配置的显式清空开关，布尔，不含密钥值',

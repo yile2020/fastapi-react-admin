@@ -23,117 +23,103 @@ import { ApiError } from '../../api-client/errors'
 import { meQuery } from '../../auth/queries'
 import { useFieldError } from '../_shared/form-error'
 import { FormField } from '../_shared/form-fields'
-import { splitList, useCreateMcpClient, useUpdateMcpClient, type IssuedToken, type McpClient } from './api'
+import {
+  splitList,
+  useEnableOpenAppMcp,
+  useUpdateOpenAppMcp,
+  type IssuedToken,
+  type McpAccessBody,
+  type OpenApp,
+} from './api'
 
 const schema = z.object({
-  // 和后端 `schema/mcp_client.py: CLIENT_ID_PATTERN` 同一个格式（这里只为当场报错，后端才是权威）
+  // 和后端 `schema/mcp_client.py: CLIENT_ID_PATTERN` 同一个格式（这里只为当场报错，后端才是权威）；留空 = 取应用编码的小写
   client_id: z
     .string()
-    .min(1, '请输入凭据标识')
     .max(48, '凭据标识不能超过 48 个字符')
-    .regex(/^[a-z0-9][a-z0-9_-]*$/, '只能用小写字母、数字、- 和 _，且以字母或数字开头'),
-  name: z.string().min(1, '请输入名称').max(64, '名称不能超过 64 个字符'),
+    .regex(/^([a-z0-9][a-z0-9_-]*)?$/, '只能用小写字母、数字、- 和 _，且以字母或数字开头'),
   act_as: z.string().refine((v) => splitList(v).length > 0, '至少填一个可代表的用户名'),
   allow_superuser: z.boolean(),
   allow_write: z.boolean(),
   tools: z.string().optional(),
-  rate_per_minute: z.string().regex(/^\d*$/, '请输入正整数').optional(),
-  status: z.boolean(),
-  remark: z.string().optional(),
+  enabled: z.boolean(),
 })
 type Values = z.infer<typeof schema>
 
-const EMPTY: Values = {
-  client_id: '',
-  name: '',
-  act_as: '',
-  allow_superuser: false,
-  allow_write: false,
-  tools: '',
-  rate_per_minute: '',
-  status: true,
-  remark: '',
-}
-
-export function McpClientFormSheet({
-  open,
-  onOpenChange,
-  editing,
+/**
+ * 应用上的 MCP（#515，原「MCP 凭据」页）：开通（发令牌）/ 修改白名单与开关。
+ *
+ * 限流、启停、失效时间、名称、备注是**应用**这一份（两种接入共用），在「编辑」里改，这里不重复。
+ */
+export function McpAccessSheet({
+  app,
+  onClose,
   onIssued,
 }: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  editing: McpClient | null
-  /** 新建成功后把明文令牌交给页面去弹「只显示一次」的窗口 */
+  /** null = 关着 */
+  app: OpenApp | null
+  onClose: () => void
+  /** 开通成功后把明文令牌交给页面去弹「只显示一次」的窗口 */
   onIssued: (issued: IssuedToken) => void
 }) {
   const { t } = useTranslation()
   const fe = useFieldError()
-  // 「允许代表超管」和 act_as 里的 * 只有超管能设（后端 `_check_grantable`，#314）：别让人填完再吃一个 403
+  // 「允许代表超管」和 act_as 里的 * 只有超管能设（后端 `mcp_guard.check_mcp_grantable`，#314）：别让人填完再吃一个 403
   const isSuperuser = useQuery(meQuery).data?.is_superuser === true
-  const isEdit = editing !== null
-  const create = useCreateMcpClient()
-  const update = useUpdateMcpClient()
+  const isEdit = app?.mcp_client_id != null
+  const enable = useEnableOpenAppMcp()
+  const update = useUpdateOpenAppMcp()
   const [serverError, setServerError] = React.useState<string | null>(null)
 
-  const form = useForm<Values>({ resolver: zodResolver(schema) as never, defaultValues: EMPTY })
+  const form = useForm<Values>({ resolver: zodResolver(schema) as never })
 
   React.useEffect(() => {
-    if (!open) return
+    if (!app) return
     setServerError(null)
-    form.reset(
-      editing
-        ? {
-            client_id: editing.client_id,
-            name: editing.name,
-            act_as: editing.act_as.join('\n'),
-            allow_superuser: editing.allow_superuser,
-            allow_write: editing.allow_write,
-            tools: (editing.tools ?? []).join('\n'),
-            rate_per_minute: editing.rate_per_minute === null ? '' : String(editing.rate_per_minute),
-            status: editing.status === 1,
-            remark: editing.remark ?? '',
-          }
-        : EMPTY,
-    )
-  }, [open, editing, form])
+    form.reset({
+      client_id: app.mcp_client_id ?? '',
+      act_as: (app.mcp_act_as ?? []).join('\n'),
+      allow_superuser: app.mcp_allow_superuser,
+      allow_write: app.mcp_allow_write,
+      tools: (app.mcp_tools ?? []).join('\n'),
+      enabled: isEdit ? app.mcp_enabled : true,
+    })
+  }, [app, isEdit, form])
 
   async function onSubmit(v: Values) {
+    if (!app) return
     setServerError(null)
     const tools = splitList(v.tools ?? '')
-    const body = {
-      name: v.name.trim(),
+    const body: McpAccessBody = {
       act_as: splitList(v.act_as),
       allow_superuser: v.allow_superuser,
       allow_write: v.allow_write,
       // 空 = 不限。**不要传 []**：空白名单在语义上是「一个工具都不许用」，和「不限」正好相反
       tools: tools.length ? tools : null,
-      rate_per_minute: v.rate_per_minute ? Number(v.rate_per_minute) : null,
-      status: v.status ? 1 : 0,
-      remark: v.remark?.trim() || null,
+      enabled: v.enabled,
     }
     try {
-      if (isEdit && editing) {
-        await update.mutateAsync({ id: editing.id, body })
+      if (isEdit) {
+        await update.mutateAsync({ id: app.id, body })
       } else {
-        onIssued(await create.mutateAsync({ ...body, client_id: v.client_id }))
+        onIssued(await enable.mutateAsync({ id: app.id, body: { ...body, client_id: v.client_id.trim() || null } }))
       }
-      onOpenChange(false)
+      onClose()
     } catch (e) {
       setServerError(e instanceof ApiError ? e.message : t('保存失败，请稍后重试'))
     }
   }
 
   const errs = form.formState.errors
-  const pending = create.isPending || update.isPending
+  const pending = enable.isPending || update.isPending
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="data-[side=right]:sm:max-w-xl">
+    <Sheet open={app !== null} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent side="right" className="data-[side=right]:sm:max-w-xl" data-testid="open-app-mcp-sheet">
         <SheetHeader>
-          <SheetTitle>{isEdit ? t('编辑 MCP 凭据') : t('新建 MCP 凭据')}</SheetTitle>
+          <SheetTitle>{isEdit ? t('MCP 设置') : t('开通 MCP')}</SheetTitle>
           <SheetDescription>
-            {t('外部系统用它调用 AI 工具（只读）。每次调用都以请求头里声明的用户身份执行，只能看到那个人有权限的数据。')}
+            {t('外部系统用这把令牌调 MCP 工具（默认只读）。每次调用都以请求头里声明的用户身份执行，只能看到那个人有权限的数据。')}
           </SheetDescription>
         </SheetHeader>
 
@@ -142,14 +128,16 @@ export function McpClientFormSheet({
             <FormField
               label={t('凭据标识')}
               error={fe(errs.client_id?.message)}
-              required
-              hint={t('审计里显示为 mcp:<标识>，建好后不能改')}
+              hint={t('审计里显示为 mcp:<标识>，开通后不能改。留空取应用编码的小写')}
             >
-              <Input {...form.register('client_id')} autoComplete="off" disabled={isEdit} placeholder="pis-agent" />
-            </FormField>
-
-            <FormField label={t('名称')} error={fe(errs.name?.message)} required>
-              <Input {...form.register('name')} autoComplete="off" maxLength={64} />
+              <Input
+                {...form.register('client_id')}
+                autoComplete="off"
+                disabled={isEdit}
+                placeholder={app?.code.toLowerCase()}
+                className="font-mono"
+                data-testid="open-app-mcp-client-id"
+              />
             </FormField>
 
             <FormField
@@ -162,7 +150,12 @@ export function McpClientFormSheet({
                   : t('每行一个用户名，只能填你的数据范围内的人。用户名不存在会保存失败')
               }
             >
-              <Textarea {...form.register('act_as')} rows={3} className="font-mono text-xs" />
+              <Textarea
+                {...form.register('act_as')}
+                rows={3}
+                className="font-mono text-xs"
+                data-testid="open-app-mcp-act-as"
+              />
             </FormField>
 
             <FormField
@@ -175,7 +168,7 @@ export function McpClientFormSheet({
             >
               <Switch
                 disabled={!isSuperuser}
-                checked={form.watch('allow_superuser')}
+                checked={form.watch('allow_superuser') ?? false}
                 onCheckedChange={(c) => form.setValue('allow_superuser', c, { shouldDirty: true })}
               />
             </FormField>
@@ -185,7 +178,7 @@ export function McpClientFormSheet({
               hint={t('外部系统可以发起写操作，但不会直接执行：每次都要被代表的人本人登录网页点确认')}
             >
               <Switch
-                checked={form.watch('allow_write')}
+                checked={form.watch('allow_write') ?? false}
                 onCheckedChange={(c) => form.setValue('allow_write', c, { shouldDirty: true })}
               />
             </FormField>
@@ -199,30 +192,26 @@ export function McpClientFormSheet({
             </FormField>
 
             <FormField
-              label={t('每分钟请求上限')}
-              error={fe(errs.rate_per_minute?.message)}
-              hint={t('留空使用全局默认（AI_MCP_RATE_PER_MINUTE）')}
+              label={t('启用 MCP')}
+              hint={t('停用后这把令牌立即失效，重新启用即恢复；开放接口不受影响')}
             >
-              <Input {...form.register('rate_per_minute')} inputMode="numeric" autoComplete="off" />
-            </FormField>
-
-            <FormField label={t('启用')} hint={t('停用后这把令牌立即失效，重新启用即恢复')}>
               <Switch
-                checked={form.watch('status')}
-                onCheckedChange={(c) => form.setValue('status', c, { shouldDirty: true })}
+                checked={form.watch('enabled') ?? true}
+                onCheckedChange={(c) => form.setValue('enabled', c, { shouldDirty: true })}
+                data-testid="open-app-mcp-enabled"
               />
             </FormField>
 
-            <FormField label={t('备注')}>
-              <Textarea {...form.register('remark')} rows={2} />
-            </FormField>
-
-            {serverError ? <p className="text-sm text-destructive">{serverError}</p> : null}
+            {serverError ? (
+              <p className="text-sm text-destructive" data-testid="open-app-mcp-error">
+                {serverError}
+              </p>
+            ) : null}
           </div>
 
           <SheetFooter>
-            <Button type="submit" disabled={pending}>
-              {isEdit ? t('保存') : t('创建并生成令牌')}
+            <Button type="submit" disabled={pending} data-testid="open-app-mcp-submit">
+              {isEdit ? t('保存') : t('开通并生成令牌')}
             </Button>
             <SheetClose render={<Button type="button" variant="outline" />}>{t('取消')}</SheetClose>
           </SheetFooter>

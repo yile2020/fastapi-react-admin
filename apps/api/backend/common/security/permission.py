@@ -61,6 +61,28 @@ class RequestPermission:
             ctx.permission = self.value
 
 
+class RequestAnyPermission(RequestPermission):
+    """几个权限码有任一即可（同 `RequestPermission`，要放在 `DependsRBAC` 之前）。
+
+    做法是把用户**有**的那一个设进上下文、交给 `rbac_verify` 照常判 ——
+    超管、白名单、停用菜单那几支都不另写一份。
+    一个都没有时设第一个，`rbac_verify` 照常拒。
+    用处：能力开放的应用列表（#515），管开放接口的（`open:app:list`）和管 MCP 的（`mcp:client:list`）都要看得见
+    """
+
+    def __init__(self, *values: str) -> None:
+        super().__init__(values[0])
+        self.values = values
+
+    async def __call__(self, request: Request) -> None:
+        if settings.RBAC_ROLE_MENU_MODE:
+            from backend.common.security.rbac import collect_allowed_perms
+
+            user = getattr(request, 'user', None)
+            allowed = collect_allowed_perms(user) if user is not None and hasattr(user, 'roles') else set()
+            ctx.permission = next((v for v in self.values if v in allowed), self.values[0])
+
+
 def get_data_permission_models() -> dict[str, object]:
     """获取所有可用于数据权限的模型"""
     return {getattr(model, '__name__', str(model)): model for model in get_all_models()}

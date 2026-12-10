@@ -12,8 +12,48 @@ from backend.common.schema import SchemaBase
 CLIENT_ID_PATTERN = r'^[a-z0-9][a-z0-9_-]*$'
 
 
+class McpAccessSchemaBase(SchemaBase):
+    """应用上 MCP 那一半的配置（#515）。限流 / 启停 / 失效时间 / 名称 / 备注是应用这一份，在应用上改"""
+
+    act_as: list[str] = Field(min_length=1, description='可代表的用户名；"*" 表示任何普通用户')
+    allow_superuser: bool = Field(False, description='是否允许代表超级管理员（默认不允许）')
+    allow_write: bool = Field(
+        False, description='是否允许发起写操作（默认不允许；允许后也只预演，须被代表的人本人在网页确认）'
+    )
+    tools: list[str] | None = Field(None, description='工具白名单；不填表示不限（只能收窄，不能放大）')
+    enabled: bool = Field(True, description='是否启用 MCP（停用后令牌立即失效，重新启用即恢复）')
+
+    @field_validator('act_as', 'tools')
+    @classmethod
+    def strip_items(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        return list(dict.fromkeys(i.strip() for i in v if i.strip()))  # 去空、去重、保序
+
+
+class EnableOpenAppMcpParam(McpAccessSchemaBase):
+    """给应用开通 MCP（发令牌）"""
+
+    client_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=48,
+        pattern=CLIENT_ID_PATTERN,
+        description='凭据标识（审计里显示为 mcp:<标识>，开通后不可改）；不填取应用编码的小写',
+    )
+
+
+class UpdateOpenAppMcpParam(McpAccessSchemaBase):
+    """修改应用的 MCP 配置（不含标识：开通后不可改；不含令牌：换令牌走 `/token`）"""
+
+
+# ── 下面是 #515 之前「MCP 凭据」管理接口（`/api/v1/mcp/clients` · `/api/v1/ai/mcp-clients`）的契约 ──
+# 那两组接口标了 deprecated、2.0 删，读写都落到应用上（`service/mcp_client_service.py: LegacyMcpClientService`）。
+# 字段一个不动：旧桌面端（前端打在安装包里）还按它们收发
+
+
 class AiMcpClientSchemaBase(SchemaBase):
-    """MCP 凭据基础模型"""
+    """MCP 凭据基础模型（旧接口）"""
 
     name: str = Field(min_length=1, max_length=64, description='外部系统名称')
     act_as: list[str] = Field(min_length=1, description='可代表的用户名；"*" 表示任何普通用户')
@@ -46,7 +86,7 @@ class UpdateAiMcpClientParam(AiMcpClientSchemaBase):
 
 
 class GetAiMcpClientDetail(AiMcpClientSchemaBase):
-    """MCP 凭据详情
+    """MCP 凭据详情（旧接口；`id` 是它所在应用的 ID）
 
     🔴 **没有令牌，也没有令牌哈希** —— 只有 `token_hint` 给人辨认。
     哈希虽然不能直接用，但出现在响应里就会进操作日志、进浏览器缓存，没有任何理由让它出门。
@@ -74,6 +114,6 @@ class IssuedAiMcpToken(SchemaBase):
     `sys_opera_log.response_body`，不打码就等于把明文令牌永久写进日志表（`test_ai_mcp_clients.py` 守着）。
     """
 
-    id: int = Field(description='记录 ID')
+    id: int = Field(description='记录 ID（#515 起是应用的 ID）')
     client_id: str = Field(description='凭据标识')
     mcp_token: str = Field(description='明文令牌，只显示这一次')

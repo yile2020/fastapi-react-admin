@@ -216,6 +216,8 @@ error:
     request_failed: Request failed
     scope_denied: This application is not authorized to call this API ({scope})
     scope_unknown: 'These APIs do not exist: {scopes}'
+    scope_required: 'Select at least one API when the open API is enabled'
+    needs_open_perm: 'Permission {perm} is required: this touches the open API (AK/SK)'
     secret_key_invalid: OPEN_SECRET_KEY is not a valid hex key (32 bytes / 64 hex characters)
     secret_key_missing: OPEN_SECRET_KEY is not configured, the Secret Key cannot be stored safely. Generate one with python -c "import os;print(os.urandom(32).hex())", put it in .env and restart
     sign_mismatch: Signature mismatch, compare line by line against the returned string_to_sign

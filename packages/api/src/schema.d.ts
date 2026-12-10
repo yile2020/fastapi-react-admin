@@ -3545,6 +3545,301 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/open/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取用户（增量同步） */
+        get: operations["open_sync_users_api_open_v1_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/open/v1/depts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取部门（增量同步） */
+        get: operations["open_sync_depts_api_open_v1_depts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页获取能力开放应用 */
+        get: operations["get_open_apps_paginated_api_v1_open_apps_get"];
+        put?: never;
+        /** 新建能力开放应用（明文 SK 只在这次响应里出现） */
+        post: operations["create_open_app_api_v1_open_apps_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取可授权的开放接口清单 */
+        get: operations["get_open_scopes_api_v1_open_apps_scopes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/openapi.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 导出开放接口的 OpenAPI 文档 */
+        get: operations["get_open_openapi_api_v1_open_apps_openapi_json_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/{pk}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取能力开放应用详情 */
+        get: operations["get_open_app_api_v1_open_apps__pk__get"];
+        /** 更新能力开放应用 */
+        put: operations["update_open_app_api_v1_open_apps__pk__put"];
+        post?: never;
+        /** 删除能力开放应用 */
+        delete: operations["delete_open_app_api_v1_open_apps__pk__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/{pk}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重置能力开放应用的密钥（旧 SK 立即失效） */
+        post: operations["reset_open_app_secret_api_v1_open_apps__pk__secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-api-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页获取开放接口调用日志 */
+        get: operations["get_open_api_logs_paginated_api_v1_open_api_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取可订阅的 Webhook 事件目录 */
+        get: operations["get_webhook_events_api_v1_open_webhooks_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取应用的 Webhook 端点 */
+        get: operations["get_webhooks_api_v1_open_webhooks_get"];
+        put?: never;
+        /** 新建 Webhook 端点（明文签名密钥只在这次响应里出现） */
+        post: operations["create_webhook_api_v1_open_webhooks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks/{pk}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取 Webhook 端点详情 */
+        get: operations["get_webhook_api_v1_open_webhooks__pk__get"];
+        /** 更新 Webhook 端点 */
+        put: operations["update_webhook_api_v1_open_webhooks__pk__put"];
+        post?: never;
+        /** 删除 Webhook 端点（连同它的投递记录） */
+        delete: operations["delete_webhook_api_v1_open_webhooks__pk__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks/{pk}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重置 Webhook 签名密钥（旧密钥再签 24 小时） */
+        post: operations["reset_webhook_secret_api_v1_open_webhooks__pk__secret_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks/{pk}/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 给端点发一个测试事件（当场发出、返回结果） */
+        post: operations["ping_webhook_api_v1_open_webhooks__pk__ping_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhooks/{pk}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 把端点在某时间之后放弃的投递全部改回待发 */
+        post: operations["resend_exhausted_api_v1_open_webhooks__pk__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhook-deliveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页获取 Webhook 投递记录 */
+        get: operations["get_webhook_deliveries_api_v1_open_webhook_deliveries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhook-deliveries/{pk}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取 Webhook 投递详情（含每一次尝试） */
+        get: operations["get_webhook_delivery_api_v1_open_webhook_deliveries__pk__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-webhook-deliveries/{pk}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重发一条 Webhook 投递 */
+        post: operations["resend_webhook_delivery_api_v1_open_webhook_deliveries__pk__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/tools": {
         parameters: {
             query?: never;
@@ -3593,10 +3888,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 分页获取 MCP 凭据 */
+        /**
+         * 分页获取 MCP 凭据
+         * @deprecated
+         */
         get: operations["get_mcp_clients_paginated_api_v1_mcp_clients_get"];
         put?: never;
-        /** 新建 MCP 凭据（明文令牌只在这次响应里出现） */
+        /**
+         * 新建 MCP 凭据（明文令牌只在这次响应里出现）
+         * @deprecated
+         */
         post: operations["create_mcp_client_api_v1_mcp_clients_post"];
         delete?: never;
         options?: never;
@@ -3611,12 +3912,21 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 获取 MCP 凭据详情 */
+        /**
+         * 获取 MCP 凭据详情
+         * @deprecated
+         */
         get: operations["get_mcp_client_api_v1_mcp_clients__pk__get"];
-        /** 更新 MCP 凭据 */
+        /**
+         * 更新 MCP 凭据
+         * @deprecated
+         */
         put: operations["update_mcp_client_api_v1_mcp_clients__pk__put"];
         post?: never;
-        /** 删除 MCP 凭据 */
+        /**
+         * 删除 MCP 凭据
+         * @deprecated
+         */
         delete: operations["delete_mcp_client_api_v1_mcp_clients__pk__delete"];
         options?: never;
         head?: never;
@@ -3632,7 +3942,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 重新生成 MCP 令牌（旧令牌立即失效） */
+        /**
+         * 重新生成 MCP 令牌（旧令牌立即失效）
+         * @deprecated
+         */
         post: operations["rotate_mcp_client_token_api_v1_mcp_clients__pk__rotate_post"];
         delete?: never;
         options?: never;
@@ -3668,6 +3981,42 @@ export interface paths {
         get: operations["get_pending_api_v1_mcp_confirm__token__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/{pk}/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** 修改能力开放应用的 MCP 配置 */
+        put: operations["update_open_app_mcp_api_v1_open_apps__pk__mcp_put"];
+        /** 给能力开放应用开通 MCP（明文令牌只在这次响应里出现） */
+        post: operations["enable_open_app_mcp_api_v1_open_apps__pk__mcp_post"];
+        /** 撤销能力开放应用的 MCP（令牌立即失效，开放接口不受影响） */
+        delete: operations["revoke_open_app_mcp_api_v1_open_apps__pk__mcp_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/open-apps/{pk}/mcp/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 重新生成能力开放应用的 MCP 令牌（旧令牌立即失效） */
+        post: operations["rotate_open_app_mcp_token_api_v1_open_apps__pk__mcp_token_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4069,301 +4418,6 @@ export interface paths {
         get: operations["oidc_callback_api_v1_oauth2_oidc_callback_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/open/v1/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 读取用户（增量同步） */
-        get: operations["open_sync_users_api_open_v1_users_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/open/v1/depts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 读取部门（增量同步） */
-        get: operations["open_sync_depts_api_open_v1_depts_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-apps": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 分页获取能力开放应用 */
-        get: operations["get_open_apps_paginated_api_v1_open_apps_get"];
-        put?: never;
-        /** 新建能力开放应用（明文 SK 只在这次响应里出现） */
-        post: operations["create_open_app_api_v1_open_apps_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-apps/scopes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取可授权的开放接口清单 */
-        get: operations["get_open_scopes_api_v1_open_apps_scopes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-apps/openapi.json": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 导出开放接口的 OpenAPI 文档 */
-        get: operations["get_open_openapi_api_v1_open_apps_openapi_json_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-apps/{pk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取能力开放应用详情 */
-        get: operations["get_open_app_api_v1_open_apps__pk__get"];
-        /** 更新能力开放应用 */
-        put: operations["update_open_app_api_v1_open_apps__pk__put"];
-        post?: never;
-        /** 删除能力开放应用 */
-        delete: operations["delete_open_app_api_v1_open_apps__pk__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-apps/{pk}/secret": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 重置能力开放应用的密钥（旧 SK 立即失效） */
-        post: operations["reset_open_app_secret_api_v1_open_apps__pk__secret_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-api-logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 分页获取开放接口调用日志 */
-        get: operations["get_open_api_logs_paginated_api_v1_open_api_logs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks/events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取可订阅的 Webhook 事件目录 */
-        get: operations["get_webhook_events_api_v1_open_webhooks_events_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取应用的 Webhook 端点 */
-        get: operations["get_webhooks_api_v1_open_webhooks_get"];
-        put?: never;
-        /** 新建 Webhook 端点（明文签名密钥只在这次响应里出现） */
-        post: operations["create_webhook_api_v1_open_webhooks_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks/{pk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取 Webhook 端点详情 */
-        get: operations["get_webhook_api_v1_open_webhooks__pk__get"];
-        /** 更新 Webhook 端点 */
-        put: operations["update_webhook_api_v1_open_webhooks__pk__put"];
-        post?: never;
-        /** 删除 Webhook 端点（连同它的投递记录） */
-        delete: operations["delete_webhook_api_v1_open_webhooks__pk__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks/{pk}/secret": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 重置 Webhook 签名密钥（旧密钥再签 24 小时） */
-        post: operations["reset_webhook_secret_api_v1_open_webhooks__pk__secret_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks/{pk}/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 给端点发一个测试事件（当场发出、返回结果） */
-        post: operations["ping_webhook_api_v1_open_webhooks__pk__ping_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhooks/{pk}/resend": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 把端点在某时间之后放弃的投递全部改回待发 */
-        post: operations["resend_exhausted_api_v1_open_webhooks__pk__resend_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhook-deliveries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 分页获取 Webhook 投递记录 */
-        get: operations["get_webhook_deliveries_api_v1_open_webhook_deliveries_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhook-deliveries/{pk}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** 获取 Webhook 投递详情（含每一次尝试） */
-        get: operations["get_webhook_delivery_api_v1_open_webhook_deliveries__pk__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/open-webhook-deliveries/{pk}/resend": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 重发一条 Webhook 投递 */
-        post: operations["resend_webhook_delivery_api_v1_open_webhook_deliveries__pk__resend_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5465,9 +5519,9 @@ export interface components {
             name: string;
             /**
              * Scopes
-             * @description 授权调用的开放接口（scope），至少一个
+             * @description 授权调用的开放接口（scope）；开通开放接口时至少一个
              */
-            scopes: string[];
+            scopes?: string[];
             /**
              * Ip Whitelist
              * @description 来源 IP 白名单（IP 或 CIDR）；不填表示不限
@@ -5499,6 +5553,12 @@ export interface components {
              * @description 应用编码（大写字母开头，建后不可改）
              */
             code: string;
+            /**
+             * Open Api Enabled
+             * @description 是否开通开放接口（AK/SK 签名）。不开通就不发 SK —— 只接 MCP 的应用在「MCP」里开通
+             * @default true
+             */
+            open_api_enabled: boolean;
         };
         /**
          * CreateRoleParam
@@ -6109,6 +6169,45 @@ export interface components {
             ai_filled?: string[];
         };
         /**
+         * EnableOpenAppMcpParam
+         * @description 给应用开通 MCP（发令牌）
+         */
+        EnableOpenAppMcpParam: {
+            /**
+             * Act As
+             * @description 可代表的用户名；"*" 表示任何普通用户
+             */
+            act_as: string[];
+            /**
+             * Allow Superuser
+             * @description 是否允许代表超级管理员（默认不允许）
+             * @default false
+             */
+            allow_superuser: boolean;
+            /**
+             * Allow Write
+             * @description 是否允许发起写操作（默认不允许；允许后也只预演，须被代表的人本人在网页确认）
+             * @default false
+             */
+            allow_write: boolean;
+            /**
+             * Tools
+             * @description 工具白名单；不填表示不限（只能收窄，不能放大）
+             */
+            tools?: string[] | null;
+            /**
+             * Enabled
+             * @description 是否启用 MCP（停用后令牌立即失效，重新启用即恢复）
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * Client Id
+             * @description 凭据标识（审计里显示为 mcp:<标识>，开通后不可改）；不填取应用编码的小写
+             */
+            client_id?: string | null;
+        };
+        /**
          * FileType
          * @description 文件分类
          *
@@ -6119,7 +6218,7 @@ export interface components {
         FileType: "image" | "document" | "video" | "audio" | "archive" | "other";
         /**
          * GetAiMcpClientDetail
-         * @description MCP 凭据详情
+         * @description MCP 凭据详情（旧接口；`id` 是它所在应用的 ID）
          *
          *     🔴 **没有令牌，也没有令牌哈希** —— 只有 `token_hint` 给人辨认。
          *     哈希虽然不能直接用，但出现在响应里就会进操作日志、进浏览器缓存，没有任何理由让它出门。
@@ -8253,9 +8352,9 @@ export interface components {
             name: string;
             /**
              * Scopes
-             * @description 授权调用的开放接口（scope），至少一个
+             * @description 授权调用的开放接口（scope）；开通开放接口时至少一个
              */
-            scopes: string[];
+            scopes?: string[];
             /**
              * Ip Whitelist
              * @description 来源 IP 白名单（IP 或 CIDR）；不填表示不限
@@ -8299,9 +8398,58 @@ export interface components {
             access_key: string;
             /**
              * Secret Hint
-             * @description Secret Key 前几位（只用于辨认）
+             * @description Secret Key 前几位（只用于辨认）；没发过 SK 时为空串
              */
             secret_hint: string;
+            /**
+             * Open Api Enabled
+             * @description 是否开通开放接口
+             * @default true
+             */
+            open_api_enabled: boolean;
+            /**
+             * Mcp Enabled
+             * @description 是否开通 MCP
+             * @default false
+             */
+            mcp_enabled: boolean;
+            /**
+             * Mcp Client Id
+             * @description MCP 凭据标识（审计里显示为 mcp:<标识>）；没开通过为空
+             */
+            mcp_client_id?: string | null;
+            /**
+             * Mcp Token Hint
+             * @description MCP 令牌前几位（只用于辨认）；没开通过为空
+             */
+            mcp_token_hint?: string | null;
+            /**
+             * Mcp Act As
+             * @description MCP 可代表的用户名；"*" 表示任何普通用户
+             */
+            mcp_act_as?: string[] | null;
+            /**
+             * Mcp Allow Superuser
+             * @description MCP 是否允许代表超级管理员
+             * @default false
+             */
+            mcp_allow_superuser: boolean;
+            /**
+             * Mcp Allow Write
+             * @description MCP 是否允许发起写操作（仍需本人在网页确认）
+             * @default false
+             */
+            mcp_allow_write: boolean;
+            /**
+             * Mcp Tools
+             * @description MCP 工具白名单；null 表示不限
+             */
+            mcp_tools?: string[] | null;
+            /**
+             * Mcp Last Used Time
+             * @description MCP 最近一次成功鉴权的时间
+             */
+            mcp_last_used_time?: string | null;
             /**
              * State
              * @description 派生状态：enabled / disabled / expired（过期由后端按失效时间算）
@@ -10142,7 +10290,7 @@ export interface components {
         IssuedAiMcpToken: {
             /**
              * Id
-             * @description 记录 ID
+             * @description 记录 ID（#515 起是应用的 ID）
              */
             id: string | number;
             /**
@@ -10181,9 +10329,9 @@ export interface components {
             access_key: string;
             /**
              * Secret Key
-             * @description 明文 Secret Key，只显示这一次
+             * @description 明文 Secret Key，只显示这一次；没开通开放接口时为空
              */
-            secret_key: string;
+            secret_key?: string | null;
         };
         /**
          * IssuedWebhookSecret
@@ -13110,6 +13258,22 @@ export interface components {
             /** Data */
             data: components["schemas"]["GetLoginToken"] | components["schemas"]["MfaChallenge"];
         };
+        /** ResponseSchemaModel[Union[IssuedOpenSecret, NoneType]] */
+        ResponseSchemaModel_Union_IssuedOpenSecret__NoneType__: {
+            /**
+             * Code
+             * @description 返回状态码
+             * @default 200
+             */
+            code: number;
+            /**
+             * Msg
+             * @description 返回信息
+             * @default 请求成功
+             */
+            msg: string;
+            data: components["schemas"]["IssuedOpenSecret"] | null;
+        };
         /** ResponseSchemaModel[Union[list[GetMenuTree], NoneType]] */
         ResponseSchemaModel_Union_list_GetMenuTree___NoneType__: {
             /**
@@ -14688,8 +14852,42 @@ export interface components {
             audience?: components["schemas"]["NoticeAudienceEntry"][] | null;
         };
         /**
+         * UpdateOpenAppMcpParam
+         * @description 修改应用的 MCP 配置（不含标识：开通后不可改；不含令牌：换令牌走 `/token`）
+         */
+        UpdateOpenAppMcpParam: {
+            /**
+             * Act As
+             * @description 可代表的用户名；"*" 表示任何普通用户
+             */
+            act_as: string[];
+            /**
+             * Allow Superuser
+             * @description 是否允许代表超级管理员（默认不允许）
+             * @default false
+             */
+            allow_superuser: boolean;
+            /**
+             * Allow Write
+             * @description 是否允许发起写操作（默认不允许；允许后也只预演，须被代表的人本人在网页确认）
+             * @default false
+             */
+            allow_write: boolean;
+            /**
+             * Tools
+             * @description 工具白名单；不填表示不限（只能收窄，不能放大）
+             */
+            tools?: string[] | null;
+            /**
+             * Enabled
+             * @description 是否启用 MCP（停用后令牌立即失效，重新启用即恢复）
+             * @default true
+             */
+            enabled: boolean;
+        };
+        /**
          * UpdateOpenAppParam
-         * @description 更新应用（不含编码：建后不可改；不含密钥：换密钥走「重置密钥」）
+         * @description 更新应用（不含编码：建后不可改；不含密钥：换密钥走「重置密钥」；不含 MCP：走 `/open-apps/{pk}/mcp`）
          */
         UpdateOpenAppParam: {
             /**
@@ -14699,9 +14897,9 @@ export interface components {
             name: string;
             /**
              * Scopes
-             * @description 授权调用的开放接口（scope），至少一个
+             * @description 授权调用的开放接口（scope）；开通开放接口时至少一个
              */
-            scopes: string[];
+            scopes?: string[];
             /**
              * Ip Whitelist
              * @description 来源 IP 白名单（IP 或 CIDR）；不填表示不限
@@ -14728,6 +14926,11 @@ export interface components {
              * @description 备注
              */
             remark?: string | null;
+            /**
+             * Open Api Enabled
+             * @description 是否开通开放接口；不传表示不变
+             */
+            open_api_enabled?: boolean | null;
         };
         /** UpdatePoliciesParam */
         UpdatePoliciesParam: {
@@ -23518,6 +23721,762 @@ export interface operations {
             };
         };
     };
+    open_sync_users_api_open_v1_users_get: {
+        parameters: {
+            query?: {
+                /** @description 只要这个时间之后变更过的（含删除），带时区的 ISO 8601；第一次全量同步不传 */
+                updated_since?: string | null;
+                /** @description 上一页返回的 next_cursor，原样带回 */
+                cursor?: string | null;
+                /** @description 每页条数，1–500 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_SyncPage_OpenUserOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_sync_depts_api_open_v1_depts_get: {
+        parameters: {
+            query?: {
+                /** @description 只要这个时间之后变更过的（含删除），带时区的 ISO 8601；第一次全量同步不传 */
+                updated_since?: string | null;
+                /** @description 上一页返回的 next_cursor，原样带回 */
+                cursor?: string | null;
+                /** @description 每页条数，1–500 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_SyncPage_OpenDeptOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_open_apps_paginated_api_v1_open_apps_get: {
+        parameters: {
+            query?: {
+                /** @description 应用名称或编码 */
+                name?: string | null;
+                /** @description 状态（0：停用、1：正常、2：已过期） */
+                status?: number | null;
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页数量 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetOpenAppDetail__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_open_app_api_v1_open_apps_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateOpenAppParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedOpenSecret_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_open_scopes_api_v1_open_apps_scopes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_list_OpenScopeItem__"];
+                };
+            };
+        };
+    };
+    get_open_openapi_api_v1_open_apps_openapi_json_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    get_open_app_api_v1_open_apps__pk__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 记录 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_GetOpenAppDetail_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_open_app_api_v1_open_apps__pk__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 记录 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOpenAppParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_Union_IssuedOpenSecret__NoneType__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_open_app_api_v1_open_apps__pk__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 记录 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_open_app_secret_api_v1_open_apps__pk__secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 记录 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedOpenSecret_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_open_api_logs_paginated_api_v1_open_api_logs_get: {
+        parameters: {
+            query?: {
+                /** @description 应用 ID */
+                app_id?: number | null;
+                /** @description 结果（0：失败、1：成功） */
+                status?: number | null;
+                /** @description 失败原因（open.sign_mismatch…） */
+                error_code?: string | null;
+                /** @description 接口路径（模糊） */
+                path?: string | null;
+                /** @description 来源 IP（模糊） */
+                ip?: string | null;
+                /** @description 调用时间起 */
+                start_time?: string | null;
+                /** @description 调用时间止 */
+                end_time?: string | null;
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页数量 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetOpenApiLogDetail__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_webhook_events_api_v1_open_webhooks_events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_list_WebhookEventItem__"];
+                };
+            };
+        };
+    };
+    get_webhooks_api_v1_open_webhooks_get: {
+        parameters: {
+            query: {
+                /** @description 应用 ID */
+                app_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_list_GetWebhookDetail__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_webhook_api_v1_open_webhooks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWebhookParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedWebhookSecret_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_webhook_api_v1_open_webhooks__pk__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_GetWebhookDetail_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_webhook_api_v1_open_webhooks__pk__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWebhookParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_webhook_api_v1_open_webhooks__pk__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_webhook_secret_api_v1_open_webhooks__pk__secret_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedWebhookSecret_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ping_webhook_api_v1_open_webhooks__pk__ping_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PingResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_exhausted_api_v1_open_webhooks__pk__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 端点 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResendExhaustedParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_ResendResult_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_webhook_deliveries_api_v1_open_webhook_deliveries_get: {
+        parameters: {
+            query?: {
+                /** @description 应用 ID */
+                app_id?: number | null;
+                /** @description 端点 ID */
+                webhook_id?: number | null;
+                /** @description 事件类型 */
+                event_type?: string | null;
+                /** @description 状态 */
+                status?: string | null;
+                /** @description 页码 */
+                page?: number;
+                /** @description 每页数量 */
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetWebhookDeliveryRow__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_webhook_delivery_api_v1_open_webhook_deliveries__pk__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 投递 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_GetWebhookDeliveryDetail_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_webhook_delivery_api_v1_open_webhook_deliveries__pk__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 投递 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_my_tools_api_v1_mcp_tools_get: {
         parameters: {
             query?: never;
@@ -23835,6 +24794,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseSchemaModel_dict_str__Any__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_open_app_mcp_api_v1_open_apps__pk__mcp_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 应用 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOpenAppMcpParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_open_app_mcp_api_v1_open_apps__pk__mcp_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 应用 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnableOpenAppMcpParam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedAiMcpToken_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_open_app_mcp_api_v1_open_apps__pk__mcp_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 应用 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_open_app_mcp_token_api_v1_open_apps__pk__mcp_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 应用 ID */
+                pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedAiMcpToken_"];
                 };
             };
             /** @description Validation Error */
@@ -24561,762 +25656,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    open_sync_users_api_open_v1_users_get: {
-        parameters: {
-            query?: {
-                /** @description 只要这个时间之后变更过的（含删除），带时区的 ISO 8601；第一次全量同步不传 */
-                updated_since?: string | null;
-                /** @description 上一页返回的 next_cursor，原样带回 */
-                cursor?: string | null;
-                /** @description 每页条数，1–500 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_SyncPage_OpenUserOut__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    open_sync_depts_api_open_v1_depts_get: {
-        parameters: {
-            query?: {
-                /** @description 只要这个时间之后变更过的（含删除），带时区的 ISO 8601；第一次全量同步不传 */
-                updated_since?: string | null;
-                /** @description 上一页返回的 next_cursor，原样带回 */
-                cursor?: string | null;
-                /** @description 每页条数，1–500 */
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_SyncPage_OpenDeptOut__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_open_apps_paginated_api_v1_open_apps_get: {
-        parameters: {
-            query?: {
-                /** @description 应用名称或编码 */
-                name?: string | null;
-                /** @description 状态（0：停用、1：正常、2：已过期） */
-                status?: number | null;
-                /** @description 页码 */
-                page?: number;
-                /** @description 每页数量 */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetOpenAppDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_open_app_api_v1_open_apps_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateOpenAppParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedOpenSecret_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_open_scopes_api_v1_open_apps_scopes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_list_OpenScopeItem__"];
-                };
-            };
-        };
-    };
-    get_open_openapi_api_v1_open_apps_openapi_json_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    get_open_app_api_v1_open_apps__pk__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 记录 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_GetOpenAppDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_open_app_api_v1_open_apps__pk__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 记录 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateOpenAppParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_open_app_api_v1_open_apps__pk__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 记录 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reset_open_app_secret_api_v1_open_apps__pk__secret_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 记录 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedOpenSecret_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_open_api_logs_paginated_api_v1_open_api_logs_get: {
-        parameters: {
-            query?: {
-                /** @description 应用 ID */
-                app_id?: number | null;
-                /** @description 结果（0：失败、1：成功） */
-                status?: number | null;
-                /** @description 失败原因（open.sign_mismatch…） */
-                error_code?: string | null;
-                /** @description 接口路径（模糊） */
-                path?: string | null;
-                /** @description 来源 IP（模糊） */
-                ip?: string | null;
-                /** @description 调用时间起 */
-                start_time?: string | null;
-                /** @description 调用时间止 */
-                end_time?: string | null;
-                /** @description 页码 */
-                page?: number;
-                /** @description 每页数量 */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetOpenApiLogDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_webhook_events_api_v1_open_webhooks_events_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_list_WebhookEventItem__"];
-                };
-            };
-        };
-    };
-    get_webhooks_api_v1_open_webhooks_get: {
-        parameters: {
-            query: {
-                /** @description 应用 ID */
-                app_id: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_list_GetWebhookDetail__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    create_webhook_api_v1_open_webhooks_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateWebhookParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedWebhookSecret_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_webhook_api_v1_open_webhooks__pk__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_GetWebhookDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_webhook_api_v1_open_webhooks__pk__put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateWebhookParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_webhook_api_v1_open_webhooks__pk__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    reset_webhook_secret_api_v1_open_webhooks__pk__secret_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_IssuedWebhookSecret_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    ping_webhook_api_v1_open_webhooks__pk__ping_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PingResult_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resend_exhausted_api_v1_open_webhooks__pk__resend_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 端点 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ResendExhaustedParam"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_ResendResult_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_webhook_deliveries_api_v1_open_webhook_deliveries_get: {
-        parameters: {
-            query?: {
-                /** @description 应用 ID */
-                app_id?: number | null;
-                /** @description 端点 ID */
-                webhook_id?: number | null;
-                /** @description 事件类型 */
-                event_type?: string | null;
-                /** @description 状态 */
-                status?: string | null;
-                /** @description 页码 */
-                page?: number;
-                /** @description 每页数量 */
-                size?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_PageData_GetWebhookDeliveryRow__"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_webhook_delivery_api_v1_open_webhook_deliveries__pk__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 投递 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseSchemaModel_GetWebhookDeliveryDetail_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    resend_webhook_delivery_api_v1_open_webhook_deliveries__pk__resend_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description 投递 ID */
-                pk: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ResponseModel"];
                 };
             };
             /** @description Validation Error */

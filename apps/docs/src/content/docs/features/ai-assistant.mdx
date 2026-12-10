@@ -20,11 +20,11 @@ import { flows } from '../../../data/flows'
 
 | 入口 | 路径 | 谁能用 | 做什么 |
 |---|---|---|---|
-| **MCP 接入 → MCP 凭据** | `/mcp/client` | `mcp:client:list` / `add` / `edit` / `del` | 给外部系统发 M2M 凭据，设能代表谁、能不能写、工具白名单、限流 |
+| **能力开放 → 应用管理**，行操作「MCP」 | `/open/app` | `mcp:client:list` / `add` / `edit` / `del` | 在外部系统的应用上开通 MCP、发 M2M 令牌（同一个应用还可以另开开放接口），设能代表谁、能不能写、工具白名单、限流 |
 | **MCP 接入 → 调用日志** | `/mcp/tool-log` | `mcp:log:list` | 每一次工具调用的审计 |
 | 确认页（不在菜单里） | `/mcp/confirm?token=cf_…` | 登录即可，只给被代表的那个人本人 | 看写操作的预演，点确认才执行 |
 
-种子数据**刻意没有**把这两个菜单授给任何非超管角色，哪些角色该有由每套部署自己决定。1.2 的旧地址 `/ai/mcp-client`、`/ai/tool-log`、`/ai/confirm?token=…` 会重定向到新地址；菜单上新旧权限码并存（`mcp:client:list,ai:mcp:list`），给还没升级的桌面端用，后端只认新码。
+种子数据**刻意没有**把这两个菜单授给任何非超管角色，哪些角色该有由每套部署自己决定。MCP 凭据原来是单独一页（`/mcp/client`），#515 起并进应用，旧地址跳到 `/open/app`。1.2 的旧地址 `/ai/mcp-client`、`/ai/tool-log`、`/ai/confirm?token=…` 会重定向到新地址；菜单上新旧权限码并存（`mcp:client:list,ai:mcp:list`），给还没升级的桌面端用，后端只认新码。
 
 :::note[在线演示]
 [在线演示](https://fra.wubunan.com/sign-in)（`admin` / `123456`）里，这两个页面在「MCP 接入」菜单下。网关默认关闭，演示环境不一定开着。
@@ -59,7 +59,7 @@ import { flows } from '../../../data/flows'
 
 | | 委托 JWT（推荐给中枢） | M2M 凭据（服务账号 / 无人值守） |
 |---|---|---|
-| 怎么发 | `.env` 的 `MCP_DELEGATION_ISSUERS` 登记签发方和共享密钥 | **MCP 接入 → MCP 凭据** 页里发，`fra_mcp_…` 令牌只在发的那一刻显示一次，库里只存 SHA-256 |
+| 怎么发 | `.env` 的 `MCP_DELEGATION_ISSUERS` 登记签发方和共享密钥 | **能力开放 → 应用管理** 的行操作「MCP」里发，`fra_mcp_…` 令牌只在发的那一刻显示一次，库里只存 SHA-256 |
 | 请求头 | `Authorization: Bearer <JWT>` | `Authorization: Bearer fra_mcp_<令牌>` + `X-Acting-User: <用户名>` |
 | 代表谁 | JWT 里的 `sub`（本系统用户名） | `X-Acting-User`，必须在凭据的「可代表的用户」（`act_as`）里，`*` = 任何普通用户 |
 | 能否代表超管 | 默认不能，签发方配 `allow_superuser` | 默认不能，凭据上打开 `allow_superuser` |

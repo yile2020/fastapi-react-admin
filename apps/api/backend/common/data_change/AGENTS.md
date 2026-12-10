@@ -13,8 +13,8 @@ chain.py      防篡改链：写入时编号 + 签名（含上一行的签名）
 ```
 
 内置登记在 `app/admin/data_change.py`（用户 / 部门 / 角色 / 菜单 + 三张关联表 + 用户的二次验证 · 存储 · 数据范围 / 规则）和 `app/task/data_change.py`（定时任务），插件放自己目录下的
-`data_change.py`（参数配置 `config` · 第三方账号 `oauth2` · 开放应用 / Webhook 端点 `open` · 群机器人 / 通知策略 `notification` · 短信配置 `sms` ·
-模型密钥 / MCP 凭据 `ai` · 字典 `dict` · 流程定义 `workflow`）。表是 `app/admin/model/data_change.py`，
+`data_change.py`（参数配置 `config` · 第三方账号 `oauth2` · 开放应用（#515 起含它上面的 MCP 配置）/ Webhook 端点 `open` · 群机器人 / 通知策略 `notification` · 短信配置 `sms` ·
+字典 `dict` · 流程定义 `workflow`）。表是 `app/admin/model/data_change.py`，
 接口 `GET /api/v1/logs/changes`（+ `/meta`），权限码 `log:change:list`，**不按数据权限过滤**（#260 拍板，同操作日志）。
 前端：「日志管理 → 数据变更」页（`pages/log-change`）· 各页的「变更记录」抽屉（`pages/_shared/data-change`；卡片页用 `ChangeHistoryButton`）·
 操作日志详情的「这次改了什么」（按 `trace_id`）。保留期参数 `DATA_CHANGE_RETENTION_DAYS`（默认 180，参数配置「日志」组），
@@ -233,8 +233,8 @@ Webhook 每投递一次）原来没有，每次白查两次整行。测试要走
 （实测：私有库 117 行里 15 段缺口）；CI 的 E2E 用单独新建的库，不受影响。本地要跑那条就先 `test:db` 重建。
 
 **实测证据**：各模块的测试各加一条生命周期（新建 → 改 → 换密钥 → 删）：`test_open_apps.py` · `test_webhooks.py` ·
-`test_bots.py` · `test_sms_config_api.py` · `test_storage.py` · `test_mcp_change_records.py`（MCP 凭据；当时还有模型密钥一条，#514 随表删了），都读库断言明文、密文、哈希
-一个字都不在记录里；E2E `data-change-secrets.spec.ts`（开放应用的行操作 · MCP 凭据的卡片按钮）。
+`test_bots.py` · `test_sms_config_api.py` · `test_storage.py` · `test_mcp_change_records.py`（MCP 凭据；当时还有模型密钥一条，#514 随表删了；#515 起断言的是应用上的 `mcp_*` 列），都读库断言明文、密文、哈希
+一个字都不在记录里；E2E `data-change-secrets.spec.ts`（开放应用的行操作 · MCP 凭据的卡片按钮，#515 起两条都走应用的行操作）。
 变异 11 处各有测试红：7 个密钥列逐个改成普通值 · 4 个「每次都写」的列逐个移出忽略；评审补的：去掉改属性那条捷径 → Webhook 那条红在查询次数；守卫按 import 认文件，在三个新登记表的 DAO / service 里塞绕过写法各红一条；E2E 去掉两个入口各红一条
 （只改权限码是等价变异：admin 是超管）。
 

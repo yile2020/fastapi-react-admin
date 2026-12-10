@@ -30,7 +30,8 @@ from backend.database.db import create_database_async_engine, create_database_as
 from backend.database.redis import RedisCli
 from backend.plugin.mcp.enums import ToolInvocationStatus
 from backend.plugin.mcp.hooks import LEGACY_MCP_PATH, MCP_PATH
-from backend.plugin.mcp.model import AiMcpClient, AiToolInvocation
+from backend.plugin.mcp.model import AiToolInvocation
+from backend.plugin.open.model import OpenApp
 
 _URL = MCP_PATH.removeprefix(settings.FASTAPI_API_V1_PATH)  # client 的 base_url 已带 /api/v1
 _MGMT = '/ai/mcp-clients'
@@ -53,11 +54,21 @@ def _run_db(coro_fn: Any) -> Any:
 
 
 def _purge_clients() -> None:
-    """凭据硬删：接口的删除是逻辑删除，`client_id` 又要在下一条用例里复用"""
+    """凭据硬删：接口的删除是逻辑删除，`client_id` 又要在下一条用例里复用。
+
+    #515 起凭据长在应用上（旧接口新建 = 建一个只开 MCP 的应用，编码由标识推：`pytest` → `PYTEST`、`rl-…` → `RL_…`）
+    """
 
     async def _do(db: Any) -> None:
         await db.execute(
-            delete(AiMcpClient).where(or_(AiMcpClient.client_id == _CLIENT_ID, AiMcpClient.client_id.like('rl-%')))
+            delete(OpenApp).where(
+                or_(
+                    OpenApp.mcp_client_id == _CLIENT_ID,
+                    OpenApp.mcp_client_id.like('rl-%'),
+                    OpenApp.code == 'PYTEST',
+                    OpenApp.code.like('RL\\_%', escape='\\'),
+                )
+            )
         )
         await db.commit()
 

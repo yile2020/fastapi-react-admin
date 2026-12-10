@@ -24,12 +24,12 @@ MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的�
 - 🔴 **换令牌**（issue 里没写，修的时候发现的）：换令牌 = 拿到一把能代表 `act_as` 里那些人的明文令牌。
   不查的话，非超管给超管发的 `allow_superuser` 凭据点一下「重新生成」，就拿到了能代表 admin 的令牌
 - 删除也过（评审补的）：超管发的凭据非超管改不了，也不该删得掉 —— 删了外部系统那条集成当场 401。启停走更新接口，已经被拦
-- 前端表单对非超管把「允许代表超级管理员」置灰、提示改成「只能填你的数据范围内的人」（`pages/mcp-client/form.tsx`）：别让人填完再吃一个 403
+- 前端表单对非超管把「允许代表超级管理员」置灰、提示改成「只能填你的数据范围内的人」（#515 起是 `pages/open-app/mcp-sheet.tsx`）：别让人填完再吃一个 403
 - 范围外的人和不存在的人**报同一句话**、而且这道闸在「用户名存在」之前跑：先查存在的话，
   「不存在」和「不在范围内」两句不同的报错就是一个按用户名探测范围外的人在不在的口子
 
 ⚠️ **只管以后的写入，不管升级之前已经发出去的**：之前被非超管发出的 `allow_superuser` / `act_as=["*"]` 凭据照样能用。
-网关验证时补不回来（「当初是谁设的」不可考：`created_by` 只记新建的人，之后谁改过没记）。**升级后在「MCP 凭据」页过一遍**
+网关验证时补不回来（「当初是谁设的」不可考：`created_by` 只记新建的人，之后谁改过没记）。**升级后在「MCP 凭据」页（#515 起是「应用管理」的「MCP」）过一遍**
 带「可代表超管」/「任何普通用户」的行，不是超管发的就停用重发。
 
 **实测证据**（2026-11-16，PostgreSQL 私有测试库）：`tests/test_ai_mcp_trust.py` 9 条（会话回滚）+ `test_ai_mcp.py`
@@ -44,6 +44,13 @@ MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的�
 只判新值时，非超管能把超管发的 `act_as=["*"]` +
 `allow_superuser` 凭据 PUT 成「只代表自己范围内的人」—— 不提权，但那条集成被他改坏了；`delete` / `rotate` 一直是按旧值判的，只有 `update` 漏了。
 `test_ai_mcp_trust.py::test_non_superuser_cannot_downgrade_a_superuser_credential`：去掉旧值那一道就红。
+
+## 🔴 #515 之后这道闸多了一个入口：编辑 / 删除应用本身
+
+凭据并进应用之后（见 [`mcp` 分册](../AGENTS.md)「#515」），`_check_grantable` 搬到 `plugin/open/service/mcp_guard.py: check_mcp_grantable`，
+旧值那一道是 `guard_existing_mcp`。**应用的 PUT / DELETE 也要过旧值那一道**：不过的话，非超管经「应用管理」的编辑 / 删除，
+就能停掉或删掉超管发的、能代表超管的 MCP —— 绕开上面两条。
+`test_mcp_open_app.py::TestEditingTheAppIsGuardedToo`：变异「应用的 update / delete 不调 `guard_existing_mcp`」各自红。
 
 ## 委托 JWT：中枢代表当前登录的人现场签（#516）
 

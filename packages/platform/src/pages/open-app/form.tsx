@@ -25,6 +25,7 @@ import { Textarea } from '@admin/ui/components/textarea'
 import { cn } from '@admin/ui/lib/utils'
 
 import { ApiError } from '../../api-client/errors'
+import { usePerm } from '../../auth/use-perm'
 import { useFieldError } from '../_shared/form-error'
 import { FormField } from '../_shared/form-fields'
 import { toWallTime, wallTimeToIso } from '../_shared/wall-time'
@@ -38,7 +39,8 @@ import {
   type OpenAppBody,
 } from './api'
 
-const schema = z.object({
+const schema = z
+  .object({
   // 和后端 `common/schema.py: CustomCode` 同一个格式（这里只为当场报错，后端才是权威）
   code: z
     .string()
@@ -46,18 +48,22 @@ const schema = z.object({
     .max(32, '编码不能超过 32 个字符')
     .regex(/^[A-Za-z][A-Za-z0-9_]*$/, '只能用字母、数字和下划线，且以字母开头'),
   name: z.string().min(1, '请输入应用名称').max(64, '名称不能超过 64 个字符'),
-  scopes: z.array(z.string()).min(1, '至少授权一个接口'),
+  open_api_enabled: z.boolean(),
+  scopes: z.array(z.string()),
   ip_whitelist: z.string().optional(),
   rate_per_minute: z.string().regex(/^\d*$/, '请输入正整数').optional(),
   expire_time: z.string().optional(),
   status: z.boolean(),
   remark: z.string().max(500, '备注不能超过 500 个字符').optional(),
-})
+  })
+  // 只开 MCP 的应用不用勾接口；开了开放接口才要（后端 `error.open.scope_required` 同一条）
+  .refine((v) => !v.open_api_enabled || v.scopes.length > 0, { path: ['scopes'], message: '至少授权一个接口' })
 type Values = z.infer<typeof schema>
 
 const EMPTY: Values = {
   code: '',
   name: '',
+  open_api_enabled: true,
   scopes: [],
   ip_whitelist: '',
   rate_per_minute: '',
@@ -75,7 +81,7 @@ export function OpenAppFormSheet({
   open: boolean
   onOpenChange: (o: boolean) => void
   editing: OpenApp | null
-  /** 新建成功后把明文 SK 交给页面去弹「只显示一次」的窗口 */
+  /** 新建（或编辑时第一次开通开放接口）后把明文 SK 交给页面去弹「只显示一次」的窗口 */
   onIssued: (issued: IssuedSecret) => void
 }) {
   const { t } = useTranslation()
@@ -85,6 +91,9 @@ export function OpenAppFormSheet({
   const update = useUpdateOpenApp()
   const scopesQuery = useQuery({ ...openScopesQuery(), enabled: open })
   const [serverError, setServerError] = React.useState<string | null>(null)
+  // 只有 mcp:client:* 的人能建 / 改只接 MCP 的应用，碰开放接口那一半（开关 · scope · IP 白名单）要 open:app:*，后端同一条
+  const { can } = usePerm()
+  const canOpen = can(isEdit ? 'open:app:edit' : 'open:app:add')
 
   const form = useForm<Values>({ resolver: zodResolver(schema) as never, defaultValues: EMPTY })
 
@@ -96,6 +105,7 @@ export function OpenAppFormSheet({
         ? {
             code: editing.code,
             name: editing.name,
+            open_api_enabled: editing.open_api_enabled,
             scopes: editing.scopes,
             ip_whitelist: (editing.ip_whitelist ?? []).join('\n'),
             rate_per_minute: editing.rate_per_minute === null ? '' : String(editing.rate_per_minute),
@@ -103,15 +113,17 @@ export function OpenAppFormSheet({
             status: editing.status === 1,
             remark: editing.remark ?? '',
           }
-        : EMPTY
+        : { ...EMPTY, open_api_enabled: canOpen }
     )
-  }, [open, editing, form])
+  }, [open, editing, form, canOpen])
 
   async function onSubmit(v: Values) {
     setServerError(null)
     const ips = splitList(v.ip_whitelist ?? '')
     const body: OpenAppBody = {
       name: v.name.trim(),
+      open_api_enabled: v.open_api_enabled,
+      // 关着开放接口时勾选的接口照样存（再开时不用重勾）；后端只在开着时要求非空
       scopes: v.scopes,
       // 空 = 不限。**不要传 []**：空白名单在语义上是「谁都不许」，和「不限」正好相反
       ip_whitelist: ips.length ? ips : null,
@@ -122,9 +134,13 @@ export function OpenAppFormSheet({
     }
     try {
       if (isEdit && editing) {
-        await update.mutateAsync({ id: editing.id, body })
+        // 原来只接 MCP、这次第一次开通开放接口：后端当场发 SK，只回这一次
+        const issued = await update.mutateAsync({ id: editing.id, body })
+        if (issued?.secret_key) onIssued(issued)
       } else {
-        onIssued(await create.mutateAsync({ ...body, code: v.code.trim().toUpperCase() }))
+        const issued = await create.mutateAsync({ ...body, code: v.code.trim().toUpperCase() })
+        // 只开 MCP 的应用没有 SK，不弹窗；MCP 令牌在行操作「MCP」里开通
+        if (issued.secret_key) onIssued(issued)
       }
       onOpenChange(false)
     } catch (e) {
@@ -135,6 +151,7 @@ export function OpenAppFormSheet({
   const errs = form.formState.errors
   const pending = create.isPending || update.isPending
   const picked = form.watch('scopes')
+  const openApiOn = form.watch('open_api_enabled')
 
   function toggleScope(scope: string, on: boolean) {
     const next = on ? [...new Set([...picked, scope])] : picked.filter((s) => s !== scope)
@@ -147,7 +164,7 @@ export function OpenAppFormSheet({
         <SheetHeader>
           <SheetTitle>{isEdit ? t('编辑应用') : t('新建应用')}</SheetTitle>
           <SheetDescription>
-            {t('外部系统用这对 AK/SK 签名调用开放接口（只读）。它只能调用下面勾选的接口，拿到的是全量数据、只含对外字段。')}
+            {t('一个外部系统只登记一次。开放接口用 AK/SK 签名调用（只读、身份是应用自己）；MCP 在保存后从行操作「MCP」开通（身份是应用代表的用户）。')}
           </SheetDescription>
         </SheetHeader>
 
@@ -173,6 +190,19 @@ export function OpenAppFormSheet({
               <Input {...form.register('name')} autoComplete="off" maxLength={64} data-testid="open-app-name" />
             </FormField>
 
+            <FormField
+              label={t('开通开放接口')}
+              hint={t('关掉后这对 AK/SK 立即失效，MCP 不受影响；重新打开时原来的 SK 照样能用。原来没发过 SK 的，保存时发一把')}
+            >
+              <Switch
+                checked={openApiOn}
+                disabled={!canOpen}
+                onCheckedChange={(c) => form.setValue('open_api_enabled', c, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+                data-testid="open-app-open-api"
+              />
+            </FormField>
+
+            {openApiOn ? (
             <FormField
               label={t('授权接口')}
               error={fe(errs.scopes?.message)}
@@ -216,14 +246,17 @@ export function OpenAppFormSheet({
                 </div>
               )}
             </FormField>
+            ) : null}
 
             <FormField
               label={t('IP 白名单')}
               error={fe(errs.ip_whitelist?.message)}
-              hint={t('每行一个 IP 或 CIDR；留空表示不限')}
+              hint={t('每行一个 IP 或 CIDR；留空表示不限。只管开放接口，MCP 不看它')}
             >
               <Textarea
                 {...form.register('ip_whitelist')}
+                // readOnly 不用 disabled：react-hook-form 提交时把 disabled 字段的值当 undefined，会被当成「清空白名单」
+                readOnly={!canOpen}
                 rows={2}
                 className="font-mono text-xs"
                 placeholder="10.20.0.0/16"
@@ -248,7 +281,7 @@ export function OpenAppFormSheet({
               </FormField>
             </div>
 
-            <FormField label={t('启用')} hint={t('停用后这对密钥立即失效，重新启用即恢复')}>
+            <FormField label={t('启用')} hint={t('停用后这个应用的 AK/SK 和 MCP 令牌都立即失效，重新启用即恢复')}>
               <Switch
                 checked={form.watch('status')}
                 onCheckedChange={(c) => form.setValue('status', c, { shouldDirty: true })}
@@ -268,7 +301,7 @@ export function OpenAppFormSheet({
 
           <SheetFooter>
             <Button type="submit" disabled={pending} data-testid="open-app-submit">
-              {isEdit ? t('保存') : t('创建并生成密钥')}
+              {isEdit ? t('保存') : openApiOn ? t('创建并生成密钥') : t('创建')}
             </Button>
             <SheetClose render={<Button type="button" variant="outline" />}>{t('取消')}</SheetClose>
           </SheetFooter>

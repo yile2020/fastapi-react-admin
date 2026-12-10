@@ -522,7 +522,8 @@ class Settings(BaseSettings):
         'old_password',
         'new_password',
         'confirm_password',
-        # MCP 凭据新建 / 重新生成时的明文令牌（`plugin/mcp/schema/mcp_client.py: IssuedAiMcpToken`）。
+        # MCP 令牌开通 / 重新生成时的明文（`plugin/mcp/schema/mcp_client.py: IssuedAiMcpToken`；
+        # #515 起应用上的 MCP 和旧凭据接口共用）。
         # 不进名单的话操作日志会把它原样落进 response_body —— 永久、且日志表有自己的查看权限
         'mcp_token',
         # 能力开放应用新建 / 重置密钥时的明文 SK（`plugin/open/schema/app.py: IssuedOpenSecret`），同上；
