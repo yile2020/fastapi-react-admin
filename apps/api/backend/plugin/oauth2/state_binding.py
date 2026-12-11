@@ -30,15 +30,20 @@ import json
 import uuid
 
 from collections.abc import Awaitable, Callable
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import Request, Response
+from fastapi_oauth20 import FastAPIOAuth20
 from fastapi_oauth20.oauth20 import OAuth20Base
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.responses import RedirectResponse
 
 from backend.common.exception import errors
 from backend.common.i18n import t
+from backend.common.log import log
 from backend.core.conf import settings
 from backend.database.redis import redis_client
 from backend.plugin.oauth2.enums import UserSocialAuthType
@@ -111,16 +116,49 @@ def clear_state_cookie(response: Response, request: Request) -> None:
     )
 
 
-def require_state_cookie(request: Request) -> None:
-    """回调的前置依赖：URL 里的 state 必须等于这个浏览器在 authorize 时拿到的 cookie
+def state_cookie_matches(request: Request) -> bool:
+    """URL 里的 state 必须等于这个浏览器在 authorize 时拿到的 cookie
 
-    放在 `dependencies=[...]` 里，先于拿 code 换 token 的那个依赖执行 ——
-    对不上就不去第三方换 token，也不碰 Redis 里的 state（别人的 state 不能被这次请求消耗掉）
+    🔴 回调要在**去第三方换 token 之前**看它：对不上就不换 token，也不碰 Redis 里的 state
+    （别人的 state 不能被这次请求消耗掉）。
+
+    原来是放在 `dependencies=[...]` 里抛 403 —— 依赖里抛的不经过回调的 try，浏览器停在 API 域名上一页裸 JSON。
+    而 cookie 过期（在第三方那边停了超过 `OAUTH2_STATE_EXPIRE_SECONDS`）是正常用户也会走到的路径，
+    所以改成返回布尔、由回调 302 回前端（`state_not_bound_redirect`）
     """
     state = request.query_params.get('state')
     cookie = request.cookies.get(STATE_COOKIE_KEY)
-    if not state or not cookie or state != cookie:
-        raise errors.ForbiddenError(msg=t('error.oauth2.state_not_bound'))
+    return bool(state and cookie and state == cookie)
+
+
+def state_not_bound_redirect() -> RedirectResponse:
+    """state cookie 缺失 / 过期 / 不是这次的：带着原因回前端落地页
+
+    不清 cookie：对不上的时候，这个浏览器里的 cookie 可能属于它自己另一次还没回来的授权
+    """
+    return RedirectResponse(url=login_redirect_url(error=t('error.oauth2.state_not_bound')))
+
+
+class BoundStateCallback:
+    """GitHub / Google 回调的依赖：先比对 state cookie，对得上才交给 `FastAPIOAuth20` 去换 token
+
+    对不上返回 None，回调据此 302 回前端。不能拆成两个依赖：前面那个只能靠抛异常拦住后面那个，抛了就是一页 JSON
+    """
+
+    def __init__(self, client: OAuth20Base, *, redirect_uri: str) -> None:
+        self._exchange = FastAPIOAuth20(client, redirect_uri=redirect_uri)
+
+    async def __call__(
+        self,
+        request: Request,
+        code: str | None = None,
+        state: str | None = None,
+        error: str | None = None,
+    ) -> tuple[dict[str, Any], str | None] | None:
+        if not state_cookie_matches(request):
+            return None
+        # PKCE 的 verifier 不从 query 收（那等于交给浏览器）；GitHub / Google 这两条本来就没发 code_challenge
+        return await self._exchange(request, code=code, state=state, code_verifier=None, error=error)
 
 
 async def callback_failed(request: Request, db: AsyncSession, exc: errors.BaseExceptionError) -> RedirectResponse:
@@ -136,6 +174,17 @@ async def callback_failed(request: Request, db: AsyncSession, exc: errors.BaseEx
     redirect = RedirectResponse(url=login_redirect_url(error=exc.msg or ''))
     clear_state_cookie(redirect, request)
     return redirect
+
+
+# 回调里业务异常之外、也要回前端的错：第三方的资料过不了本地 schema（ValidationError）/ 写库报错（SQLAlchemyError）。
+# 都不是业务异常，原来漏出去 —— 停在 API 域名上一页 422 / 400 / 500 的 JSON（OIDC #528 合并后复查）
+UNEXPECTED_CALLBACK_ERRORS = (ValidationError, SQLAlchemyError)
+
+
+async def callback_crashed(request: Request, db: AsyncSession, exc: Exception, *, source: str) -> RedirectResponse:
+    """`UNEXPECTED_CALLBACK_ERRORS` 的落点：完整异常进日志，界面上只说登录失败"""
+    log.exception(f'{source} 授权回调失败：{exc!r}')  # 在 except 里调，带堆栈
+    return await callback_failed(request, db, errors.ServerError(msg=t('error.oauth2.callback_failed', source=source)))
 
 
 def profile_security_url() -> str:

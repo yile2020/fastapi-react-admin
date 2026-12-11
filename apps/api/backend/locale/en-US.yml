@@ -187,6 +187,7 @@ error:
     auto_register_disabled: This {source} account is not linked to any user yet. Sign in with your password first, then link it in your profile
     auto_register_role_missing: 'The default role for auto-registered accounts is not configured or not available ({role}). Please contact the administrator'
     binding_unsupported: Binding {source} is not supported yet
+    callback_failed: '{source} sign-in failed. Please try again later, or contact your administrator if it keeps failing'
     email_owner_bound_other: The user with this email is already bound to another {source} account. Sign in with that account, or unbind it in your profile first
     illegal_state_operation: 'Illegal operation: invalid OAuth2 state'
     last_login_unbind_forbidden: This account has no password. Unlinking its last third-party account would lock you out, so set a password first
