@@ -5,6 +5,10 @@
 
 ## 🔴 `AI_CONFIRM_MUTATING_TOOLS = false` 只免得了「本人在场」时的确认（#314）
 
+> ⚠️ **#514 之后这一节是历史**：网页对话删了，`AI_CONFIRM_MUTATING_TOOLS` 配置键一起删了，写操作现在**永远**要本人在网页确认
+> （`core/dispatcher.py` 只看 `pre_approved`）；`RunContext.user_present` 先保留、不再起作用。留着这一节是因为判据照样成立：
+> 以后要是再加一个「本人在场」的入口、想给它免确认，豁免必须按入口判，不能是一个全局开关。
+
 **症状**：关掉这个开关（本意是「我自己聊天时别老弹卡片」）的同时，开了 `allow_write` 的 MCP 凭据也不再只预演 ——
 外部系统带 `X-Acting-User: 张三` 调 `dept_create` / `role_update_menus` / `wf_approve`，不经张三确认直接执行。
 `server.py` 的注释写着「开了 allow_write 也只走到预演 + 确认令牌」，那句话只在开关为 true 时成立。

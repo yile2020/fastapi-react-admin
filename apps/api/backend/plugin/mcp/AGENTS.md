@@ -290,7 +290,7 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
 ### 写操作：外部系统只能发起，本人在网页确认才执行
 
 凭据默认只读；开了 `allow_write`，写工具会出现在清单里（`readOnlyHint: false`），但调用**只预演、不执行**：
-网关返回预演文案 + `AI_WEB_BASE_URL/ai/confirm?token=…`，由外部系统转告用户。被代表的那个人本人登录网页、
+网关返回预演文案 + `MCP_WEB_BASE_URL/mcp/confirm?token=…`（#521 之前是 `AI_WEB_BASE_URL/ai/confirm`，旧链接照样能打开），由外部系统转告用户。被代表的那个人本人登录网页、
 在确认页点「确认执行」，才走 `confirm_service.confirm_stream` 真正执行。
 
 - 🔴 **确认必须回到我们自己的网页。** MCP 规范的 elicitation form 模式是客户端问用户 —— 客户端可以代答，

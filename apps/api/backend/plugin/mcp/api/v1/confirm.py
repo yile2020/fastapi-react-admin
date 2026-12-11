@@ -1,6 +1,8 @@
-"""写操作的本人确认（#513 从 `plugin/ai/api/v1/chat.py` 搬来，路径没变：`/api/v1/ai/chat/tools/confirm`）。
+"""写操作的本人确认（#513 从 `plugin/ai/api/v1/chat.py` 搬来；#521 起主路径 `/api/v1/mcp/confirm`，
+旧路径 `/api/v1/ai/chat/tools/confirm` 并存到 2.0）。
 
-网页对话的确认卡片和 MCP 发起的确认链接（`MCP_WEB_BASE_URL/ai/confirm?token=…`）都打这两条。
+MCP 发起的写操作返回确认链接（`MCP_WEB_BASE_URL/mcp/confirm?token=…`，见 `gateway/server.py`），
+本人打开确认页后打这两条。（#514 之前网页对话的确认卡片也打这里，对话已删。）
 
 🔴 **只要登录，不要权限码**（#521，原来要 `ai:chat:use`）：确认是本人批准一件「他自己本来就有权做」的事 ——
 令牌只给发起时被代表的那个人用（`confirm_stream` 先验归属），执行时 dispatcher 照样按他的权限码 / 数据范围 /
