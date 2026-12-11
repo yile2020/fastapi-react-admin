@@ -55,7 +55,7 @@ def _dept_node(node: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # 变更类工具
 #
-# 🔴 三条约定（见 `plugin/ai/AGENTS.md`「写操作工具」）：
+# 🔴 三条约定（见 `plugin/mcp/AGENTS.md`「写操作工具：预演 → 确认 → 执行」）：
 # - 入参直接构造 admin 的 `CreateDeptParam` / `UpdateDeptParam`，不为 AI 另写一份更宽松的校验
 # - 执行走 `dept_service.create/update`，预演走同一个 service 的 `check_create/check_update` ——
 #   两边共用一份业务规则，预演说「能做」执行就不会因为另一套规则说「不能」

@@ -10,7 +10,9 @@
   而这条路径将来会被 sidecar 引擎直接打到，那时可见清单根本不在我们手上
 - 模型幻觉出的工具名要当成一次失败的调用，不是让整个对话 500
 
-网页对话那一侧的（流式分片累积 · 密钥不出响应 · 引擎不持有可执行体）在 `plugin/ai/tests/test_ai_engine_security.py`。
+网页对话那一侧原来在 `plugin/ai/tests/test_ai_engine_security.py`，#514 删对话时一起删了；还留着的几条搬了家：
+流式分片累积 · 密钥不出响应在 `backend/tests/test_llm_client.py`，
+「入口不持有可执行体」在 `test_mcp_dispatch_contract.py`。
 """
 
 import asyncio

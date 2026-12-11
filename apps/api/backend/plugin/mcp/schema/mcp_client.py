@@ -15,7 +15,9 @@ CLIENT_ID_PATTERN = r'^[a-z0-9][a-z0-9_-]*$'
 class McpAccessSchemaBase(SchemaBase):
     """应用上 MCP 那一半的配置（#515）。限流 / 启停 / 失效时间 / 名称 / 备注是应用这一份，在应用上改"""
 
-    act_as: list[str] = Field(min_length=1, description='可代表的用户名；"*" 表示任何普通用户')
+    act_as: list[str] = Field(
+        description='可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）'
+    )
     allow_superuser: bool = Field(False, description='是否允许代表超级管理员（默认不允许）')
     allow_write: bool = Field(
         False, description='是否允许发起写操作（默认不允许；允许后也只预演，须被代表的人本人在网页确认）'
@@ -56,13 +58,17 @@ class AiMcpClientSchemaBase(SchemaBase):
     """MCP 凭据基础模型（旧接口）"""
 
     name: str = Field(min_length=1, max_length=64, description='外部系统名称')
-    act_as: list[str] = Field(min_length=1, description='可代表的用户名；"*" 表示任何普通用户')
+    act_as: list[str] = Field(
+        description='可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）'
+    )
     allow_superuser: bool = Field(False, description='是否允许代表超级管理员（默认不允许）')
     allow_write: bool = Field(
         False, description='是否允许发起写操作（默认不允许；允许后也只预演，须被代表的人本人在网页确认）'
     )
     tools: list[str] | None = Field(None, description='工具白名单；不填表示不限（只能收窄，不能放大）')
-    rate_per_minute: int | None = Field(None, ge=1, le=10000, description='每分钟请求上限；不填用全局默认')
+    # 🔴 上限跟应用的一样（`plugin/open/schema/app.py`）：#515 起限流是应用这一份，应用上能存 100000，
+    # 旧形状卡在 10000 的话，旧客户端打开这种应用（详情响应校验）就 500、原样保存就 422
+    rate_per_minute: int | None = Field(None, ge=1, le=100000, description='每分钟请求上限；不填用全局默认')
     status: int = Field(1, description='状态（0：停用、1：正常）')
     remark: str | None = Field(None, description='备注')
 

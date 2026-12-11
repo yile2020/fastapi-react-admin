@@ -17,7 +17,8 @@
 
 **服务身份**（#517）：配置里点名的那一份 M2M 凭据（`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`）是外部审核引擎，
 它**不代表任何用户**：身份是 `ServicePrincipal`，只能调 `service` 对得上的工具（dispatcher 双向隔离），
-带了 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人，不能两样都是（凭据上的 `act_as` 对它不起作用）
+带了 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人，不能两样都是：凭据上带着 `act_as` / `allow_superuser`
+的话直接 403（点名一换它就成了能代表这些人的普通凭据）。只有超管能管它，由 service 层按点名的标识判
 """
 
 import json
@@ -146,7 +147,9 @@ async def _resolve_user(username: str) -> Any:
     with bypass_data_scope():
         async with async_db_session() as db:
             row = await user_dao.get_by_username(db, username)
-    if row is None:
+    # 🔴 再比一次原值：MySQL / SQL Server 的默认排序规则大小写不敏感，`ZhangSan` 会查到 `zhangsan`。
+    # 白名单 / 委托令牌点名的是前者，代表的却是后者 —— 一个没被点名的人（PG 区分大小写，测不出来）
+    if row is None or row.username != username:
         return None
     try:
         return await get_jwt_user(row.id)
@@ -191,11 +194,16 @@ async def _authenticate_m2m(token: str, headers: Any) -> McpPrincipal:
         # 🔴 服务凭据不代表任何人：带了代理用户多半是接错了凭据，不猜它想干什么
         if username:
             raise McpAuthError(400, f'这个凭据是服务身份（{service}），不代表任何用户，不要带 {ACTING_USER_HEADER}')
-        # 🔴 服务身份的凭据只认超管发的：要求勾上 `allow_superuser`，#314 那道闸就让非超管新建不了、改不了、
-        # 换不了令牌、删不掉它。不要求的话，配置里点名了一个还不存在的 client_id，有 `mcp:client:add` 的非超管
-        # 抢先建一份就成了审核引擎 —— 能读到每一张等预审的单（这个勾在这里只当「只有超管能管它」用）
-        if not client.allow_superuser:
-            raise McpAuthError(403, '审核引擎凭据要由超级管理员发（勾选「允许代表超级管理员」），否则不认')
+        # 🔴 服务身份的凭据不能带任何代表人的配置（#517 评审）：带着「可代表的人 / 可代表超管」的话，
+        # 配置里的点名一清空或换掉，这份凭据就成了能代表这些人的普通凭据（复现过：以 admin 身份调 11 个工具）。
+        # 「只有超管能管它」由 service 层按点名的标识判，不再借这个勾
+        # （`plugin/open/service/mcp_guard.py: check_review_engine_manageable`）
+        if client.act_as or client.allow_superuser:
+            raise McpAuthError(
+                403,
+                '审核引擎凭据不能带「可代表的用户」或「允许代表超级管理员」，否则不认：'
+                '在应用管理的 MCP 设置里清空、关掉',
+            )
         return McpPrincipal(client=client, user=ServicePrincipal(service=service, client_id=client.id))
     if not username:
         raise McpAuthError(400, f'缺少代理用户（{ACTING_USER_HEADER} 请求头）')

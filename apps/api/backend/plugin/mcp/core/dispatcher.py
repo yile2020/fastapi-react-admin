@@ -221,7 +221,8 @@ class ToolDispatcher:
 
         :param call: 引擎提议的调用
         :param ctx: 运行上下文（`ctx.user` 是真正的责任人）
-        :param pre_approved: 是否已经过用户二次确认（走 `/ai/tools/confirm` 时为 True）
+        :param pre_approved: 是否已经过用户二次确认（走 `/mcp/confirm` 时为 True；
+            旧路径 `/ai/chat/tools/confirm` 并存到 2.0）
         """
         started = time.perf_counter()
         spec = get_tool(call.name)

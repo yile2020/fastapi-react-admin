@@ -38,7 +38,8 @@ const schema = z.object({
     .string()
     .max(48, '凭据标识不能超过 48 个字符')
     .regex(/^([a-z0-9][a-z0-9_-]*)?$/, '只能用小写字母、数字、- 和 _，且以字母或数字开头'),
-  act_as: z.string().refine((v) => splitList(v).length > 0, '至少填一个可代表的用户名'),
+  // 不在这里要求非空：配置点名的审核引擎凭据（#517）就是留空的（它不代表任何人），普通凭据留空由后端拦
+  act_as: z.string(),
   allow_superuser: z.boolean(),
   allow_write: z.boolean(),
   tools: z.string().optional(),
@@ -143,7 +144,6 @@ export function McpAccessSheet({
             <FormField
               label={t('可代表的用户')}
               error={fe(errs.act_as?.message)}
-              required
               hint={
                 isSuperuser
                   ? t('每行一个用户名；填 * 表示任何普通用户。用户名不存在会保存失败')
