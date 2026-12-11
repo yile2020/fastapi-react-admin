@@ -14,7 +14,7 @@ import {
 import { useT } from "@admin/ui/lib/i18n"
 import { cn } from "@admin/ui/lib/utils"
 
-import { clampZoom, fileNameOf, fitZoom, stepZoom, wrapIndex, type Size } from "./image-preview-state"
+import { clampZoom, downloadLinkProps, fileNameOf, fitZoom, stepZoom, wrapIndex, type Size } from "./image-preview-state"
 
 export type PreviewImage = {
   src: string
@@ -221,7 +221,8 @@ export function ImagePreview({
               {img && (
                 <a
                   href={img.src}
-                  download={img.name ?? fileNameOf(img.src)}
+                  // 跨源的图 download 不生效、会把应用标签页导航走：那种改成新标签页打开（见 downloadLinkProps）
+                  {...downloadLinkProps(img.src, window.location.origin, img.name)}
                   aria-label={t("下载")}
                   title={t("下载")}
                   className="flex size-8 items-center justify-center rounded-md hover:bg-white/15 [&_svg]:size-[18px]"

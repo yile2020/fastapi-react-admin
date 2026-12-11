@@ -53,8 +53,8 @@
 
 **修法**（`state_binding.py`）：`GET /oauth2/{github,google}` 和 `GET /oauth2/me/binding` 照旧返回一个字符串 URL，
 但 URL 换成后端自己的 `GET /oauth2/{provider}/authorize` —— 顶层跳转，在这一跳上设 `fba_oauth2_state`
-（HttpOnly · Lax · `Path=/api/v1/oauth2`）再 302 到第三方；回调的 `dependencies` 第一个就是 `require_state_cookie`，
-对不上直接 403，**不去第三方换 token、不消耗 Redis 里的 state**。前端一行没改。
+（HttpOnly · Lax · `Path=/api/v1/oauth2`）再 302 到第三方；回调先比对 cookie（`state_cookie_matches`，原来是 `dependencies` 里的 `require_state_cookie`），
+对不上就**不去第三方换 token、不消耗 Redis 里的 state**（原来回 403 JSON，复查后改成 302 回登录页，见文末）。前端一行没改。
 
 - ⚠️ **authorize 的地址从回调地址推出来**（`.../callback` → `.../authorize`），不要用 `request.url_for`：
   cookie 设在哪个 host，回调就必须打到哪个 host；反代后面 `url_for` 拿到的 host 可能和配置的回调地址不同，
@@ -65,7 +65,7 @@
   （例如前端用表单 POST 把 access token 带过去）；桌面端怎么打开授权页没核实过，改之前先看那一边
 
 **实测证据**：`tests/test_state_binding.py` 7 条（TestClient 真请求，换 token 那一步打桩成抛哨兵异常）；
-三处变异 —— 回调去掉 `require_state_cookie` → 「没有 cookie」「别人的 state」两条红；认领不看 NX 结果 →
+三处变异 —— 回调去掉 cookie 比对 → 「没有 cookie」「别人的 state」两条红；认领不看 NX 结果 →
 「ticket 只能用一次」红；authorize 不下发 cookie → 三条红。⚠️ **真浏览器 + 真 OAuth 应用还没跑过**：
 顶层跳转能设 Lax cookie、回调能带上，是浏览器规范保证的行为，但这里没有亲眼看到过。
 
@@ -83,7 +83,7 @@
 - 🔴 **吞异常之前必须 `await db.rollback()`**：处理函数跑在依赖的 exit stack **里面**（fastapi 0.141 `routing.request_response`），
   异常被吞掉后 `CurrentSessionTransaction` 看到的是正常返回、照样 commit —— 抛错之前写了一半的东西会被提交
 - ⚠️ 落地页**不能挂在 `_guest` 下面**：绑定失败也落到这里，发起绑定的人是已登录的，`_guest` 守卫会把他踢回工作台，错误被静默吞掉
-- ⚠️ `dependencies` 里抛的（`require_state_cookie` 403、限流 429、换 token 失败）不经过这个 `try`，仍然是 JSON —— 那几条是攻击 / 异常路径，没改
+- ⚠️ `dependencies` 里抛的（限流 429、GitHub / Google 换 token 失败）不经过这个 `try`，仍然是 JSON。state cookie 对不上那条原来也在这里，复查后改成 302（见文末）
 
 **实测证据**：`tests/test_state_binding.py::test_rejected_login_goes_back_to_the_frontend_with_the_reason`（TestClient 真请求，
 换 token / 拉用户信息打桩）；变异 —— github 回调的 `except` 改成 `except KeyboardInterrupt` → 当场红，响应体正是上面那页 403 JSON。
