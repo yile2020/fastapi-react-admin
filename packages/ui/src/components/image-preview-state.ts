@@ -49,3 +49,23 @@ export function fileNameOf(src: string, fallback = "image"): string {
     return last || fallback
   }
 }
+
+export type DownloadLinkProps = { download: string } | { target: "_blank"; rel: "noopener noreferrer" }
+
+/**
+ * 下载按钮那个 `<a>` 的属性。
+ *
+ * 🔴 `download` 只对同源的地址生效：跨源的 `<a href download>` 浏览器忽略 `download`、当普通链接跟过去，
+ * 整个应用标签页被导航到图片地址上（多页签、没保存的表单一起没了）。跨源的改成新标签页打开，让人自己另存。
+ * `blob:` / `data:` 的 download 照样生效。`origin` 由调用方传（`window.location.origin`），这里保持纯函数好测。
+ */
+export function downloadLinkProps(src: string, origin: string, name?: string): DownloadLinkProps {
+  let url: URL
+  try {
+    url = new URL(src, origin)
+  } catch {
+    return { target: "_blank", rel: "noopener noreferrer" }
+  }
+  const sameOrigin = url.protocol === "blob:" || url.protocol === "data:" || url.origin === origin
+  return sameOrigin ? { download: name ?? fileNameOf(src) } : { target: "_blank", rel: "noopener noreferrer" }
+}

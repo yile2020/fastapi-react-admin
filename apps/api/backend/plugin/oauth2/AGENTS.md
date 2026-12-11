@@ -53,8 +53,8 @@
 
 **修法**（`state_binding.py`）：`GET /oauth2/{github,google}` 和 `GET /oauth2/me/binding` 照旧返回一个字符串 URL，
 但 URL 换成后端自己的 `GET /oauth2/{provider}/authorize` —— 顶层跳转，在这一跳上设 `fba_oauth2_state`
-（HttpOnly · Lax · `Path=/api/v1/oauth2`）再 302 到第三方；回调的 `dependencies` 第一个就是 `require_state_cookie`，
-对不上直接 403，**不去第三方换 token、不消耗 Redis 里的 state**。前端一行没改。
+（HttpOnly · Lax · `Path=/api/v1/oauth2`）再 302 到第三方；回调先比对 cookie（`state_cookie_matches`，原来是 `dependencies` 里的 `require_state_cookie`），
+对不上就**不去第三方换 token、不消耗 Redis 里的 state**（原来回 403 JSON，复查后改成 302 回登录页，见文末）。前端一行没改。
 
 - ⚠️ **authorize 的地址从回调地址推出来**（`.../callback` → `.../authorize`），不要用 `request.url_for`：
   cookie 设在哪个 host，回调就必须打到哪个 host；反代后面 `url_for` 拿到的 host 可能和配置的回调地址不同，
@@ -65,7 +65,7 @@
   （例如前端用表单 POST 把 access token 带过去）；桌面端怎么打开授权页没核实过，改之前先看那一边
 
 **实测证据**：`tests/test_state_binding.py` 7 条（TestClient 真请求，换 token 那一步打桩成抛哨兵异常）；
-三处变异 —— 回调去掉 `require_state_cookie` → 「没有 cookie」「别人的 state」两条红；认领不看 NX 结果 →
+三处变异 —— 回调去掉 cookie 比对 → 「没有 cookie」「别人的 state」两条红；认领不看 NX 结果 →
 「ticket 只能用一次」红；authorize 不下发 cookie → 三条红。⚠️ **真浏览器 + 真 OAuth 应用还没跑过**：
 顶层跳转能设 Lax cookie、回调能带上，是浏览器规范保证的行为，但这里没有亲眼看到过。
 
@@ -83,7 +83,7 @@
 - 🔴 **吞异常之前必须 `await db.rollback()`**：处理函数跑在依赖的 exit stack **里面**（fastapi 0.141 `routing.request_response`），
   异常被吞掉后 `CurrentSessionTransaction` 看到的是正常返回、照样 commit —— 抛错之前写了一半的东西会被提交
 - ⚠️ 落地页**不能挂在 `_guest` 下面**：绑定失败也落到这里，发起绑定的人是已登录的，`_guest` 守卫会把他踢回工作台，错误被静默吞掉
-- ⚠️ `dependencies` 里抛的（`require_state_cookie` 403、限流 429、换 token 失败）不经过这个 `try`，仍然是 JSON —— 那几条是攻击 / 异常路径，没改
+- ⚠️ `dependencies` 里抛的（限流 429、GitHub / Google 换 token 失败）不经过这个 `try`，仍然是 JSON。state cookie 对不上那条原来也在这里，复查后改成 302（见文末）
 
 **实测证据**：`tests/test_state_binding.py::test_rejected_login_goes_back_to_the_frontend_with_the_reason`（TestClient 真请求，
 换 token / 拉用户信息打桩）；变异 —— github 回调的 `except` 改成 `except KeyboardInterrupt` → 当场红，响应体正是上面那页 403 JSON。
@@ -227,3 +227,19 @@ oauth2 全部 49 条 + 会话撤销 / 用户快照 / i18n 共 64 条绿。
   原来都是 API 域名上的一页 JSON / 500
 - 回调限流从 5 次 / 分钟（照抄 GitHub）放到 120：企业的人共用出口 IP，早上一起登录就是一片 429
 - `issuer#sub` 超过 `sid` 列宽（256）当场拒绝，不等到提交时撞库
+
+## 🔴 OIDC 合并后复查：回调还有三个出口会停在 API 域名的 JSON 上（硬纪律 9）
+
+| 症状 | 根因 | 修法 |
+|---|---|---|
+| IdP 给的 `picture` 是相对地址（`/avatars/u.png`）→ 422 JSON；`preferred_username` / `name` 80 个字符 → 400 JSON（「提交的内容超出了该字段允许的长度」） | 第三方资料原样进 `AddOAuth2UserParam`（`avatar: HttpUrl`）和 `sys_user`（用户名 / 昵称 64、头像 256）。ValidationError / DataError 不是业务异常，回调的 `except errors.BaseExceptionError` 接不住。已绑定用户同步头像那一支也是原样写 | `profile.py`：头像只收 ≤256 的绝对 http(s)，别的当没给；用户名 / 昵称截到 64，撞名的 `_xxxxx` 候选先把原名截到 58。`oidc.to_user` 和 `oauth2_service.login` 两处都过（后者兜 GitHub / Google）。三个回调再接 `UNEXPECTED_CALLBACK_ERRORS`（ValidationError · SQLAlchemyError），`log.exception` 后 302 回登录页（`error.oauth2.callback_failed`） |
+| state cookie 过期（在 IdP 那边停了超过 `OAUTH2_STATE_EXPIRE_SECONDS`）/ 没有 / 对不上 → 403 JSON | `require_state_cookie` 是 `dependencies` 里抛的，不经过回调的 try。上面那节把它算成「攻击路径」，但 cookie 过期是正常用户也会走到的 | 改成 `state_cookie_matches()` 返回布尔：OIDC 在处理函数第一行看；GitHub / Google 换成 `BoundStateCallback` 依赖（先比 cookie、对得上才交给 `FastAPIOAuth20` 换 token，对不上返回 None）。对不上 302 回登录页、**不清 cookie**（可能属于这个浏览器另一次还没回来的授权），照旧不去第三方换 token |
+| IdP 撤掉的签名钥匙（kid 不变）一直被信任到进程重启；IdP 挂了时每点一次「企业账号登录」都去连一次发现文档 | JWKS 只在遇到不认识的 kid 时重拉；发现文档失败不缓存；authorize 没限流 | JWKS 15 分钟过期（`JWKS_TTL_SECONDS`）；发现文档失败记 30 秒；authorize 按 IP 120 次 / 分钟。缓存的时钟是 `oidc._now()`（测试打桩它，不动全局 `time.monotonic`） |
+
+⚠️ 限流 429 和「用户在 GitHub 点了取消」（`FastAPIOAuth20` 抛的 `OAuth20AuthorizeCallbackError`）仍然是 JSON，没改。
+
+**实测证据**（2026-12-11，PG 私有库）：修之前红的 —— `test_auto_register.py` 新增 7 条（5 组资料 · 撞名后缀 · 已有用户头像），
+报的正是 `StringDataRightTruncationError: value too long for type character varying(64)` / `(256)` 和 `AddOAuth2UserParam avatar … relative URL without a base`；
+`test_oidc.py` 新增 14 条，回调那两组红在 `{"code":422,…}` / `{"code":400,"msg":"提交的内容超出了该字段允许的长度"}` / `{"code":403,…授权请求不是从这个浏览器发起的}`，
+JWKS / 发现文档缓存 / 限流三条红在没有 TTL / 每次都重拉 / 没有 `RateLimiter`。`test_state_binding.py` 原来断言 403 的两条改成断言 302 + 没走到换 token。
+oauth2 全部 103 条绿。⚠️ 真 IdP 没重跑；`BoundStateCallback` 在 GitHub / Google 真应用上没跑过（只有 TestClient）。

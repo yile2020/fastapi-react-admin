@@ -197,6 +197,21 @@ def test_an_overlong_name_and_odd_token_counts_still_get_written(
     assert (row['prompt_tokens'], row['completion_tokens']) == (None, None), row
 
 
+def test_token_counts_beyond_a_32_bit_column_are_dropped_not_left_pending(
+    client: TestClient, token_headers: dict[str, str], login: Login, uid: Uid, sent: list[int], engine: Any, data: Any
+) -> None:
+    """🔴 `wf_ai_review.prompt_tokens` / `completion_tokens` 是 32 位 Integer：2**31 是非负整数、原来照记，
+    写结论时溢出 —— 那一步不在 try 里，这一行停在 pending 直到 10 分钟超时（合并后复查）"""
+    _define(client, token_headers, 'PYTEST_PORT_HUGE', _flow(uid))
+    pk = _start(client, login, 'PYTEST_PORT_HUGE')
+    engine(ReviewOutcome(verdict='attention', prompt_tokens=2**31, completion_tokens=2**31 - 1))
+    data(0, 0)
+    assert _after(sent[-1]) == 'attention'
+    row = _row(pk)
+    assert row['status'] == 'done', row
+    assert (row['prompt_tokens'], row['completion_tokens']) == (None, 2**31 - 1), row
+
+
 def test_a_reviewer_that_cannot_even_be_built_fails_on_the_spot(
     client: TestClient,
     token_headers: dict[str, str],

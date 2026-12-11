@@ -34,7 +34,7 @@ from sqlalchemy import exists, func, select, update
 
 from backend.common.exception import errors
 from backend.common.i18n import t
-from backend.common.llm.config import LlmNotConfiguredError, configured_client
+from backend.common.llm.config import LlmNotConfiguredError, call_timeout, configured_client
 from backend.common.log import log
 from backend.plugin.workflow.enums import PERM_MONITOR, PERM_REASSIGN, PERM_TERMINATE, InstanceStatus
 from backend.plugin.workflow.model import WfActionRecord, WfAiReview, WfDefinition, WfInstance
@@ -52,12 +52,19 @@ if TYPE_CHECKING:
 TASK_NAME = 'workflow.ai_review'
 #: `pending` 超过这么久就当失败（任务丢了 / worker 没起）。不然界面会一直显示「预审中」（硬纪律 9）
 PENDING_TIMEOUT = timedelta(minutes=10)
-#: 一次预审最多等模型多久（任务外层是 300 秒）
-MODEL_TIMEOUT_SECONDS = 240
+#: 一次预审最多等模型多久的硬顶（任务外层是 300 秒，还要给读附件留 `ATTACHMENT_TIMEOUT_SECONDS`）
+MODEL_TIMEOUT_CAP = 240
 #: 读附件最多多久。🔴 和上一个加起来要小于任务外层的 300 秒：原来读附件（下载 + 抽文字）不在任何内层超时里，
 #: 附件慢的时候外层先到点、整个协程被取消（`CancelledError` 不是 `Exception`，接不住），这一行停在 pending 上，
 #: 要等 `PENDING_TIMEOUT` 才显示超时，自动同意也不会跑。⚠️ 超时只是不等了，线程里正在抽的那份文件照样跑完
 ATTACHMENT_TIMEOUT_SECONDS = 50
+
+
+def model_timeout() -> float:
+    """跟着 `LLM_TIMEOUT` × (重试 + 1) 走（`call_timeout`），不超过 `MODEL_TIMEOUT_CAP`"""
+    return call_timeout(cap=MODEL_TIMEOUT_CAP)
+
+
 #: 给模型的字段值截断长度。一个多行文本塞几万字进去，费用和延迟都失控
 _MAX_VALUE_CHARS = 2000
 _SKIP_TYPES = {'description'}
@@ -401,7 +408,7 @@ async def run_review(session_factory: Callable[[], Any], review_id: int) -> str:
             # 等审核端之前把连接还回池：读材料时会话已经 autobegin，不收掉的话事务和连接一直开到模型回来（最多 240 秒）
             await _no_tx(db)
             # 比任务外层的 `with_timeout(300)` 早：外层一超时整个协程被取消，这一行就停在 pending 上
-            outcome = await asyncio.wait_for(reviewer.review(material), timeout=MODEL_TIMEOUT_SECONDS)
+            outcome = await asyncio.wait_for(reviewer.review(material), timeout=model_timeout())
             out = accept_outcome(outcome, field_ids)
         except Exception as e:
             log.warning(f'AI 预审失败（review={review_id}）：{e!s}')
@@ -447,9 +454,18 @@ def _reviewer_name(reviewer: Reviewer | None) -> str | None:
     return str(name)[:128] if name else None
 
 
+#: `wf_ai_review.prompt_tokens` / `completion_tokens` 是 32 位 Integer
+_TOKEN_COLUMN_MAX = 2**31 - 1
+
+
 def _token_count(value: Any) -> int | None:
-    """token 数也是审核端给的，不是非负整数就不记（同上：写库失败 = 卡在 pending）"""
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+    """token 数也是审核端给的，不是放得进列的非负整数就不记（同上：写库失败 = 卡在 pending）
+
+    🔴 上界也要管：2**31 是非负整数，原来照记，写结论时 int32 溢出 —— 那一步不在 try 里
+    """
+    if not isinstance(value, int) or isinstance(value, bool):
+        return None
+    return value if 0 <= value <= _TOKEN_COLUMN_MAX else None
 
 
 async def _no_tx(db: AsyncSession) -> None:
