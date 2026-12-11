@@ -618,7 +618,9 @@ class Settings(BaseSettings):
     LLM_BASE_URL: str = ''
     LLM_API_KEY: str = ''
     LLM_MODEL: str = ''
-    LLM_TIMEOUT: int = 120  # 单次请求超时（秒）
+    # 单次请求超时（秒）。审批 AI 功能外面那层等待按 (LLM_MAX_RETRIES + 1) × 它推出来，另有各自的硬顶
+    # （填单 290 · 设计器每轮 145 · 预审 240，见 common/llm/config.py: call_timeout）
+    LLM_TIMEOUT: int = 120
     # 内网网关自签证书时关掉；代理走不走看部署位置，配错的表现都是纯超时（见 common/llm/client.py 模块注释）
     LLM_VERIFY_SSL: bool = True
     LLM_USE_PROXY: bool = False

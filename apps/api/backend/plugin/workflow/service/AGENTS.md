@@ -91,3 +91,13 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 往前拨时用了裸 `text()` —— [tests 分册](../../../tests/AGENTS.md)「测试里用 `text()` 写带时区的时间」那个坑，偏移被丢、「31 分钟前」存成了八小时之后。
 判定本身没问题（两边都是带时区的 datetime，ORM 读写），改成走 Core 写。同一个文件里另一条超时测试走的是 `handle_timeouts(now=...)`，一直绿。
 「只隔离一个方向」（服务身份走普通用户的判法）**没打红，是纵深**：它没有角色，`perm=None` 的工具对它也不可见，见 [MCP gateway 分册](../../mcp/gateway/AGENTS.md)。
+
+## 🔴 token 数还要管上界：2**31 照记，写结论时溢出、停在 pending（合并后复查）
+
+**症状**：审核端报了一个 ≥ 2**31 的 token 数，预审一直显示「预审中」，10 分钟后变「超时」，自动同意也不跑。
+**根因**：`_token_count` 只拒负数 / 布尔 / 非整数；`wf_ai_review.prompt_tokens` / `completion_tokens` 是 32 位 `Integer`，
+`_finish` 写结论那一步不在 try 里，int32 溢出没人接 —— 同上面「名字不截」那一类。`review_engine_service`（外部引擎的结论）也用这个函数。
+**修法**：上界 `_TOKEN_COLUMN_MAX = 2**31 - 1`，超过当没报（`None`）。
+**实测证据**（2026-12-11，PG 私有库）：`test_ai_reviewer_port.py::test_token_counts_beyond_a_32_bit_column_are_dropped_not_left_pending`，
+修之前红在 `asyncpg.exceptions.DataError: invalid input for query argument $6: 2147483648 (value out of int32 range)`；
+`2**31 - 1` 那一半照记（边界对照）。

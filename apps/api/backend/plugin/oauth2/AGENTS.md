@@ -227,3 +227,19 @@ oauth2 全部 49 条 + 会话撤销 / 用户快照 / i18n 共 64 条绿。
   原来都是 API 域名上的一页 JSON / 500
 - 回调限流从 5 次 / 分钟（照抄 GitHub）放到 120：企业的人共用出口 IP，早上一起登录就是一片 429
 - `issuer#sub` 超过 `sid` 列宽（256）当场拒绝，不等到提交时撞库
+
+## 🔴 OIDC 合并后复查：回调还有三个出口会停在 API 域名的 JSON 上（硬纪律 9）
+
+| 症状 | 根因 | 修法 |
+|---|---|---|
+| IdP 给的 `picture` 是相对地址（`/avatars/u.png`）→ 422 JSON；`preferred_username` / `name` 80 个字符 → 400 JSON（「提交的内容超出了该字段允许的长度」） | 第三方资料原样进 `AddOAuth2UserParam`（`avatar: HttpUrl`）和 `sys_user`（用户名 / 昵称 64、头像 256）。ValidationError / DataError 不是业务异常，回调的 `except errors.BaseExceptionError` 接不住。已绑定用户同步头像那一支也是原样写 | `profile.py`：头像只收 ≤256 的绝对 http(s)，别的当没给；用户名 / 昵称截到 64，撞名的 `_xxxxx` 候选先把原名截到 58。`oidc.to_user` 和 `oauth2_service.login` 两处都过（后者兜 GitHub / Google）。三个回调再接 `UNEXPECTED_CALLBACK_ERRORS`（ValidationError · SQLAlchemyError），`log.exception` 后 302 回登录页（`error.oauth2.callback_failed`） |
+| state cookie 过期（在 IdP 那边停了超过 `OAUTH2_STATE_EXPIRE_SECONDS`）/ 没有 / 对不上 → 403 JSON | `require_state_cookie` 是 `dependencies` 里抛的，不经过回调的 try。上面那节把它算成「攻击路径」，但 cookie 过期是正常用户也会走到的 | 改成 `state_cookie_matches()` 返回布尔：OIDC 在处理函数第一行看；GitHub / Google 换成 `BoundStateCallback` 依赖（先比 cookie、对得上才交给 `FastAPIOAuth20` 换 token，对不上返回 None）。对不上 302 回登录页、**不清 cookie**（可能属于这个浏览器另一次还没回来的授权），照旧不去第三方换 token |
+| IdP 撤掉的签名钥匙（kid 不变）一直被信任到进程重启；IdP 挂了时每点一次「企业账号登录」都去连一次发现文档 | JWKS 只在遇到不认识的 kid 时重拉；发现文档失败不缓存；authorize 没限流 | JWKS 15 分钟过期（`JWKS_TTL_SECONDS`）；发现文档失败记 30 秒；authorize 按 IP 120 次 / 分钟。缓存的时钟是 `oidc._now()`（测试打桩它，不动全局 `time.monotonic`） |
+
+⚠️ 限流 429 和「用户在 GitHub 点了取消」（`FastAPIOAuth20` 抛的 `OAuth20AuthorizeCallbackError`）仍然是 JSON，没改。
+
+**实测证据**（2026-12-11，PG 私有库）：修之前红的 —— `test_auto_register.py` 新增 7 条（5 组资料 · 撞名后缀 · 已有用户头像），
+报的正是 `StringDataRightTruncationError: value too long for type character varying(64)` / `(256)` 和 `AddOAuth2UserParam avatar … relative URL without a base`；
+`test_oidc.py` 新增 14 条，回调那两组红在 `{"code":422,…}` / `{"code":400,"msg":"提交的内容超出了该字段允许的长度"}` / `{"code":403,…授权请求不是从这个浏览器发起的}`，
+JWKS / 发现文档缓存 / 限流三条红在没有 TTL / 每次都重拉 / 没有 `RateLimiter`。`test_state_binding.py` 原来断言 403 的两条改成断言 302 + 没走到换 token。
+oauth2 全部 103 条绿。⚠️ 真 IdP 没重跑；`BoundStateCallback` 在 GitHub / Google 真应用上没跑过（只有 TestClient）。

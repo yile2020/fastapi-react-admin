@@ -120,7 +120,7 @@ def test_a_real_timeout_shows_up_as_a_failure_with_a_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """真实网络上的超时：落成 failed，原因是「模型太久没有返回」而不是空白"""
-    monkeypatch.setattr(ai_review_service, 'MODEL_TIMEOUT_SECONDS', 0.01)
+    monkeypatch.setattr(ai_review_service, 'model_timeout', lambda: 0.01)
     _setup(client, token_headers, uid, 'PYTEST_AI_REAL_TIMEOUT')
     pk = _start(client, login, 'PYTEST_AI_REAL_TIMEOUT')
     assert _run(sent[0]) == 'failed'

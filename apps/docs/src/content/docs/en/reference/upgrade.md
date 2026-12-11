@@ -93,7 +93,7 @@ Chat is removed as a whole, with no new endpoint to run alongside it, so its int
 
 **1. Web chat and model credentials are gone, and chat history is not migrated.** The full-page chat under "AI assistant → Chat", the side drawer in the top bar and the "Model credentials" page were removed, along with the `/api/v1/ai/chat`, `/api/v1/ai/conversations` and `/api/v1/ai/providers` endpoints. This release's migration drops the `ai_conversation`, `ai_message` and `ai_provider` tables and their menus and permission codes: **conversations and model keys in the database are gone after the upgrade**, so export anything you want to keep first. Downgrading doesn't bring them back; only the pre-upgrade backup does.
 
-**2. The approval workflow's AI features read their model from `.env`.** AI pre-review, form filling and one-sentence definition generation used the default model under "Model credentials". From 1.3.0 they read three settings instead (an OpenAI-compatible endpoint with `/v1` in the URL; it can point straight at the agent hub's model gateway):
+**2. (Breaking) The approval workflow's AI features read their model from `.env` and no longer fall back to the AI plugin's model provider.** AI pre-review, form filling and one-sentence definition generation used the default model under "Model credentials". From 1.3.0 they read three settings instead, **with no fallback**: if you upgrade without setting them, these three features stop working with "No model is configured yet". Admins must copy the settings into the `LLM_*` keys during the upgrade (an OpenAI-compatible endpoint with `/v1` in the URL; it can point straight at the agent hub's model gateway):
 
 ```bash
 LLM_BASE_URL='https://api.deepseek.com/v1'
@@ -102,6 +102,8 @@ LLM_MODEL='deepseek-chat'
 ```
 
 Put them in `.env.server` (for a fork's dev environment, `apps/api/backend/.env`); api and the workers mount the same file. Until they are set these features say "No model is configured yet"; nothing else is affected. Values from "Model credentials" are not copied over automatically: **note the base URL and model name before upgrading** (that table is dropped, see point 1); the UI only ever shows API keys masked, so get the key again from the provider's console.
+
+Optional: `LLM_TIMEOUT` (timeout of a **single** request, default 120 seconds) and `LLM_MAX_RETRIES` (retries before any output arrives, default 1). The outer wait of these three features is derived as (retries + 1) × the single-request timeout, capped per feature: form filling 290 seconds, one-sentence generation 145 seconds per round (two rounds fit nginx's 300 seconds), pre-review 240 seconds (the pre-review task has 300 seconds in total). Anything configured above the cap is not waited for.
 
 **3. Setting keys renamed; the old ones keep working until 2.0.** The MCP keys moved from `AI_*` to `MCP_*`. When a new key isn't set, its old key still applies, and a startup warning lists the old keys in use; it's worth renaming them during this upgrade.
 
