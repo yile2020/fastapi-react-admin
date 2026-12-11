@@ -1,7 +1,7 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
-from fastapi_oauth20 import FastAPIOAuth20, GoogleOAuth20
+from fastapi_oauth20 import GoogleOAuth20
 from pyrate_limiter import Duration, Rate
 from starlette.responses import RedirectResponse
 
@@ -13,13 +13,16 @@ from backend.database.db import CurrentSessionTransaction
 from backend.plugin.oauth2.enums import UserSocialType
 from backend.plugin.oauth2.service.oauth2_service import oauth2_service
 from backend.plugin.oauth2.state_binding import (
+    UNEXPECTED_CALLBACK_ERRORS,
+    BoundStateCallback,
     authorize_redirect,
     authorize_url,
+    callback_crashed,
     callback_failed,
     clear_state_cookie,
     login_redirect_url,
     profile_security_url,
-    require_state_cookie,
+    state_not_bound_redirect,
 )
 from backend.plugin.oauth2.utils import google_email_verified
 from backend.utils.limiter import RateLimiter
@@ -44,19 +47,21 @@ async def google_oauth2_authorize(request: Request, ticket: str | None = None) -
     '/callback',
     summary='google 授权自动重定向',
     description='google 授权后，自动重定向到当前地址并获取用户信息，通过用户信息自动创建系统用户',
-    # require_state_cookie 必须排在前面：先比对 cookie，对不上就不去第三方换 token（#227）
-    dependencies=[Depends(require_state_cookie), Depends(RateLimiter(Rate(5, Duration.MINUTE)))],
+    dependencies=[Depends(RateLimiter(Rate(5, Duration.MINUTE)))],
 )
 async def google_oauth2_callback(  # ruff:ignore[missing-return-type-undocumented-public-function]
     db: CurrentSessionTransaction,
     request: Request,
     response: Response,
     background_tasks: BackgroundTasks,
+    # 先比对 state cookie、对得上才去第三方换 token（#227）；对不上（含 cookie 过期）302 回前端，不是一页 403 JSON
     oauth2: Annotated[
-        FastAPIOAuth20,
-        Depends(FastAPIOAuth20(google_client, redirect_uri=settings.OAUTH2_GOOGLE_REDIRECT_URI)),
+        tuple[dict[str, Any], str | None] | None,
+        Depends(BoundStateCallback(google_client, redirect_uri=settings.OAUTH2_GOOGLE_REDIRECT_URI)),
     ],
 ):
+    if oauth2 is None:
+        return state_not_bound_redirect()
     token_data, state = oauth2
     access_token = token_data['access_token']
     user = await google_client.get_userinfo(access_token)
@@ -73,6 +78,8 @@ async def google_oauth2_callback(  # ruff:ignore[missing-return-type-undocumente
         )
     except errors.BaseExceptionError as exc:
         return await callback_failed(request, db, exc)
+    except UNEXPECTED_CALLBACK_ERRORS as exc:
+        return await callback_crashed(request, db, exc, source=UserSocialType.google.value)
 
     # 绑定 / 重新验证身份（#402）：回个人中心的「安全」页（两块都在那里）
     if data is None:

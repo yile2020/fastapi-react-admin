@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { clampZoom, fileNameOf, fitZoom, stepZoom, wrapIndex } from "./image-preview-state"
+import { clampZoom, downloadLinkProps, fileNameOf, fitZoom, stepZoom, wrapIndex } from "./image-preview-state"
 
 describe("看图浮层 · 缩放", () => {
   it("按档位放大缩小，不在档位上时往对的方向走", () => {
@@ -38,5 +38,22 @@ describe("看图浮层 · 翻页与下载名", () => {
     expect(fileNameOf("/uploads/2026/12/09/branch_68f8.png")).toBe("branch_68f8.png")
     expect(fileNameOf("/uploads/a/%E5%9B%BE.png?x=1")).toBe("图.png")
     expect(fileNameOf("/uploads/")).toBe("image")
+  })
+})
+
+describe("看图浮层 · 下载按钮", () => {
+  const origin = "https://admin.example.com"
+
+  it("同源的图（相对地址 / 本站绝对地址 / blob / data）走 download", () => {
+    for (const src of ["/uploads/2026/12/a.png", "uploads/a.png", `${origin}/uploads/a.png`, "blob:https://admin.example.com/1", "data:image/png;base64,AAAA"]) {
+      expect(downloadLinkProps(src, origin), src).toEqual({ download: fileNameOf(src) })
+    }
+    expect(downloadLinkProps("/uploads/a.png", origin, "发票.png")).toEqual({ download: "发票.png" })
+  })
+
+  it("跨源的图不给 download：浏览器会忽略它、把整个应用标签页导航走 —— 改成新标签页打开", () => {
+    for (const src of ["https://cdn.other.com/a.png", "//cdn.other.com/a.png", "http://admin.example.com/a.png"]) {
+      expect(downloadLinkProps(src, origin), src).toEqual({ target: "_blank", rel: "noopener noreferrer" })
+    }
   })
 })

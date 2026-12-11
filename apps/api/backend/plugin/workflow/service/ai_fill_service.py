@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from backend.common.exception import errors
 from backend.common.i18n import t
+from backend.common.llm.config import call_timeout
 from backend.common.log import log
 from backend.plugin.workflow.engine.form import normalize_value, start_editable_fields
 from backend.plugin.workflow.engine.schema import COLUMN_TYPES
@@ -37,7 +38,15 @@ from backend.utils.doc_text import extract_text
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-ROUND_TIMEOUT = 90
+#: 一次填单最多等模型多久的硬顶：同步请求，要落在 nginx 的 300 秒之内（`apps/web/nginx.conf`）
+ROUND_TIMEOUT_CAP = 290
+
+
+def round_timeout() -> float:
+    """跟着 `LLM_TIMEOUT` × (重试 + 1) 走（`call_timeout`），不再写死 90 秒"""
+    return call_timeout(cap=ROUND_TIMEOUT_CAP)
+
+
 #: 粘贴的文字、从文件里读出来的文字，各最多给模型多少字
 MAX_TEXT = 4000
 MAX_FILE_TEXT = 8000
@@ -193,7 +202,7 @@ async def fill(
     error: str | None = None
     reply: dict[str, Any] | None = None
     try:
-        out, usage = await asyncio.wait_for(complete(client, build_messages(fillable, parts, today)), ROUND_TIMEOUT)
+        out, usage = await asyncio.wait_for(complete(client, build_messages(fillable, parts, today)), round_timeout())
         if not out.strip():
             # 实测：内网网关上的 DeepSeek-V3.2 收到图片时回的是空串（连 usage 都没有），不报错
             has_image = any(p['kind'] == 'image' for p in parts)

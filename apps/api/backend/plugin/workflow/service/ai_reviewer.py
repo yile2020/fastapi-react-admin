@@ -52,7 +52,7 @@ class Reviewer(Protocol):
     失败语义：
     - 直接抛异常就行，业务这边统一记成 `failed`：`ai_review_service._ReviewError(key)` 存语言包 key、
       按查看人的语言翻；`TimeoutError` 记成 `model_timeout`；其它异常存它的 `msg` / 原文（截 512 字）
-    - 超时由业务这边控制（`MODEL_TIMEOUT_SECONDS`），审核端不用自己再套一层
+    - 超时由业务这边控制（`ai_review_service.model_timeout()`），审核端不用自己再套一层
     """
 
     model: str | None

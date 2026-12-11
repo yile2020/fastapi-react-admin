@@ -268,7 +268,7 @@ def test_a_real_role_id_from_the_list_is_kept(client: TestClient, token_headers:
 def test_a_model_that_hangs_fails_visibly(
     client: TestClient, token_headers: dict[str, str], model: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ai_design_service, 'ROUND_TIMEOUT', 0.2)
+    monkeypatch.setattr(ai_design_service, 'round_timeout', lambda: 0.2)
     pk = _definition(client, token_headers, 'PYTEST_AID_SLOW')
     model(PURCHASE, delay=2)
     res = _generate(client, token_headers, pk)

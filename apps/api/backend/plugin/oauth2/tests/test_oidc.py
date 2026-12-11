@@ -359,3 +359,121 @@ def test_an_unreachable_idp_on_authorize_goes_back_to_the_login_page(
     location = urlparse(res.headers['location'])
     assert f'{location.scheme}://{location.netloc}{location.path}' == settings.OAUTH2_FRONTEND_LOGIN_REDIRECT_URI
     assert parse_qs(location.query)['error'][0]
+
+
+# ─── 评审补的（合并后复查）────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize('picture', ['/avatars/u.png', 'avatars/u.png', '//cdn.test/u.png', 'javascript:alert(1)', 42])
+def test_to_user_drops_a_picture_that_is_not_an_absolute_http_url(picture: Any) -> None:
+    user, _ = oidc.to_user({'sub': '10001'}, {'sub': '10001', 'picture': picture})
+    assert user['avatar_url'] is None
+
+
+def test_to_user_keeps_an_absolute_picture_and_clips_long_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, 'OAUTH2_OIDC_USERNAME_CLAIM', 'preferred_username')
+    monkeypatch.setattr(settings, 'OAUTH2_OIDC_NICKNAME_CLAIM', 'name')
+    info = {'sub': '10001', 'picture': 'https://cdn.test/u.png', 'preferred_username': 'u' * 80, 'name': 'n' * 80}
+    user, _ = oidc.to_user({'sub': '10001'}, info)
+    assert user['avatar_url'] == 'https://cdn.test/u.png'
+    assert user['username'] == 'u' * 64
+    assert user['nickname'] == 'n' * 64
+
+
+@pytest.mark.parametrize('kind', ['validation', 'database'])
+def test_an_unexpected_error_after_the_idp_still_goes_back_to_the_login_page(
+    idp: FakeIdp, fresh_cookies: TestClient, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """🔴 回调是顶层跳转：业务异常之外的错（pydantic 校验 / 写库）原来漏出去，停在 API 域名的一页 JSON 上"""
+    from pydantic import BaseModel, HttpUrl
+    from sqlalchemy.exc import DataError
+
+    from backend.plugin.oauth2.api.v1 import oidc as oidc_api
+
+    class _Avatar(BaseModel):
+        avatar: HttpUrl
+
+    async def crash(**_: Any) -> Any:  # ruff:ignore[unused-async]
+        if kind == 'validation':
+            _Avatar(avatar='/relative.png')  # type: ignore[arg-type]
+        raise DataError('INSERT INTO sys_user ...', {}, Exception('value too long for type character varying(64)'))
+
+    monkeypatch.setattr(oidc_api.oauth2_service, 'login_or_binding', crash)
+    state, _ = _authorize(fresh_cookies)
+    idp.id_token = idp.sign(nonce=oidc.nonce_for(state))
+    res = _callback(fresh_cookies, state)
+    assert res.status_code in {302, 307}, res.text
+    location = urlparse(res.headers['location'])
+    assert f'{location.scheme}://{location.netloc}{location.path}' == settings.OAUTH2_FRONTEND_LOGIN_REDIRECT_URI
+    assert parse_qs(location.query)['error'][0]
+
+
+@pytest.mark.parametrize('cookie', ['missing', 'other'])
+def test_a_missing_or_foreign_state_cookie_goes_back_to_the_login_page_without_exchanging(
+    idp: FakeIdp, fresh_cookies: TestClient, cookie: str
+) -> None:
+    """state cookie 过期（在 IdP 那边停了超过 OAUTH2_STATE_EXPIRE_SECONDS）/ 不是这个浏览器发起的：
+    原来是依赖里抛 403，浏览器停在 API 域名的一页 JSON 上。照样不去 IdP 换 token"""
+    state, _ = _authorize(fresh_cookies)
+    fresh_cookies.cookies.clear()
+    if cookie == 'other':
+        fresh_cookies.cookies.set(STATE_COOKIE_KEY, 'someone-else', path=STATE_COOKIE_PATH)
+    res = _callback(fresh_cookies, state)
+    assert res.status_code in {302, 307}, res.text
+    location = urlparse(res.headers['location'])
+    assert f'{location.scheme}://{location.netloc}{location.path}' == settings.OAUTH2_FRONTEND_LOGIN_REDIRECT_URI
+    assert parse_qs(location.query)['error'][0]
+    assert idp.token_calls == [], 'cookie 对不上就不该去 IdP 换 token'
+
+
+def test_jwks_is_refetched_after_its_ttl_so_a_revoked_key_stops_being_trusted(
+    idp: FakeIdp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """原来 JWKS 只在遇到不认识的 kid 时重拉：IdP 撤掉的钥匙（kid 不变时）一直被信任到进程重启"""
+    now = [1000.0]
+    monkeypatch.setattr(oidc, '_now', lambda: now[0])
+    good = idp.sign(nonce=oidc.nonce_for('s1'))
+    _verify(good)
+    assert idp.fetched.count(idp.discovery['jwks_uri']) == 1
+
+    # IdP 把 k1 撤了、换成同一个 kid 的新钥匙
+    idp.key = _rsa()
+    idp.keys = [_jwk(idp.key, idp.kid)]
+    now[0] += oidc.JWKS_TTL_SECONDS - 1
+    _verify(good)  # TTL 之内照旧用缓存（不能每次登录都去拉）
+    assert idp.fetched.count(idp.discovery['jwks_uri']) == 1
+
+    now[0] += 2
+    with pytest.raises(errors.AuthorizationError):
+        _verify(good)
+    assert idp.fetched.count(idp.discovery['jwks_uri']) == 2
+
+
+def test_a_failing_discovery_is_cached_briefly(idp: FakeIdp, monkeypatch: pytest.MonkeyPatch) -> None:
+    """IdP 挂了时每次点「企业账号登录」都去连一次发现文档：authorize 没有限流时这就是一个打对方的放大器"""
+    now = [1000.0]
+    monkeypatch.setattr(oidc, '_now', lambda: now[0])
+    calls: list[str] = []
+
+    async def down(url: str, **_: Any) -> Any:  # ruff:ignore[unused-async]
+        calls.append(url)
+        raise httpx.ConnectError('connection refused')
+
+    monkeypatch.setattr(oidc, 'get_json', down)
+    for _ in range(3):
+        with pytest.raises(errors.AuthorizationError):
+            asyncio.run(oidc.discovery())
+    assert len(calls) == 1
+
+    now[0] += oidc.DISCOVERY_FAILURE_TTL_SECONDS + 1
+    monkeypatch.setattr(oidc, 'get_json', idp.get_json)
+    assert asyncio.run(oidc.discovery())['issuer'] == ISSUER
+
+
+def test_authorize_is_rate_limited() -> None:
+    from backend.plugin.oauth2.api.v1 import oidc as oidc_api
+    from backend.utils.limiter import RateLimiter
+
+    [endpoint] = [r for r in oidc_api.router.routes if getattr(r, 'path', None) == '/authorize']
+    calls = [d.call for d in endpoint.dependant.dependencies]  # type: ignore[attr-defined]
+    assert any(isinstance(c, RateLimiter) for c in calls)

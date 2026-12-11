@@ -33,6 +33,7 @@ from sqlalchemy import select
 from backend.app.admin.model import Role
 from backend.common.exception import errors
 from backend.common.i18n import t
+from backend.common.llm.config import call_timeout
 from backend.common.log import log
 from backend.plugin.workflow.engine.flow import index_nodes, validate_publish
 from backend.plugin.workflow.engine.schema import FlowModel, FormSchema
@@ -41,8 +42,15 @@ from backend.plugin.workflow.service.ai_assist import build_client, complete, ex
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-#: 一轮模型调用最多等多久。两轮（生成 + 修一轮）要落在 nginx 的 300 秒之内（`apps/web/nginx.conf`）
-ROUND_TIMEOUT = 90
+#: 一轮模型调用最多等多久的硬顶。两轮（生成 + 修一轮）要落在 nginx 的 300 秒之内（`apps/web/nginx.conf`）
+ROUND_TIMEOUT_CAP = 145
+
+
+def round_timeout() -> float:
+    """跟着 `LLM_TIMEOUT` × (重试 + 1) 走（`call_timeout`），不再写死 90 秒"""
+    return call_timeout(cap=ROUND_TIMEOUT_CAP)
+
+
 #: 给模型看的角色最多几个（按名称排序）
 _ROLE_LIMIT = 100
 #: 这些问题不回喂给模型：没配审批人是**预期**的（具体的人它不知道 ID，提示词让它留空），
@@ -266,7 +274,7 @@ async def generate(db: AsyncSession, *, definition_id: int, prompt: str, user_id
     try:
         for _ in range(2):
             rounds += 1
-            text, usage = await asyncio.wait_for(complete(client, messages), timeout=ROUND_TIMEOUT)
+            text, usage = await asyncio.wait_for(complete(client, messages), timeout=round_timeout())
             for k in tokens:
                 tokens[k] += (usage or {}).get(k) or 0
             candidate, unreadable = extract_json(text)

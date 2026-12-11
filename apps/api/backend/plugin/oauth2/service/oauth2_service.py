@@ -26,6 +26,7 @@ from backend.core.conf import settings
 from backend.database.redis import redis_client
 from backend.plugin.oauth2.crud.crud_user_social import user_social_dao
 from backend.plugin.oauth2.enums import UserSocialAuthType, UserSocialType
+from backend.plugin.oauth2.profile import NICKNAME_MAX_LENGTH, USERNAME_MAX_LENGTH, clean_avatar, clip
 from backend.plugin.oauth2.schema.user_social import CreateUserSocialParam
 from backend.plugin.oauth2.service.user_social_service import user_social_service
 from backend.utils.dynamic_config import load_login_config, load_session_config
@@ -50,8 +51,10 @@ async def _register_stranger(
         raise errors.AuthorizationError(msg=t('error.oauth2.auto_register_disabled', source=source.value))
     if not settings.OAUTH2_AUTO_REGISTER_ROLE:
         raise errors.AuthorizationError(msg=t('error.oauth2.auto_register_role_missing', role=''))
-    base_username = username or text_captcha(5)
-    username_candidates = [base_username, *[f'{base_username}_{text_captcha(5)}' for _ in range(10)]]
+    base_username = clip(username, USERNAME_MAX_LENGTH) or text_captcha(5)
+    # 带后缀的候选先把原名截短，留出 `_xxxxx` 的位置：不然撞名之后每个候选都超长
+    stem = base_username[: USERNAME_MAX_LENGTH - len('_xxxxx')]
+    username_candidates = [base_username, *[f'{stem}_{text_captcha(5)}' for _ in range(10)]]
     existing_users = await user_dao.get_all_by_usernames(db, username_candidates)
     existing_usernames = {user.username for user in existing_users}
     picked = next((candidate for candidate in username_candidates if candidate not in existing_usernames), None)
@@ -120,6 +123,9 @@ class OAuth2Service:
         :param avatar: 头像地址
         :return:
         """
+        # 第三方给什么都先收成本地列放得下的形状（`profile.py`）：新建用户和给已有用户同步头像都走这里
+        nickname = clip(nickname, NICKNAME_MAX_LENGTH)
+        avatar = clean_avatar(avatar)
         user_social = await user_social_dao.get_by_sid(db, sid, source.value)
         if user_social:
             sys_user = await user_dao.get(db, user_social.user_id)

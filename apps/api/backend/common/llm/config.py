@@ -1,9 +1,11 @@
 """按 `LLM_*` 配置建客户端（#511）。业务里「调一次模型」的功能都从这里取，不经过 AI 插件"""
 
-from backend.common.llm.client import OpenAICompatClient
+from backend.common.llm.client import OpenAICompatClient, _retry_delay
 from backend.core.conf import settings
 
 REQUIRED_KEYS = ('LLM_BASE_URL', 'LLM_API_KEY', 'LLM_MODEL')
+#: 外层超时在「每次请求都用满 `LLM_TIMEOUT`、重试之间的等待也等满」之外多留的余量（秒）
+CALL_SLACK_SECONDS = 5
 
 
 class LlmNotConfiguredError(Exception):
@@ -41,3 +43,15 @@ def configured_client() -> OpenAICompatClient:
         use_proxy=settings.LLM_USE_PROXY,
         max_retries=settings.LLM_MAX_RETRIES,
     )
+
+
+def call_timeout(*, cap: float) -> float:
+    """调用方套在「调一次模型」外面的超时：(LLM_MAX_RETRIES + 1) × LLM_TIMEOUT + 重试间隔 + 余量，不超过 `cap`
+
+    🔴 原来审批的填单 / 设计器 / 预审外面套的是写死的 90 / 90 / 240 秒：默认 120 秒的单次请求到 90 秒就被掐掉，
+    `LLM_TIMEOUT`（「单次请求超时」）和 `LLM_MAX_RETRIES` 在这三处都不是它写的意思（1.3.0 发版前复查）。
+    `cap` 是调用方自己的硬顶（nginx / Celery 任务的 300 秒）：配得再大，超过它的部分也等不到
+    """
+    retries = max(0, settings.LLM_MAX_RETRIES)
+    waits = sum(_retry_delay(attempt) for attempt in range(1, retries + 1))
+    return min(cap, max(1, settings.LLM_TIMEOUT) * (retries + 1) + waits + CALL_SLACK_SECONDS)
