@@ -14,7 +14,29 @@ from backend.app.admin.crud.crud_user import user_dao
 from backend.app.admin.model import User
 from backend.common.exception import errors
 from backend.common.security.data_scope import scoped_to_user
+from backend.core.conf import settings
 from backend.plugin.open.model import OpenApp
+
+
+def is_review_engine_client(client_id: str | None) -> bool:
+    """这份 MCP 凭据是不是配置点名的外部审核引擎（#517，`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`）。
+
+    网关按同一个判据把它认成服务身份（`plugin/mcp/gateway/auth.py: service_for_client`）
+    """
+    engine = settings.WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT.strip()
+    return bool(engine) and client_id == engine
+
+
+def check_review_engine_manageable(client_id: str | None, operator: Any) -> None:
+    """🔴 审核引擎凭据只有超管能发 / 改 / 停 / 换令牌 / 撤销 / 删（#517 评审）。
+
+    它读得到每一张等预审的单，而身份只认 `client_id` 这个字符串：配置里点名了一个还不存在的标识，
+    有 `mcp:client:add` 的非超管抢先建一份就成了审核引擎。原来借「允许代表超管」这个勾挡
+    （#314 那道闸让非超管设不了它），代价是点名一换，这份凭据就成了能代表超管的普通凭据。
+    现在它不带任何代表人的配置，这里按标识直接判
+    """
+    if is_review_engine_client(client_id) and not operator.is_superuser:
+        raise errors.ForbiddenError(msg='审核引擎凭据只有超级管理员能管理')
 
 
 async def check_mcp_grantable(db: AsyncSession, *, act_as: list[str], allow_superuser: bool, operator: Any) -> None:
@@ -58,6 +80,7 @@ async def guard_existing_mcp(db: AsyncSession, row: OpenApp, operator: Any) -> N
     """
     if not has_mcp(row):
         return
+    check_review_engine_manageable(row.mcp_client_id, operator)
     await check_mcp_grantable(
         db, act_as=json.loads(row.mcp_act_as or '[]'), allow_superuser=row.mcp_allow_superuser, operator=operator
     )

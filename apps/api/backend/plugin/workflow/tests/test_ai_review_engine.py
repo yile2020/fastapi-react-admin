@@ -116,13 +116,20 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 def creds(
     client: TestClient, token_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[dict[str, str]]:
-    """两份真实发出来的凭据，权限都开到最大（可代表任何人含超管、可写）：
-    一份被配置点名成审核引擎，一份是普通的。引擎那份的 act_as / allow_superuser 不该起任何作用"""
+    """两份真实发出来的凭据：一份被配置点名成审核引擎（不代表任何人：可代表的用户留空、不勾超管），
+    一份是普通的、权限开到最大（可代表任何人含超管、可写）。
+
+    🔴 配置要先点名、再发引擎那份：「可代表的用户」留空只对点名了的服务身份放行"""
     monkeypatch.setattr(settings, 'MCP_ENABLED', True)
+    monkeypatch.setattr(settings, 'WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT', _ENGINE)
     _purge()
     tokens = {}
-    for cid in (_ENGINE, _HUMAN):
-        body = {'name': cid, 'client_id': cid, 'act_as': ['*'], 'allow_superuser': True, 'allow_write': True}
+    bodies = {
+        _ENGINE: {'act_as': []},
+        _HUMAN: {'act_as': ['*'], 'allow_superuser': True, 'allow_write': True},
+    }
+    for cid, cfg in bodies.items():
+        body = {'name': cid, 'client_id': cid, **cfg}
         tokens[cid] = ok(client.post(_MGMT, headers=token_headers, json=body))['mcp_token']
     try:
         yield tokens
@@ -304,26 +311,43 @@ def test_engine_identity_sees_only_its_two_tools(client: TestClient, external: d
 
 
 def test_engine_credential_never_acts_as_a_user(client: TestClient, external: dict[str, str]) -> None:
-    """凭据上开了「任何人 + 超管」也没用：点名成审核引擎的那份不代表任何人"""
+    """点名成审核引擎的那份不代表任何人：带了 X-Acting-User 直接 400"""
     resp = _rpc(client, external[_ENGINE], 'tools/list', user='admin')
     assert resp.status_code == 400, resp.text
     assert '服务身份' in resp.json()['error']
 
 
-def test_engine_credential_must_be_issued_by_a_superuser(client: TestClient, external: dict[str, str]) -> None:
-    """🔴 点名的凭据不是超管发的（没勾「允许代表超管」，非超管也发得出这种）就不认：
-    不然配置里点名一个还不存在的 client_id，有发凭据权限的非超管抢先建一份就成了审核引擎"""
+@pytest.mark.parametrize(
+    ('column', 'value'),
+    [('mcp_allow_superuser', True), ('mcp_act_as', '["*"]'), ('mcp_act_as', '["admin"]')],
+    ids=['allow_superuser', 'act_as_star', 'act_as_admin'],
+)
+def test_engine_credential_with_acting_reach_is_refused(
+    client: TestClient, external: dict[str, str], column: str, value: Any
+) -> None:
+    """🔴 引擎凭据上带着「可代表的人 / 可代表超管」就不认：配置里的点名一清空或换掉，
+    它就成了一份能代表这些人的普通凭据（评审复现：点名清掉之后能以 admin 身份调 11 个工具）"""
 
-    async def downgrade(s: Any) -> None:
-        await s.execute(
-            text('UPDATE open_app SET mcp_allow_superuser = :f WHERE mcp_client_id = :c'), {'f': False, 'c': _ENGINE}
-        )
+    async def widen(s: Any) -> None:
+        await s.execute(text(f'UPDATE open_app SET {column} = :v WHERE mcp_client_id = :c'), {'v': value, 'c': _ENGINE})
         await s.commit()
 
-    _db(downgrade)
+    _db(widen)
     resp = _rpc(client, external[_ENGINE], 'tools/list')
     assert resp.status_code == 403, resp.text
-    assert '超级管理员' in resp.json()['error']
+    assert '审核引擎' in resp.json()['error']
+
+
+def test_engine_credential_cannot_be_saved_with_acting_reach(
+    client: TestClient, token_headers: dict[str, str], external: dict[str, str]
+) -> None:
+    """保存时就拦（连超管也不行）：存得进去的话，网关那道 403 要等对方调的时候才看得到"""
+    pk = next(i['id'] for i in ok(client.get(_MGMT, headers=token_headers))['items'] if i['client_id'] == _ENGINE)
+    for cfg in ({'act_as': ['admin']}, {'act_as': [], 'allow_superuser': True}):
+        body = {'name': _ENGINE, **cfg}
+        resp = client.put(f'{_MGMT}/{pk}', headers=token_headers, json=body)
+        assert resp.json()['code'] != 200, (cfg, resp.text)
+    assert _tools(client, external[_ENGINE]) == _TOOLS, '没存进去，引擎照常'
 
 
 def test_users_never_see_or_call_engine_tools(

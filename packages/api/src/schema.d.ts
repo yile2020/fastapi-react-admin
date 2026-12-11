@@ -5039,7 +5039,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -6175,7 +6175,7 @@ export interface components {
         EnableOpenAppMcpParam: {
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -6231,7 +6231,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -14349,7 +14349,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -14858,7 +14858,7 @@ export interface components {
         UpdateOpenAppMcpParam: {
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**

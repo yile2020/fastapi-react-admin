@@ -38,7 +38,13 @@ from backend.plugin.mcp.schema.mcp_client import (
 from backend.plugin.open.crud.crud_app import open_app_dao
 from backend.plugin.open.model import OpenApp
 from backend.plugin.open.service.app_service import ACCESS_KEY_PREFIX, never_had_open_api, require_open_perm
-from backend.plugin.open.service.mcp_guard import check_mcp_grantable, guard_existing_mcp, has_mcp
+from backend.plugin.open.service.mcp_guard import (
+    check_mcp_grantable,
+    check_review_engine_manageable,
+    guard_existing_mcp,
+    has_mcp,
+    is_review_engine_client,
+)
 
 
 async def _check(db: AsyncSession, *, act_as: list[str], tools: list[str] | None, allow_write: bool) -> None:
@@ -69,7 +75,20 @@ async def _check(db: AsyncSession, *, act_as: list[str], tools: list[str] | None
             )
 
 
-async def _check_new(db: AsyncSession, obj: McpAccessSchemaBase | AiMcpClientSchemaBase, operator: Any) -> None:
+async def _check_new(
+    db: AsyncSession, obj: McpAccessSchemaBase | AiMcpClientSchemaBase, operator: Any, *, client_id: str | None
+) -> None:
+    check_review_engine_manageable(client_id, operator)
+    if is_review_engine_client(client_id):
+        # 🔴 审核引擎是服务身份、不代表任何人（#517）：带着「可代表的人 / 可代表超管」的话，配置里的点名一清空或换掉，
+        # 它就成了一份能代表这些人的普通凭据。网关见到也不认（`gateway/auth.py`），这里在保存时就拦
+        if obj.act_as or obj.allow_superuser:
+            raise errors.RequestError(
+                msg='审核引擎凭据不代表任何用户：「可代表的用户」留空，也不要打开「允许代表超级管理员」'
+            )
+    elif not obj.act_as:
+        # 留空只给服务身份用；普通凭据一个人都不能代表，外部系统每次调用都是 403，看起来像「凭据坏了」
+        raise errors.RequestError(msg='至少填一个可代表的用户名（留空只用于配置点名的审核引擎凭据）')
     # 🔴 先查「够不够格」再查「存不存在」：反过来的话两句不同的报错就是一个按用户名探测范围外的人在不在的口子
     await check_mcp_grantable(db, act_as=obj.act_as, allow_superuser=obj.allow_superuser, operator=operator)
     await _check(db, act_as=obj.act_as, tools=obj.tools, allow_write=obj.allow_write)
@@ -139,7 +158,7 @@ class McpAccessService:
         # 应用编码是 `^[A-Z][A-Z0-9_]*$`，小写之后正好落在凭据标识的格式里
         client_id = obj.client_id or row.code.lower()
         await _ensure_client_id_free(db, client_id)
-        await _check_new(db, obj, operator)
+        await _check_new(db, obj, operator, client_id=client_id)
         row.mcp_client_id = client_id
         _apply(row, obj, enabled=obj.enabled)
         return _issue(row)
@@ -149,7 +168,7 @@ class McpAccessService:
         row = await _get_with_mcp(db, pk, missing='这个应用还没有开通 MCP')
         # 🔴 旧值、新值都要判（#372）：超管开的 MCP，非超管哪怕只是收窄也改不了
         await guard_existing_mcp(db, row, operator)
-        await _check_new(db, obj, operator)
+        await _check_new(db, obj, operator, client_id=row.mcp_client_id)
         _apply(row, obj, enabled=obj.enabled)
 
     @staticmethod
@@ -241,7 +260,7 @@ class LegacyMcpClientService:
     @staticmethod
     async def create(*, db: AsyncSession, obj: CreateAiMcpClientParam, operator: Any) -> IssuedAiMcpToken:
         await _ensure_client_id_free(db, obj.client_id)
-        await _check_new(db, obj, operator)
+        await _check_new(db, obj, operator, client_id=obj.client_id)
         row = OpenApp(
             name=obj.name,
             code=await code_for_client_id(db, obj.client_id),
@@ -266,7 +285,7 @@ class LegacyMcpClientService:
     async def update(*, db: AsyncSession, pk: int, obj: UpdateAiMcpClientParam, operator: Any) -> None:
         row = await _get_with_mcp(db, pk, missing='MCP 凭据不存在')
         await guard_existing_mcp(db, row, operator)
-        await _check_new(db, obj, operator)
+        await _check_new(db, obj, operator, client_id=row.mcp_client_id)
         # 名称 / 限流 / 备注在应用上，两种接入共用：旧接口改的就是应用的那一份。
         # 🔴 应用发过 SK 的话，那一份也是开放接口的（限流改成 1，对方的开放接口调用就开始 429）：
         # 真要改它，要 `open:app:edit`（同 `open_app_service.update`）；旧客户端原样带回不算改
@@ -274,7 +293,10 @@ class LegacyMcpClientService:
         if shared != (row.name, row.rate_per_minute, row.remark) and not never_had_open_api(row):
             require_open_perm(operator, 'open:app:edit')
         row.name, row.rate_per_minute, row.remark = shared
-        _apply(row, obj, enabled=obj.status == 1)
+        # 🔴 旧接口的 `status` 是「应用启用 且 MCP 启用」（`_legacy_view`），写回来却只能落到 MCP 开关上。
+        # 应用停用时旧客户端读到 0、原样带回，照写的话改个备注就把 MCP 永久关掉了 —— 只在和显示的不一样时才算改
+        shown = _legacy_view(row)['status']
+        _apply(row, obj, enabled=row.mcp_enabled if obj.status == shown else obj.status == 1)
 
     @staticmethod
     async def rotate(*, db: AsyncSession, pk: int, operator: Any) -> IssuedAiMcpToken:

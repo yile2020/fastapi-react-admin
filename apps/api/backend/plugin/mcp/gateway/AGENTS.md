@@ -16,6 +16,7 @@
 **修法**：`RunContext.user_present`（被代表的人此刻就在这个会话里亲手发话）。dispatcher 判
 `(开关 or not ctx.user_present) and not pre_approved`；只有网页对话（AI 插件 `chat_service` 的 `/stream`）置 `True`，
 MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的入口忘了设，结果是照样要确认，而不是悄悄放开写操作。
+（`chat_service` 和下面实测证据里那个对话持久化测试文件都随 #514 删了，这两处是历史记录。）
 
 ## 🔴 发凭据的人自己要够格：`allow_superuser` / `act_as` 的 `*` / 点名的人 / 换令牌（#314）
 
@@ -40,7 +41,7 @@ MCP 显式置 `False`。🔴 **默认 `False`（fail-closed）**：以后加的�
 新增一条走真实 MCP HTTP（开关关掉后 MCP 调 `dept_create` 仍只发确认令牌、库里没有部门），AI 插件 165 条全过。
 变异各打红：dispatcher 只看开关 → 2 条 · 新建不查 → 3 条 · 换令牌不查 → 1 条 · 范围查询改成 `bypass_data_scope` → 1 条 ·
 先查存在再查范围 → 1 条（两句报错对不上）。删除不查 → 1 条 · `chat_service` 不置 `user_present=True` → `test_ai_turn_persistence.py::test_web_chat_marks_the_user_present` 红
-（评审补的：第一版测试直接造 `RunContext`，这处装配没人守）。⚠️ 没打红的一处：改范围外那句报错的措辞（两种情况走的是同一行，
+（评审补的：第一版测试直接造 `RunContext`，这处装配没人守；**历史**：两个文件都随 #514 删了，现在没有「本人在场」的入口）。⚠️ 没打红的一处：改范围外那句报错的措辞（两种情况走的是同一行，
 改了一起变 —— 等价变异）。
 
 ## 🔴 凭据 `update` 旧值、新值都要过 `_check_grantable`（#372）
@@ -105,15 +106,21 @@ M2M 凭据在中枢模式下 `act_as` 基本就是 `*`，泄露一份就能冒�
 不许同时声明 `perm` / `mutating`），dispatcher **双向**隔离：服务工具对任何用户（含超管）不可见，服务身份只看得到自己的。
 
 - 哪份凭据是服务身份由配置点名（`WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`），**不往凭据表加列**（凭据管理在 #515 里挪位置）。
-  点名的凭据上 `act_as` / `allow_superuser` 不起代表人的作用；带 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人
-- 🔴 **但点名的凭据必须勾着 `allow_superuser`，否则 403**（评审翻出来的）：身份只认 `client_id` 这个字符串，配置里点名了一个还不存在的 ID，
-  有 `mcp:client:add` 的非超管抢先建一份就成了审核引擎、读得到每一张等预审的单。要求这个勾 = 借 #314 那道 `_check_grantable`：
-  非超管建不了、改不了、删不掉、换不了它的令牌。不加列就拿到「只有超管能管它」
+  带 `X-Acting-User` 直接 400 —— 一份凭据要么是服务、要么代表人
+- 🔴 **点名的凭据不能带任何代表人的配置**（`act_as` 非空或 `allow_superuser` → 网关 403、保存时 400）。
+  第一版反过来**要求**勾 `allow_superuser`，借 #314 那道 `_check_grantable` 拿到「只有超管能管它」。评审翻出来那是拿一个危险的开关当锁用：
+  配置里的点名一清空或换掉，这份凭据就成了能代表超管的普通凭据（复现过：以 admin 身份调 11 个工具）。
+  现在「只有超管能管」由 service 层按标识直接判：`plugin/open/service/mcp_guard.py: check_review_engine_manageable` ——
+  开通（含抢先建一份同名的）· 改 · 换令牌 · 撤销，以及应用本身的编辑 / 删除（`guard_existing_mcp` 里调它）。
+  ⚠️ 判的是**现在的**配置：点名之前就存在的同名凭据不知道谁拿过令牌，README 要求点名之后由超管换一次令牌
 - 审计 `user_id = 0`、`channel = mcp:<client_id>`（同 #521 之前 `conversation_id` 的占位做法）
 - ⚠️ 只去掉一个方向（服务身份照普通用户判）**测试不红**：它没有角色，连 `perm=None` 的 `system_whoami` 都过不了 `user_has_perm`。
   那是纵深，不是承重的那道 —— 哪天给「没有角色的人」放开 `perm=None` 的工具，就只剩双向隔离在挡
 
-**实测证据**（2026-12-10，PG 私有库）：`plugin/workflow/tests/test_ai_review_engine.py` 走真实网关，两份凭据都开到「任何人 + 超管 + 可写」：
-引擎那份 `tools/list` 恰好两个，硬调 `system_whoami` / `dept_list` / `wf_todo_list` 都拒；另一份代表 admin 看得到 `dept_list`、看不到也调不了两个服务工具。
+**实测证据**（2026-12-10，PG 私有库；2026-12-11 改成引擎凭据不带任何代表人的配置）：`plugin/workflow/tests/test_ai_review_engine.py` 走真实网关，
+引擎那份不代表任何人、另一份开到「任何人 + 超管 + 可写」：引擎那份 `tools/list` 恰好两个，硬调 `system_whoami` / `dept_list` / `wf_todo_list` 都拒；另一份代表 admin 看得到 `dept_list`、看不到也调不了两个服务工具。
 `tests/test_ai_security.py::test_service_tools_are_isolated_both_ways`。变异：凭据不认成服务身份 · 放过 `X-Acting-User` · 去掉双向隔离 · 服务工具也重查权限码，各自红；
+2026-12-11 那次：网关不拒带 `allow_superuser` / `act_as` 的引擎凭据 → `test_engine_credential_with_acting_reach_is_refused` 3 条红；
+`check_review_engine_manageable` 不拦非超管 → `tests/test_ai_mcp_trust.py::TestReviewEngineCredentialIsSuperuserOnly` 的「开通」「碰它」两条红
+（后者一条里过 8 个入口：旧接口改 / 换令牌 / 删 · 应用上的 MCP 改 / 换令牌 / 撤销 · 应用编辑 / 删除）；
 其余见 [审批 service 分册](../../workflow/service/AGENTS.md)「外部审核引擎」。

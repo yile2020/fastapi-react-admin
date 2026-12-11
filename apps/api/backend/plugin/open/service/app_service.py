@@ -136,7 +136,10 @@ class OpenAppService:
 
     @staticmethod
     async def create(*, db: AsyncSession, obj: CreateOpenAppParam, operator: Any) -> IssuedOpenSecret:
-        if obj.open_api_enabled:
+        # 🔴 开放接口关着也一样：scope 还决定这个应用的 Webhook 能订哪些事件、IP 白名单是开放接口的
+        # （同 `update` 那道）。
+        # 不拦的话，只管 MCP 的人建一个「开放接口关着、scope 填满」的应用，就绕开了编辑时那一道
+        if obj.open_api_enabled or obj.scopes or obj.ip_whitelist:
             require_open_perm(operator, 'open:app:add')
         if await open_app_dao.get_by_code(db, obj.code):
             raise errors.ConflictError(msg=t('error.open.code_exists', code=obj.code))

@@ -47,3 +47,37 @@ def test_clears_snapshots_once_the_menus_are_migrated(monkeypatch: pytest.Monkey
 def test_does_nothing_before_the_migration_ran(monkeypatch: pytest.MonkeyPatch) -> None:
     cleared, probe_left, marked = _run(monkeypatch, migrated=False)
     assert (cleared, probe_left, marked) == (0, True, False)
+
+
+def test_only_snapshots_go_not_other_keys_under_the_same_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    """🔴 `fba:user:*` 底下不只是快照：登录锁 `fba:user:lock:*`、设密凭据 `fba:user:password_set_grant:*` /
+    `…_claim:*` 也在这个前缀下。按前缀全删会把锁定中的账号解锁、把刚发出去的设密链接作废。
+    只删 `JWT_USER_REDIS_PREFIX:<纯数字>`"""
+    from backend.app.admin.utils import password_set_grant
+
+    snapshot = f'{settings.JWT_USER_REDIS_PREFIX}:999000998'
+    others = [
+        f'{settings.USER_LOCK_REDIS_PREFIX}:999000998',
+        f'{password_set_grant._PREFIX}:probe-999000998',
+        f'{password_set_grant._CLAIM_PREFIX}:probe-999000998',
+    ]
+
+    async def go() -> tuple[bool, list[bool]]:
+        redis = RedisCli()
+        engine = create_database_async_engine(get_database_url(unittest=True))
+        monkeypatch.setattr(hooks, 'redis_client', redis)
+        monkeypatch.setattr(hooks, 'async_db_session', create_database_async_session(engine))
+        try:
+            await redis.delete(hooks.PERM_RENAME_MARKER)
+            for key in (snapshot, *others):
+                await redis.set(key, '1', ex=60)
+            await hooks.clear_stale_user_snapshots()
+            return bool(await redis.exists(snapshot)), [bool(await redis.exists(k)) for k in others]
+        finally:
+            await redis.delete(snapshot, *others, hooks.PERM_RENAME_MARKER)
+            await redis.aclose()
+            await engine.dispose()
+
+    snapshot_left, others_left = asyncio.run(go())
+    assert not snapshot_left, '用户快照要清掉'
+    assert others_left == [True, True, True], f'锁 / 设密凭据 / 占位不该被清：{dict(zip(others, others_left))}'
