@@ -57,3 +57,6 @@ overrides:
   tar@>=7 <8: ^8.0.5                               # 跨大版本：electron-builder 26.18 仍锁 tar ^7，修复全在 8。8 照样有 CommonJS 出口、extract / create 都在；实测本机打 Linux AppImage 走通了 7zip 工具集的 tar.extract
   glob@>=14 <14.0.6: ^14.0.6
   glob@>=13 <14.0.6: ^14.0.7                       # 跨大版本：@expo/fingerprint 锁 ^13。实测换前换后移动端 fingerprint 的 hash 不变
+  # 2026-12-12 那批 Dependabot（#188–#193）
+  dompurify@>=3 <3.5.0: ^3.5.0                     # 文件预览（@file-viewer/core 锁 ^3.4.17）里清洗文档内容，唯一进浏览器运行时的一条
+  css-what@>=2 <8.1.0: ^8.1.0                      # 跨大版本（6.x / 7.x → 8）：react-native-svg → css-select 5（移动端，只解析自家 SVG）· svgo → css-select 6（docs 构建期）。8 只发 ESM
