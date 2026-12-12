@@ -79,7 +79,13 @@ async def clear_stale_user_snapshots() -> int:
     if not migrated:
         return 0
     cleared = 0
-    async for key in redis_client.scan_iter(match=f'{settings.JWT_USER_REDIS_PREFIX}:*', count=500):
+    prefix = f'{settings.JWT_USER_REDIS_PREFIX}:'
+    async for key in redis_client.scan_iter(match=f'{prefix}*', count=500):
+        # 🔴 只删 `<前缀>:<用户 ID>`：同一个前缀下还有登录锁（`fba:user:lock:*`）和设密凭据
+        # （`fba:user:password_set_grant:*` / `…_claim:*`），按前缀全删会把锁定中的账号解锁、把发出去的设密链接作废
+        name = key.decode() if isinstance(key, bytes) else key
+        if not name.removeprefix(prefix).isdigit():
+            continue
         cleared += await redis_client.delete(key)
     await redis_client.set(PERM_RENAME_MARKER, '1')
     if cleared:

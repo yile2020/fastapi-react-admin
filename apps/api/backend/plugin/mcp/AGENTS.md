@@ -446,3 +446,18 @@ SQLAlchemy 把整个事务标成待回滚，这一轮对话里后面每个工具
 - 菜单权限码没改（`mcp:client:*`），只是按钮挂到了「应用管理」下；旧路由 `/mcp/client`、`/ai/mcp-client` 跳 `/open/app`。
   🔴 改了菜单层级要清 `fba:user:*` 快照（同 #521 那条），标记换成了 `fba:mcp:menu_snapshot_515` —— 沿用旧标记的话已经升过 #521 的库不会再清
 - ⚠️ 旧桌面端（前端打在安装包里）侧边栏里「MCP 凭据」那一项会消失（菜单行删了），旧接口照样能用；升级桌面端即可
+
+## 🔴 清快照只清 `fba:user:<数字>`：同一个前缀下还有锁和设密凭据（评审，2026-12-11）
+
+**症状**：升级后第一次启动（`hooks.py: clear_stale_user_snapshots`），正被登录锁锁着的账号当场解锁、刚发出去的「设置密码」链接打开就失效 —— 没有任何报错，日志只说「清掉 N 个旧的用户快照」。
+**根因**：按 `fba:user:*` 全删；而 `USER_LOCK_REDIS_PREFIX = 'fba:user:lock'`、`password_set_grant` 的 `fba:user:password_set_grant:*` / `…_claim:*` 都在这个前缀下。
+**修法**：扫出来的键去掉 `JWT_USER_REDIS_PREFIX:` 之后必须是纯数字（用户 ID）才删。以后在 `fba:user:` 下加别的键，按前缀清快照的地方都要这么判。
+**实测证据**：`tests/test_mcp_snapshot_clear.py::test_only_snapshots_go_not_other_keys_under_the_same_prefix`（真 Redis，种快照 + 锁 + 设密凭据 + 占位四个键）：修前三个非快照键全被删（`[False, False, False]`），修后只删快照。
+
+## 🔴 旧接口的 `status` 是两个开关的「且」，写回只能落一个：原样带回不算改（评审，2026-12-11）
+
+**症状**：应用停用着时，旧桌面端打开它的「MCP 凭据」改个备注、保存 —— MCP 被永久关掉；之后把应用重新启用，令牌照样 401。
+**根因**：`_legacy_view` 显示 `status = 应用启用 且 mcp_enabled`，`LegacyMcpClientService.update` 却把收到的 `status` 原样写进 `mcp_enabled`。应用停用时旧客户端读到 0、原样带回，就成了「停用 MCP」。
+**修法**：收到的 `status` 和旧接口此刻会显示的值一样 = 没动这个开关，`mcp_enabled` 不变；不一样才写。
+同一组还有一条：旧形状的 `rate_per_minute` 上限 10000、应用的是 100000，旧客户端打开限流大于 10000 的应用**详情就 500**（响应校验）、原样保存 422 —— 上限对齐到应用的。
+**实测证据**：`tests/test_mcp_open_app.py::TestLegacyEndpoints` 新增 3 条，按旧客户端的方式「GET 旧形状 → 原样 PUT」：修前停用应用上改备注后 `mcp_enabled` 是 False（红）、限流 50000 的应用 GET 详情报 `ResponseValidationError`（红）；修后三条全过，真改 `status` 照旧能开关 MCP（令牌 401 ↔ 200）。

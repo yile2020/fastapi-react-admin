@@ -9,7 +9,7 @@ from typing import Annotated, Any, TypeAlias
 from uuid import uuid4
 
 from fastapi import Depends
-from sqlalchemy import URL, event
+from sqlalchemy import URL, Engine, event
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -127,7 +127,7 @@ def _utc_offset_literal() -> str:
     return f'{sign}{hours:02d}:{mins:02d}'
 
 
-def register_mysql_session_time_zone(engine: AsyncEngine) -> None:
+def register_mysql_session_time_zone(engine: AsyncEngine | Engine) -> None:
     """MySQL 新连接建好时把会话时区设成应用时区（`DATETIME_TIMEZONE`）的当前偏移。
 
     🔴 MySQL 的 `DATETIME` 不存偏移，`TimeZone` 读回来一律按应用时区解释墙上时间。数据库**自己**生成的时间
@@ -137,6 +137,9 @@ def register_mysql_session_time_zone(engine: AsyncEngine) -> None:
 
     用数字偏移不用时区名：时区名要求 MySQL 装了时区表（官方镜像默认没装，`SET time_zone='Asia/Shanghai'` 直接报错）。
     ⚠️ 有夏令时的 `DATETIME_TIMEZONE`：偏移是建连那一刻的，切换之后旧连接最多再用到 `pool_recycle`（1 小时）。
+
+    同步引擎也收：celery beat 的 `app/task/sync_db.py` 是一套同步引擎（读调度、写 `last_run_at`），漏了它，
+    beat 那边数据库生成的时间照样差 8 小时（#527 之后的复查）。
     """
     if engine.dialect.name != 'mysql':
         return
@@ -148,7 +151,7 @@ def register_mysql_session_time_zone(engine: AsyncEngine) -> None:
         finally:
             cursor.close()
 
-    event.listen(engine.sync_engine, 'connect', _on_connect)
+    event.listen(getattr(engine, 'sync_engine', engine), 'connect', _on_connect)
 
 
 def create_database_async_engine(url: str | URL) -> AsyncEngine:

@@ -79,6 +79,10 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 ⚠️ 结论格式不对 = 这次预审作废（同 LLM 输出不合格），引擎不能改了再交；但参数**类型**不对（`reasons` 传成字符串）在 dispatcher
 就拦下了、单子还在等，可以重交。表结构没动：`waiting` 放得进 `status` 的 16 位，没有迁移。
 
+🔴 **点名的那份凭据不代表任何人**：「可代表的用户」留空、不开「允许代表超级管理员」，带着这两样网关不认、保存时就拒；
+只有超管能开通 / 改 / 换令牌 / 撤销它。第一版反过来要求勾「允许代表超管」当锁用，点名一换它就成了能代表超管的普通凭据 ——
+判据和实测见 [`mcp/gateway` 分册](../../mcp/gateway/AGENTS.md)「服务身份」，接入步骤见 [`mcp/README.md`](../../mcp/README.md)「审核引擎」。
+
 **实测证据**（2026-12-10，PG 私有库 `fba_517_test` + 一次性 Redis）：`tests/test_ai_review_engine.py` 25 条（含参数化），全走真实 HTTP + 真实发出来的凭据 + 真实的 Webhook 订阅，读库断言。
 变异 19 处，18 处各自打红：凭据不认成服务身份 · 服务凭据放过 `X-Acting-User` · 去掉双向隔离 · 服务工具也重查权限码 · 读不查 waiting · 读不查过期 ·
 结论不过白名单 · 模型名不加前缀 · 建议通过不走自动同意 · 回写不限 waiting（竞争那条）· 超时扫描不挂到 beat · 超时记成别的 key · 事件带表单内容 ·
@@ -91,3 +95,13 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 往前拨时用了裸 `text()` —— [tests 分册](../../../tests/AGENTS.md)「测试里用 `text()` 写带时区的时间」那个坑，偏移被丢、「31 分钟前」存成了八小时之后。
 判定本身没问题（两边都是带时区的 datetime，ORM 读写），改成走 Core 写。同一个文件里另一条超时测试走的是 `handle_timeouts(now=...)`，一直绿。
 「只隔离一个方向」（服务身份走普通用户的判法）**没打红，是纵深**：它没有角色，`perm=None` 的工具对它也不可见，见 [MCP gateway 分册](../../mcp/gateway/AGENTS.md)。
+
+## 🔴 token 数还要管上界：2**31 照记，写结论时溢出、停在 pending（合并后复查）
+
+**症状**：审核端报了一个 ≥ 2**31 的 token 数，预审一直显示「预审中」，10 分钟后变「超时」，自动同意也不跑。
+**根因**：`_token_count` 只拒负数 / 布尔 / 非整数；`wf_ai_review.prompt_tokens` / `completion_tokens` 是 32 位 `Integer`，
+`_finish` 写结论那一步不在 try 里，int32 溢出没人接 —— 同上面「名字不截」那一类。`review_engine_service`（外部引擎的结论）也用这个函数。
+**修法**：上界 `_TOKEN_COLUMN_MAX = 2**31 - 1`，超过当没报（`None`）。
+**实测证据**（2026-12-11，PG 私有库）：`test_ai_reviewer_port.py::test_token_counts_beyond_a_32_bit_column_are_dropped_not_left_pending`，
+修之前红在 `asyncpg.exceptions.DataError: invalid input for query argument $6: 2147483648 (value out of int32 range)`；
+`2**31 - 1` 那一半照记（边界对照）。

@@ -256,6 +256,48 @@ class TestLegacyEndpoints:
         assert client.delete(f'/mcp/clients/{issued["id"]}', headers=token_headers).json()['code'] == 200
         assert client.get(f'{_APPS}/{issued["id"]}', headers=token_headers).json()['code'] == 404
 
+    @staticmethod
+    def _old_client_saves(client: TestClient, headers: dict[str, str], pk: Any, **changes: Any) -> dict[str, Any]:
+        """旧桌面端的保存：先 GET 旧形状，原样带回（只改 `changes`）。→ 保存之后应用的详情"""
+        old = client.get(f'/mcp/clients/{pk}', headers=headers).json()['data']
+        body = {k: old[k] for k in ('name', 'act_as', 'allow_superuser', 'allow_write', 'tools', 'rate_per_minute')}
+        body |= {'status': old['status'], 'remark': old['remark'], **changes}
+        resp = client.put(f'/mcp/clients/{pk}', headers=headers, json=body)
+        assert resp.json()['code'] == 200, resp.text
+        return client.get(f'{_APPS}/{pk}', headers=headers).json()['data']
+
+    def test_editing_a_remark_on_a_disabled_app_keeps_mcp_on(
+        self, client: TestClient, token_headers: dict[str, str]
+    ) -> None:
+        """🔴 旧接口的 `status` = 应用启用 **且** MCP 启用。应用停用时它读到 0，原样带回不能被当成「停用 MCP」：
+        否则只是改个备注，MCP 就被永久关掉 —— 之后把应用重新启用，令牌照样 401"""
+        app = _create_app(client, token_headers)
+        token = _enable_mcp(client, token_headers, app['id'])['mcp_token']
+        assert _put_app(client, token_headers, app['id'], status=0)['code'] == 200
+        detail = self._old_client_saves(client, token_headers, app['id'], remark='旧桌面端改的备注')
+        assert (detail['remark'], detail['mcp_enabled']) == ('旧桌面端改的备注', True)
+        assert _put_app(client, token_headers, app['id'], status=1)['code'] == 200
+        assert _rpc(client, token).status_code == 200, '应用重新启用后 MCP 照常能用'
+
+    def test_old_status_toggle_still_switches_mcp(self, client: TestClient, token_headers: dict[str, str]) -> None:
+        """真改了 `status`（和旧接口显示的不一样）照旧落到 MCP 开关上"""
+        app = _create_app(client, token_headers)
+        token = _enable_mcp(client, token_headers, app['id'])['mcp_token']
+        assert self._old_client_saves(client, token_headers, app['id'], status=0)['mcp_enabled'] is False
+        assert _rpc(client, token).status_code == 401
+        assert self._old_client_saves(client, token_headers, app['id'], status=1)['mcp_enabled'] is True
+        assert _rpc(client, token).status_code == 200
+
+    def test_a_high_rate_limit_round_trips_through_the_old_shape(
+        self, client: TestClient, token_headers: dict[str, str]
+    ) -> None:
+        """应用的限流上限是 100000，旧形状原来卡在 10000：旧客户端打开这种应用、原样保存就是 422"""
+        app = _create_app(client, token_headers)
+        _enable_mcp(client, token_headers, app['id'])
+        assert _put_app(client, token_headers, app['id'], rate_per_minute=50000)['code'] == 200
+        detail = self._old_client_saves(client, token_headers, app['id'], remark='x')
+        assert detail['rate_per_minute'] == 50000
+
 
 class TestActAs:
     def test_whitelist_still_holds(self, client: TestClient, token_headers: dict[str, str]) -> None:
@@ -457,6 +499,18 @@ class TestMcpAdminsOnlyTouchMcpOnlyApps:
             obj = CreateOpenAppParam(code=f'{_PREFIX}{_suffix()}', name='x', open_api_enabled=False)
             issued = await open_app_service.create(db=db, obj=obj, operator=op)
             assert issued.secret_key is None
+
+        self._run(scenario)
+
+    def test_create_without_open_api_cannot_set_scope_or_ip_whitelist(self) -> None:
+        """🔴 和 `update` 同一道闸：只接 MCP 的应用上 scope 也决定它的 Webhook 能订哪些事件（`workflow.instance.*`）。
+        新建时不拦的话，管 MCP 的人建一个「开放接口关着、scope 填满」的应用就绕开了编辑那一道（评审翻出来的）"""
+
+        async def scenario(db: Any, op: Any) -> None:
+            for cfg in ({'scopes': ['workflow:read']}, {'ip_whitelist': ['10.0.0.1']}):
+                obj = CreateOpenAppParam(code=f'{_PREFIX}{_suffix()}', name='x', open_api_enabled=False, **cfg)
+                with pytest.raises(errors.ForbiddenError):
+                    await open_app_service.create(db=db, obj=obj, operator=op)
 
         self._run(scenario)
 

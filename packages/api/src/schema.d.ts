@@ -5039,7 +5039,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -6175,7 +6175,7 @@ export interface components {
         EnableOpenAppMcpParam: {
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -6231,7 +6231,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -14349,7 +14349,7 @@ export interface components {
             name: string;
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -14858,7 +14858,7 @@ export interface components {
         UpdateOpenAppMcpParam: {
             /**
              * Act As
-             * @description 可代表的用户名；"*" 表示任何普通用户
+             * @description 可代表的用户名；"*" 表示任何普通用户。只有配置点名的审核引擎凭据留空（它不代表任何人）
              */
             act_as: string[];
             /**
@@ -25440,13 +25440,8 @@ export interface operations {
     github_oauth2_callback_api_v1_oauth2_github_callback_get: {
         parameters: {
             query?: {
-                /** @description Authorization code from OAuth2 provider */
                 code?: string | null;
-                /** @description State parameter for CSRF protection */
                 state?: string | null;
-                /** @description PKCE code verifier for enhanced security */
-                code_verifier?: string | null;
-                /** @description Error code if authorization failed */
                 error?: string | null;
             };
             header?: never;
@@ -25529,13 +25524,8 @@ export interface operations {
     google_oauth2_callback_api_v1_oauth2_google_callback_get: {
         parameters: {
             query?: {
-                /** @description Authorization code from OAuth2 provider */
                 code?: string | null;
-                /** @description State parameter for CSRF protection */
                 state?: string | null;
-                /** @description PKCE code verifier for enhanced security */
-                code_verifier?: string | null;
-                /** @description Error code if authorization failed */
                 error?: string | null;
             };
             header?: never;
@@ -25637,8 +25627,8 @@ export interface operations {
     };
     oidc_callback_api_v1_oauth2_oidc_callback_get: {
         parameters: {
-            query: {
-                state: string;
+            query?: {
+                state?: string | null;
                 code?: string | null;
                 error?: string | null;
                 error_description?: string | null;

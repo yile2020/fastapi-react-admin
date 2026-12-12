@@ -36,15 +36,25 @@ from backend.common.i18n import t
 from backend.common.log import log
 from backend.core.conf import settings
 from backend.database.redis import redis_client
+from backend.plugin.oauth2.profile import NICKNAME_MAX_LENGTH, USERNAME_MAX_LENGTH, clean_avatar, clip
 
 # 只收非对称签名：HS256 的密钥是 client_secret，规范允许，但那等于「谁有 secret 谁就能造 id_token」，
 # 而 secret 在本系统的 .env 里。`none` 当然更不行
 ASYMMETRIC_ALGS = ('RS256', 'RS384', 'RS512', 'PS256', 'PS384', 'PS512', 'ES256', 'ES384', 'ES512', 'EdDSA')
 LEEWAY_SECONDS = 60  # 两边时钟差
 DISCOVERY_TTL_SECONDS = 3600
+# 发现文档拉不到时记住这次失败：IdP 挂了的那段时间，每点一次「企业账号登录」都去连一次对方没有意义
+DISCOVERY_FAILURE_TTL_SECONDS = 30
+# JWKS 到点就重拉：原来只在遇到不认识的 kid 时重拉，IdP 撤掉的钥匙（kid 没变）会一直被信任到进程重启
+JWKS_TTL_SECONDS = 900
 JWKS_REFETCH_MIN_INTERVAL = 30  # 不认识的 kid 最多 30 秒重拉一次：伪造的 kid 不能让我们一直去打对方的 JWKS
 HTTP_TIMEOUT = 10
 SID_MAX_LENGTH = 256  # sys_user_social.sid 的列宽
+
+
+def _now() -> float:
+    """缓存判过期用的时钟。测试打桩这一个，不去动全局的 `time.monotonic`（事件循环也在用它）"""
+    return time.monotonic()
 
 
 def enabled() -> bool:
@@ -81,6 +91,9 @@ class _Cache:
     jwks: jwt.PyJWKSet | None = None
     jwks_at: float = 0
     jwks_uri: str = ''
+    discovery_failed_at: float | None = None
+    discovery_failed_issuer: str = ''
+    discovery_failure: str = ''
 
 
 _cache = _Cache()
@@ -99,22 +112,42 @@ def fail(detail: str) -> errors.AuthorizationError:
 
 async def discovery() -> dict[str, Any]:
     issuer = settings.OAUTH2_OIDC_ISSUER
-    now = time.monotonic()
+    now = _now()
     if _cache.discovery and _cache.discovery_issuer == issuer and now - _cache.discovery_at < DISCOVERY_TTL_SECONDS:
         return _cache.discovery
+    if (
+        _cache.discovery_failed_at is not None
+        and _cache.discovery_failed_issuer == issuer
+        and now - _cache.discovery_failed_at < DISCOVERY_FAILURE_TTL_SECONDS
+    ):
+        raise fail(f'{_cache.discovery_failure}（{DISCOVERY_FAILURE_TTL_SECONDS} 秒内不重试）')
+    try:
+        doc = await _fetch_discovery(issuer)
+    except errors.AuthorizationError:
+        _cache.discovery_failed_at, _cache.discovery_failed_issuer = now, issuer
+        raise
+    _cache.discovery, _cache.discovery_at, _cache.discovery_issuer = doc, now, issuer
+    _cache.discovery_failed_at = None
+    return doc
+
+
+async def _fetch_discovery(issuer: str) -> dict[str, Any]:
+    def failed(detail: str) -> errors.AuthorizationError:
+        _cache.discovery_failure = detail
+        return fail(detail)
+
     url = issuer.rstrip('/') + '/.well-known/openid-configuration'
     try:
         doc = await get_json(url)
     except Exception as e:
-        raise fail(f'读不到发现文档 {url}：{e}') from e
+        raise failed(f'读不到发现文档 {url}：{e}') from e
     if not isinstance(doc, dict):
-        raise fail('发现文档不是 JSON 对象')
+        raise failed('发现文档不是 JSON 对象')
     if doc.get('issuer') != issuer:
-        raise fail(f'发现文档的 issuer 是 {doc.get("issuer")!r}，配置的是 {issuer!r}（要一字不差）')
+        raise failed(f'发现文档的 issuer 是 {doc.get("issuer")!r}，配置的是 {issuer!r}（要一字不差）')
     for key in ('authorization_endpoint', 'token_endpoint', 'jwks_uri'):
         if not isinstance(doc.get(key), str) or not doc[key]:
-            raise fail(f'发现文档缺 {key}')
-    _cache.discovery, _cache.discovery_at, _cache.discovery_issuer = doc, now, issuer
+            raise failed(f'发现文档缺 {key}')
     return doc
 
 
@@ -169,8 +202,8 @@ async def take_code_verifier(state: str) -> str | None:
 async def _jwks(*, force: bool) -> jwt.PyJWKSet:
     doc = await discovery()
     uri = doc['jwks_uri']
-    now = time.monotonic()
-    fresh = _cache.jwks is not None and _cache.jwks_uri == uri
+    now = _now()
+    fresh = _cache.jwks is not None and _cache.jwks_uri == uri and now - _cache.jwks_at < JWKS_TTL_SECONDS
     if fresh and not force:
         return _cache.jwks  # type: ignore[return-value]
     if fresh and force and now - _cache.jwks_at < JWKS_REFETCH_MIN_INTERVAL:
@@ -264,9 +297,11 @@ def to_user(claims: dict[str, Any], info: dict[str, Any]) -> tuple[dict[str, Any
     email_source = info if text(info, 'email') else claims
     user = {
         'uuid': sid,
-        'username': text(merged, settings.OAUTH2_OIDC_USERNAME_CLAIM),
-        'nickname': text(merged, settings.OAUTH2_OIDC_NICKNAME_CLAIM),
+        # 🔴 按本地列的形状收（合并后复查）：企业 IdP 的用户名 / 显示名不受 64 字符限制，picture 可能是相对地址。
+        # 原样往下传是 ValidationError / DataError，不是业务异常 —— 回调接不住，停在 API 域名的一页 JSON 上
+        'username': clip(text(merged, settings.OAUTH2_OIDC_USERNAME_CLAIM), USERNAME_MAX_LENGTH),
+        'nickname': clip(text(merged, settings.OAUTH2_OIDC_NICKNAME_CLAIM), NICKNAME_MAX_LENGTH),
         'email': text(email_source, 'email'),
-        'avatar_url': text(merged, 'picture'),
+        'avatar_url': clean_avatar(text(merged, 'picture')),
     }
     return user, email_source.get('email_verified') is True

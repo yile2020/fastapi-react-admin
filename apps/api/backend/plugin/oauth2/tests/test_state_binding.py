@@ -50,6 +50,15 @@ def _authorize(client: TestClient, query: str = '') -> tuple[str, SimpleCookie]:
     return state, jar
 
 
+def _assert_back_to_login_with_reason(res: object) -> None:
+    """cookie 对不上：302 回前端登录落地页带原因（原来是依赖里抛 403，浏览器停在 API 域名上一页 JSON）。
+    没走到换 token 由 `token_exchange_reached` 的哨兵保证（走到了就抛出来）"""
+    assert res.status_code in {302, 307}, res.text  # type: ignore[attr-defined]
+    location = urlparse(res.headers['location'])  # type: ignore[attr-defined]
+    assert f'{location.scheme}://{location.netloc}{location.path}' == settings.OAUTH2_FRONTEND_LOGIN_REDIRECT_URI
+    assert parse_qs(location.query)['error'][0]
+
+
 def test_login_url_points_to_the_backend_authorize_entry(fresh_cookies: TestClient) -> None:
     """拿链接的接口形状不变（还是一个字符串），只是指向后端自己的 authorize，而且和回调同一个 host"""
     res = fresh_cookies.get('/oauth2/github')
@@ -74,17 +83,21 @@ def test_callback_without_the_cookie_is_rejected_before_touching_the_provider(fr
     state, _ = _authorize(fresh_cookies)
     fresh_cookies.cookies.clear()  # 换成「另一个浏览器」
 
-    res = fresh_cookies.get('/oauth2/github/callback', params={'code': 'attacker-code', 'state': state})
+    res = fresh_cookies.get(
+        '/oauth2/github/callback', params={'code': 'attacker-code', 'state': state}, follow_redirects=False
+    )
 
-    assert res.json()['code'] == 403
+    _assert_back_to_login_with_reason(res)
 
 
 @pytest.mark.usefixtures('token_exchange_reached')
 def test_callback_with_someone_elses_state_is_rejected(fresh_cookies: TestClient) -> None:
     """受害者自己走过一次 authorize（有 cookie），却被塞了攻击者的 state"""
     _authorize(fresh_cookies)  # 受害者自己的 cookie
-    res = fresh_cookies.get('/oauth2/github/callback', params={'code': 'attacker-code', 'state': 'attacker-state'})
-    assert res.json()['code'] == 403
+    res = fresh_cookies.get(
+        '/oauth2/github/callback', params={'code': 'attacker-code', 'state': 'attacker-state'}, follow_redirects=False
+    )
+    _assert_back_to_login_with_reason(res)
 
 
 @pytest.mark.usefixtures('token_exchange_reached')

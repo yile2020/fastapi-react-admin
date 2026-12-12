@@ -23,15 +23,24 @@ from sqlalchemy import select
 
 from backend.app.admin.model import Dept
 from backend.common.exception import errors
+from backend.core.conf import settings
 from backend.database.db import create_database_async_engine, create_database_async_session, get_database_url
 from backend.database.redis import RedisCli
 from backend.plugin.mcp.core import dispatcher as dispatcher_module
 from backend.plugin.mcp.core.dispatcher import tool_dispatcher
 from backend.plugin.mcp.core.ports import RunContext, ToolCallRequest
 from backend.plugin.mcp.core.registry import load_builtin_tools
-from backend.plugin.mcp.schema.mcp_client import CreateAiMcpClientParam, UpdateAiMcpClientParam
+from backend.plugin.mcp.schema.mcp_client import (
+    CreateAiMcpClientParam,
+    EnableOpenAppMcpParam,
+    UpdateAiMcpClientParam,
+    UpdateOpenAppMcpParam,
+)
 from backend.plugin.mcp.service.mcp_client_service import legacy_mcp_client_service as ai_mcp_client_service
+from backend.plugin.mcp.service.mcp_client_service import mcp_access_service
 from backend.plugin.open.model import OpenApp
+from backend.plugin.open.schema.app import CreateOpenAppParam, UpdateOpenAppParam
+from backend.plugin.open.service.app_service import open_app_service
 
 
 async def _noop_audit(*_args: Any, **_kwargs: Any) -> None:  # ruff: ignore[unused-async]
@@ -219,5 +228,94 @@ class TestOnlyGrantWhatYouHave:
             )
             assert (await ai_mcp_client_service.rotate(db=db, pk=plain.id, operator=_user(superuser=False))).mcp_token
             assert json.loads((await db.get(OpenApp, plain.id)).mcp_act_as) == ['test']
+
+        _run(monkeypatch, scenario)
+
+
+class TestReviewEngineCredentialIsSuperuserOnly:
+    """🔴 #517 的审核引擎凭据（配置 `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT` 点名的那份）读得到每一张等预审的单。
+    原来借「允许代表超管」这个勾当「只有超管能管它」用 —— 点名一换，它就成了一份能代表超管的普通凭据。
+    现在它不带任何代表人的配置，「只有超管能管」由 service 层按点名的标识直接判"""
+
+    @pytest.fixture(autouse=True)
+    def _engine(self, monkeypatch: pytest.MonkeyPatch) -> str:
+        self.cid = f'pytest-engine-{uuid.uuid4().hex[:8]}'
+        monkeypatch.setattr(settings, 'WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT', self.cid)
+        return self.cid
+
+    def _create(self, **cfg: Any) -> CreateAiMcpClientParam:
+        return CreateAiMcpClientParam(**{'client_id': self.cid, 'name': '审核引擎', 'act_as': [], **cfg})
+
+    def test_superuser_issues_it_without_acting_reach(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def scenario(db: Any) -> None:
+            issued = await ai_mcp_client_service.create(db=db, obj=self._create(), operator=_user(superuser=True))
+            row = await db.get(OpenApp, issued.id)
+            assert json.loads(row.mcp_act_as) == [] and not row.mcp_allow_superuser
+
+        _run(monkeypatch, scenario)
+
+    @pytest.mark.parametrize('cfg', [{'act_as': ['admin']}, {'allow_superuser': True}], ids=['act_as', 'superuser'])
+    def test_it_cannot_carry_acting_reach(self, monkeypatch: pytest.MonkeyPatch, cfg: dict[str, Any]) -> None:
+        async def scenario(db: Any) -> None:
+            with pytest.raises(errors.RequestError):
+                await ai_mcp_client_service.create(db=db, obj=self._create(**cfg), operator=_user(superuser=True))
+
+        _run(monkeypatch, scenario)
+
+    def test_ordinary_credentials_still_need_someone_to_act_as(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        async def scenario(db: Any) -> None:
+            obj = CreateAiMcpClientParam(client_id=f'pytest-plain-{uuid.uuid4().hex[:8]}', name='普通', act_as=[])
+            with pytest.raises(errors.RequestError):
+                await ai_mcp_client_service.create(db=db, obj=obj, operator=_user(superuser=True))
+
+        _run(monkeypatch, scenario)
+
+    def test_non_superuser_cannot_issue_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """点名了一个还不存在的标识，有 `mcp:client:add` 的非超管不能抢先建一份（旧接口 / 应用上开通两条路）"""
+
+        async def scenario(db: Any) -> None:
+            operator = _user(superuser=False)
+            with pytest.raises(errors.ForbiddenError):
+                await ai_mcp_client_service.create(db=db, obj=self._create(), operator=operator)
+            app = await open_app_service.create(
+                db=db,
+                obj=CreateOpenAppParam(
+                    code=f'PYTEST_ENG_{uuid.uuid4().hex[:6].upper()}', name='x', open_api_enabled=False
+                ),
+                operator=operator,
+            )
+            with pytest.raises(errors.ForbiddenError):
+                await mcp_access_service.enable(
+                    db=db, pk=app.id, obj=EnableOpenAppMcpParam(client_id=self.cid, act_as=[]), operator=operator
+                )
+
+        _run(monkeypatch, scenario)
+
+    def test_non_superuser_cannot_touch_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """改 / 停 / 换令牌 / 撤销 / 删 —— 旧接口、应用上的 MCP、应用本身三条路都不行"""
+
+        async def scenario(db: Any) -> None:
+            issued = await ai_mcp_client_service.create(db=db, obj=self._create(), operator=_user(superuser=True))
+            pk, operator = issued.id, _user(superuser=False)
+            before = (await db.get(OpenApp, pk)).mcp_token_sha256
+            attempts = [
+                ai_mcp_client_service.update(
+                    db=db, pk=pk, obj=UpdateAiMcpClientParam(name='审核引擎', act_as=[], remark='改'), operator=operator
+                ),
+                ai_mcp_client_service.rotate(db=db, pk=pk, operator=operator),
+                ai_mcp_client_service.delete(db=db, pk=pk, operator=operator),
+                mcp_access_service.update(
+                    db=db, pk=pk, obj=UpdateOpenAppMcpParam(act_as=[], enabled=False), operator=operator
+                ),
+                mcp_access_service.rotate(db=db, pk=pk, operator=operator),
+                mcp_access_service.revoke(db=db, pk=pk, operator=operator),
+                open_app_service.update(db=db, pk=pk, obj=UpdateOpenAppParam(name='改', status=0), operator=operator),
+                open_app_service.delete(db=db, pk=pk, operator=operator),
+            ]
+            for attempt in attempts:
+                with pytest.raises(errors.ForbiddenError):
+                    await attempt
+            row = await db.get(OpenApp, pk)
+            assert (row.deleted, row.status, row.mcp_enabled, row.mcp_token_sha256) == (0, 1, True, before)
 
         _run(monkeypatch, scenario)

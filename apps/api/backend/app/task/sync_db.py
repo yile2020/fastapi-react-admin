@@ -16,6 +16,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.task.celery import get_result_backend
+from backend.database.db import register_mysql_session_time_zone
 
 _engine = None
 _factory: sessionmaker[Session] | None = None
@@ -27,6 +28,8 @@ def _ensure() -> sessionmaker[Session]:
         # celery 的 result_backend 要求 `db+` 前缀，SQLAlchemy 不认
         url = get_result_backend().removeprefix('db+')
         _engine = create_engine(url, pool_pre_ping=True, future=True)
+        # 和异步引擎、alembic 同一个钩子：MySQL 会话时区对齐应用时区（#527），不然 beat 这边 now() 差 8 小时
+        register_mysql_session_time_zone(_engine)
         _factory = sessionmaker(_engine, expire_on_commit=False)
     return _factory
 

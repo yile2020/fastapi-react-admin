@@ -122,7 +122,8 @@ externals:
   数据库: {kind: database, packages: [sqlalchemy, sqlalchemy_crud_plus]}
   Redis: {kind: database, packages: [redis]}
   对象存储: {kind: storage, packages: [opendal, boto3]}
-  LLM API: {kind: service, packages: [pydantic_ai, openai]}
+  # 客户端是裸 httpx（common/llm/client.py，#514 删了 pydantic_ai / openai）：httpx 到处在用，不能按包认，见下面 inferred_edges
+  LLM API: {kind: service, packages: []}
   MCP 工具服务: {kind: service, packages: [mcp, mcp_types]}
   可观测性: {kind: service, packages: [opentelemetry, prometheus_client]}
   SMTP 邮件: {kind: service, packages: [aiosmtplib]}
@@ -133,6 +134,10 @@ inferred_edges:
     to: Redis
     reason: Celery 的 broker 连接串按配置 CELERY_BROKER 拼出来交给 Celery，静态 import 看不到（调度器自己的 import redis 是另一条实线）
     evidence: ["apps/api/backend/app/task/celery.py:84", "apps/api/backend/core/conf.py:449"]
+  - from: core
+    to: LLM API
+    reason: 模型网关客户端用裸 httpx 调 OpenAI 兼容接口（LLM_BASE_URL），按包认不出来；审批的预审 / 填单 / 设计器生成经它调模型
+    evidence: ["apps/api/backend/common/llm/client.py:66", "apps/api/backend/common/llm/config.py:19"]
 
 entrypoints:
   - {type: http, module: http_api, detail: "FastAPI /api/v1（JWT + 权限码）", evidence: ["apps/api/backend/core/registrar.py:172"]}

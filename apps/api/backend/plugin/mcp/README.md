@@ -23,7 +23,7 @@
 | `MCP_WEB_BASE_URL` | `http://localhost:8888` | 前端地址，写操作的确认链接拼在它后面 |
 | `MCP_CONFIRM_TOKEN_EXPIRE_SECONDS` | `300` | 确认链接多久失效 |
 | `MCP_DELEGATION_ISSUERS` | `{}` | 认哪些中枢签的委托 JWT（键 = `iss`），空 = 只认 M2M 凭据。见「委托 JWT」 |
-| `MCP_DELEGATION_AUDIENCE` | `fastapi-react-admin` | 委托 JWT 的 `aud` 必须等于它 |
+| `MCP_DELEGATION_AUDIENCE` | `fastapi-react-admin` | 委托 JWT 的 `aud` 必须等于它；**每套部署设成不同的值**（见「委托 JWT」末尾） |
 | `MCP_DELEGATION_MAX_TTL_SECONDS` | `300` | 委托 JWT 的 `exp - iat` 上限，签得再长也拒 |
 
 服务端在 `initialize` 里给出 `instructions`（这是哪个系统、以谁的身份、写操作怎么确认），中枢同时接好几个系统时靠它分清「部门」「角色」是哪家的。
@@ -67,6 +67,13 @@ MCP_DELEGATION_ISSUERS='{"yuxi": {"secret": "<至少 32 字节的随机串>"}}'
 >
 > 共享密钥泄露 = 能代表任何非超管用户。密钥只放在中枢的服务端配置里，按密钥轮换的节奏换：
 > 在 `MCP_DELEGATION_ISSUERS` 里先加一个新名字的签发方、中枢切过去，再删旧的。
+>
+> 🔴 **委托 JWT 不绑定本系统的登录会话，也没有 `jti`**：在这边「强制下线」/ 改密码 / 踢掉某个人的会话，
+> 对已经签出去的委托令牌**不起作用**，它在自己的有效期内（`exp`，最长 `MCP_DELEGATION_MAX_TTL_SECONDS`）照样能用；
+> 能即刻挡住它的只有停用账号（每次调用都重新查人）或在 `MCP_DELEGATION_ISSUERS` 里删掉签发方。所以有效期要短，别调大上限。（网关只按 `sub` 查人、不查会话：`gateway/auth.py: _authenticate_delegated`）
+>
+> ⚠️ **`MCP_DELEGATION_AUDIENCE` 每套部署要各不相同**（如 `fra-prod` / `fra-staging`）。默认值大家都一样：
+> 中枢给 A 环境签的令牌，拿到同样认这个签发方、密钥相同的 B 环境也能用。
 
 ## 写操作：只能发起，本人确认才执行
 
@@ -80,10 +87,15 @@ MCP_DELEGATION_ISSUERS='{"yuxi": {"secret": "<至少 32 字节的随机串>"}}'
 ## 审核引擎（服务身份，不代表任何人）
 
 审批预审可以交给外部审核引擎（`WORKFLOW_AI_REVIEW_ENGINE=external`）。引擎用一份**专门的** M2M 凭据接入：
-由**超级管理员**在「MCP 凭据」页发一份、勾上「允许代表超级管理员」（`act_as` 随便填一个；这两项对它都不起代表人的作用，
-勾选只是让非超管改不了、删不掉、换不了它的令牌 —— 没勾的话网关不认，回 403），把它的 `client_id` 配进 `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`。
-工具白名单留空（这两个工具不会出现在凭据页的工具选择里）。
 
+1. 先把要用的凭据标识配进 `WORKFLOW_AI_REVIEW_ENGINE_MCP_CLIENT`（如 `review-engine`）
+2. 再由**超级管理员**在「能力开放 → 应用管理」里给引擎登记一个应用，行操作「MCP」开通，凭据标识填同一个值。
+   **「可代表的用户」留空、「允许代表超级管理员」不要打开**、工具白名单留空（这两个工具不会出现在工具选择里）
+
+- 🔴 带着「可代表的用户」或「允许代表超级管理员」的引擎凭据，保存时就被拒、网关也不认（403）：
+  配置里的点名哪天被清空或换掉，它就成了一份能代表这些人的普通凭据。1.3 之前照旧说明勾过的，升级后在 MCP 设置里清空、关掉
+- 点名的这份凭据只有超级管理员能开通、修改、停用、换令牌、撤销、删除（连同它所在的应用）；非超管连「抢先建一份同名的」也不行
+- 配置点名**之前**就已经存在的同名凭据，点名之后由超管换一次令牌：之前谁拿过它的令牌，这边无从知道
 - 这份凭据**不代表任何用户**：不要带 `X-Acting-User`（带了是 400）。它的工具清单里只有下面两个，别的工具一个都看不到、调不了；
   反过来，任何用户（包括超管、包括代表超管的凭据）也看不到这两个
 - 通知走 Webhook：订阅 `workflow.ai_review.requested`（应用要授权 `workflow:read`），`data` 只有 `review_id` / `instance_id`

@@ -192,3 +192,155 @@ def test_auto_register_without_a_nickname_falls_back_to_the_username(monkeypatch
         assert nickname == username
 
     _in_rolled_back_session(body)
+
+
+# ─── 评审补的：第三方给的资料超出本地列的形状（OIDC #528 之后的复查）────────────────────
+
+
+def _stop_at_lock_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.plugin.oauth2.service import oauth2_service as oauth2_service_module
+
+    async def stop_here(user_id: int, _status: int) -> None:  # ruff:ignore[unused-async]
+        raise _RegisteredError(user_id)
+
+    monkeypatch.setattr(oauth2_service_module.password_security_service, 'peek_lock_reason', stop_here)
+
+
+@pytest.mark.parametrize(
+    ('username', 'nickname', 'avatar'),
+    [
+        # 企业 IdP 的 preferred_username / name 不受 GitHub 那种 39 字符的限制；sys_user 两列都是 64
+        ('u' * 80, 'n', None),
+        ('u', 'n' * 80, None),
+        # 相对地址的 picture：原来进 `AddOAuth2UserParam.avatar: HttpUrl` → ValidationError → API 域名上的 422
+        ('u', 'n', '/avatars/u.png'),
+        ('u', 'n', 'javascript:alert(1)'),
+        # 合法 URL 但超过 sys_user.avatar 的 256
+        ('u', 'n', 'https://cdn.test/' + 'a' * 300 + '.png'),
+    ],
+)
+def test_oversized_or_malformed_profile_still_registers(
+    monkeypatch: pytest.MonkeyPatch, username: str, nickname: str, avatar: str | None
+) -> None:
+    monkeypatch.setattr(settings, 'OAUTH2_AUTO_REGISTER', True)
+    _stop_at_lock_check(monkeypatch)
+    sid = uuid.uuid4().hex
+    username = f'{sid[:6]}{username}'
+
+    async def body(db: Any) -> None:
+        role_code = await db.scalar(select(Role.code).where(Role.status == 1, Role.deleted == 0).limit(1))
+        assert role_code, '先断言「有」：测试库里要有启用的角色'
+        monkeypatch.setattr(settings, 'OAUTH2_AUTO_REGISTER_ROLE', role_code)
+        with pytest.raises(_RegisteredError) as registered:
+            await oauth2_service.login(
+                db=db,
+                request=None,  # type: ignore[arg-type]
+                response=None,  # type: ignore[arg-type]
+                background_tasks=None,  # type: ignore[arg-type]
+                sid=sid,
+                source=UserSocialType.oidc,
+                username=username,
+                nickname=nickname,
+                email=None,
+                avatar=avatar,
+            )
+        got = (
+            await db.execute(
+                select(User.username, User.nickname, User.avatar).where(User.id == registered.value.args[0])
+            )
+        ).one()
+        assert got.username.startswith(username[:20])
+        assert len(got.username) <= 64
+        assert len(got.nickname) <= 64
+        assert got.avatar is None
+
+    _in_rolled_back_session(body)
+
+
+def test_a_long_username_that_is_taken_still_gets_a_suffixed_candidate_within_64(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """截断之后撞上已有用户名：带 `_xxxxx` 后缀的候选也要放得进 64"""
+    monkeypatch.setattr(settings, 'OAUTH2_AUTO_REGISTER', True)
+    _stop_at_lock_check(monkeypatch)
+    sid = uuid.uuid4().hex
+    username = sid + 'u' * 60
+
+    async def body(db: Any) -> None:
+        role_code = await db.scalar(select(Role.code).where(Role.status == 1, Role.deleted == 0).limit(1))
+        monkeypatch.setattr(settings, 'OAUTH2_AUTO_REGISTER_ROLE', role_code)
+        await user_dao.add_by_oauth2(
+            db, AddOAuth2UserParam(username=username[:64], password=None, nickname='x', email=None), role_code=role_code
+        )
+        await db.flush()
+        with pytest.raises(_RegisteredError) as registered:
+            await oauth2_service.login(
+                db=db,
+                request=None,  # type: ignore[arg-type]
+                response=None,  # type: ignore[arg-type]
+                background_tasks=None,  # type: ignore[arg-type]
+                sid=sid,
+                source=UserSocialType.oidc,
+                username=username,
+                nickname='x',
+                email=None,
+            )
+        got = await db.scalar(select(User.username).where(User.id == registered.value.args[0]))
+        assert got != username[:64]
+        assert got.startswith(sid)
+        assert len(got) <= 64
+
+    _in_rolled_back_session(body)
+
+
+def test_a_malformed_avatar_is_not_written_into_an_existing_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    """已绑定、还没头像的用户登录时会从第三方同步头像：原来原样写进去，相对地址 / 超长都照收"""
+    from backend.plugin.oauth2.crud.crud_user_social import user_social_dao
+    from backend.plugin.oauth2.schema.user_social import CreateUserSocialParam
+
+    _stop_at_lock_check(monkeypatch)
+    sid = uuid.uuid4().hex
+
+    async def body(db: Any) -> None:
+        user = await user_dao.add_by_oauth2(
+            db,
+            AddOAuth2UserParam(username=f'oidc_{sid[:8]}', password=None, nickname='x', email=None),
+            role_code=await db.scalar(select(Role.code).where(Role.status == 1, Role.deleted == 0).limit(1)),
+        )
+        await db.flush()
+        user_id = user.id  # 下面 expire_all 之后再读 user.id 是一次隐式 IO（MissingGreenlet）
+        await user_social_dao.create(
+            db, CreateUserSocialParam(sid=sid, source=UserSocialType.oidc.value, user_id=user_id)
+        )
+        await db.flush()
+        for bad in ('/avatars/x.png', 'https://cdn.test/' + 'a' * 300):
+            with pytest.raises(_RegisteredError):
+                await oauth2_service.login(
+                    db=db,
+                    request=None,  # type: ignore[arg-type]
+                    response=None,  # type: ignore[arg-type]
+                    background_tasks=None,  # type: ignore[arg-type]
+                    sid=sid,
+                    source=UserSocialType.oidc,
+                    avatar=bad,
+                )
+            await db.flush()
+            db.expire_all()
+            assert await db.scalar(select(User.avatar).where(User.id == user_id)) is None, bad
+
+        # 对照组：合法的绝对地址照样同步（不然上面的断言可能只是「什么都不写」）
+        with pytest.raises(_RegisteredError):
+            await oauth2_service.login(
+                db=db,
+                request=None,  # type: ignore[arg-type]
+                response=None,  # type: ignore[arg-type]
+                background_tasks=None,  # type: ignore[arg-type]
+                sid=sid,
+                source=UserSocialType.oidc,
+                avatar='https://cdn.test/x.png',
+            )
+        await db.flush()
+        db.expire_all()
+        assert await db.scalar(select(User.avatar).where(User.id == user_id)) == 'https://cdn.test/x.png'
+
+    _in_rolled_back_session(body)
