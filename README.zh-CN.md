@@ -215,6 +215,10 @@ pnpm dev                                                # 打开 http://127.0.0.
 | 安全须知 | [安全总览](https://yile2020.github.io/fastapi-react-admin/getting-started/security/) · 报告漏洞见 [SECURITY.md](./SECURITY.md) |
 | 性能与容量规划 | [性能与容量](https://yile2020.github.io/fastapi-react-admin/getting-started/performance/) |
 
+## 参与贡献
+
+欢迎报告问题、改进文档或提交代码。可以先看看[适合新人的任务](https://github.com/yile2020/fastapi-react-admin/labels/good%20first%20issue)和[所有开放 issue](https://github.com/yile2020/fastapi-react-admin/issues)；没有合适的任务时，也可以用 issue 模板报告问题或提出改进。较大的改动建议先在 issue 中讨论范围。本地环境和检查步骤见 [CONTRIBUTING.md](./CONTRIBUTING.md)；安全漏洞请按照 [SECURITY.md](./SECURITY.md) 私下报告。
+
 ## 许可
 
 [MIT](./LICENSE)

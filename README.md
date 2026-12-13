@@ -209,6 +209,10 @@ Measured on a laptop (WSL2), not a production server benchmark. How that maps to
 | security notes | [Security overview](https://yile2020.github.io/fastapi-react-admin/en/getting-started/security/) · report a vulnerability via [SECURITY.md](./SECURITY.md) |
 | capacity planning | [Performance and capacity](https://yile2020.github.io/fastapi-react-admin/en/getting-started/performance/) |
 
+## Contributing
+
+Bug reports, documentation improvements and code contributions are welcome. Browse [good first issues](https://github.com/yile2020/fastapi-react-admin/labels/good%20first%20issue) or [all open issues](https://github.com/yile2020/fastapi-react-admin/issues); if none fit, use an issue template to describe a bug or suggest an improvement. For a larger change, discuss its scope in an issue before starting. See [CONTRIBUTING.md](./CONTRIBUTING.md) for setup and checks. Please report security vulnerabilities privately as described in [SECURITY.md](./SECURITY.md).
+
 ## License
 
 [MIT](./LICENSE)
