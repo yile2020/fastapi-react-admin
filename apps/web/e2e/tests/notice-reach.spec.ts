@@ -134,8 +134,8 @@ test.describe("公告触达面 · 读者视角", () => {
     await loginPageAs(page, "zhoumin", "123456")
 
     await page.goto("/notification?category=1")
-    const table = page.locator('[data-tab="/_auth/notification"] [data-testid="notification-table"]')
-    const row = table.locator(`[data-notice-id="${notice.id}"]`)
+    const list = page.locator('[data-tab="/_auth/notification"] [data-testid="notification-list"]')
+    const row = list.locator(`[data-notice-id="${notice.id}"]`)
     await row.click()
 
     const reader = readerIn(page, "/_auth/notification")
@@ -144,8 +144,8 @@ test.describe("公告触达面 · 读者视角", () => {
     await expect(page).toHaveURL(new RegExp(`[?&]notice=${notice.id}(&|$)`))
     await expect(page).toHaveURL(/category=1/)
 
-    // 关掉 = 把 `notice` 从 URL 里拿掉，筛选留着
-    await page.keyboard.press("Escape")
+    // 关掉阅读区 = 把 `notice` 从 URL 里拿掉，筛选留着
+    await page.locator('[data-tab="/_auth/notification"] [data-testid="notification-detail-close"]').click()
     await expect(reader).toBeHidden()
     await expect(page).not.toHaveURL(/notice=/)
     await expect(page).toHaveURL(/category=1/)

@@ -11,6 +11,7 @@ import {
   Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle,
 } from '@admin/ui/components/sheet'
 import { Skeleton } from '@admin/ui/components/skeleton'
+import { cn } from '@admin/ui/lib/utils'
 
 import { useTabPortalContainer } from '../../shell/tab-outlet'
 import { notificationKeys } from '../notification/api'
@@ -75,8 +76,49 @@ export function NoticeReaderSheet({
   )
 }
 
-function ReaderBody({ id }: { id: string }) {
+/**
+ * 正文里用到的四个外框件。抽屉里是 Sheet 的（`SheetTitle` / `SheetDescription` 是 Base UI Dialog 的部件，
+ * **离开 Dialog 上下文就不能用**），消息中心的阅读区（#507）换成普通元素 —— 同一份正文两种外框
+ */
+type Slots = {
+  Title: React.ComponentType<{ className?: string; children?: React.ReactNode; 'data-testid'?: string }>
+  Description: React.ComponentType<{ className?: string; children?: React.ReactNode }>
+  Header: React.ComponentType<React.ComponentProps<'div'>>
+  Footer: React.ComponentType<React.ComponentProps<'div'>>
+}
+
+const SHEET_SLOTS: Slots = {
+  Title: SheetTitle,
+  Description: SheetDescription,
+  Header: SheetHeader,
+  Footer: SheetFooter,
+}
+
+const PANE_SLOTS: Slots = {
+  Title: ({ className, ...props }) => <h2 className={cn('font-heading font-medium text-foreground', className)} {...props} />,
+  Description: ({ className, ...props }) => <div className={cn('text-sm text-muted-foreground', className)} {...props} />,
+  Header: ({ className, ...props }) => <div className={cn('flex flex-col gap-1.5 p-4', className)} {...props} />,
+  Footer: ({ className, ...props }) => <div className={cn('mt-auto flex flex-col gap-2 p-4', className)} {...props} />,
+}
+
+/**
+ * 同一份公告正文，不带抽屉：消息中心的阅读区（#507）就地渲染它。
+ *
+ * 标已读的规矩和抽屉**完全一样**（就是同一个 `ReaderBody`）：普通公告打开即标，
+ * 必须确认的等人点底部「我已阅读」（#190）—— 收件箱选中一行**不能**替人标掉。
+ * 换一条时 `key` 跟着 id 变，上一条的 mutation 状态（「我已阅读」的报错）不会串到下一条上
+ */
+export function NoticeReaderPane({ noticeId, className }: { noticeId: string; className?: string }) {
+  return (
+    <div className={cn('flex min-h-0 flex-1 flex-col', className)} data-testid="notice-reader">
+      <ReaderBody key={noticeId} id={noticeId} slots={PANE_SLOTS} />
+    </div>
+  )
+}
+
+function ReaderBody({ id, slots = SHEET_SLOTS }: { id: string; slots?: Slots }) {
   const { t } = useTranslation()
+  const { Title, Description, Header } = slots
   const qc = useQueryClient()
   const query = useQuery(noticeFeedDetailQuery(id))
   const d = query.data
@@ -102,7 +144,7 @@ function ReaderBody({ id }: { id: string }) {
   if (query.isPending) {
     return (
       <div className="flex flex-col gap-4 p-4" data-testid="notice-reader-loading">
-        <SheetTitle className="sr-only">{t('公告详情')}</SheetTitle>
+        <Title className="sr-only">{t('公告详情')}</Title>
         <Skeleton className="h-4 w-24" />
         <Skeleton className="h-6 w-2/3" />
         <Skeleton className="h-4 w-1/3" />
@@ -119,10 +161,10 @@ function ReaderBody({ id }: { id: string }) {
         data-testid="notice-reader-gone"
       >
         <IconArchive className="size-8 text-muted-foreground" aria-hidden />
-        <SheetTitle className="text-base">{t('这条公告已撤回或已过期')}</SheetTitle>
-        <SheetDescription className="text-xs">
+        <Title className="text-base">{t('这条公告已撤回或已过期')}</Title>
+        <Description className="text-xs">
           {t('发布方已经把它收回，或者它过了有效期，正文和附件都看不到了。')}
-        </SheetDescription>
+        </Description>
       </div>
     )
   }
@@ -131,7 +173,7 @@ function ReaderBody({ id }: { id: string }) {
     // 硬纪律 9：失败是可见状态 + 重试，不能显示成一张空白抽屉
     return (
       <div className="p-4">
-        <SheetTitle className="sr-only">{t('公告详情')}</SheetTitle>
+        <Title className="sr-only">{t('公告详情')}</Title>
         <QueryError
           error={query.error}
           onRetry={() => void query.refetch()}
@@ -144,7 +186,7 @@ function ReaderBody({ id }: { id: string }) {
   return (
     <>
       {/* pe-12：右上角是关闭按钮（absolute end-4），标题别压到它下面 */}
-      <SheetHeader className="gap-2 border-b pe-12">
+      <Header className="gap-2 border-b pe-12">
         <div className="flex flex-wrap items-center gap-2">
           {d.pinned && <PinnedMark withLabel />}
           <NoticeLevelPill level={d.level} />
@@ -153,10 +195,10 @@ function ReaderBody({ id }: { id: string }) {
             {t(NOTICE_TYPE_LABEL[d.type] ?? '公告')}
           </Badge>
         </div>
-        <SheetTitle className="text-lg leading-snug" data-testid="notice-reader-title">
+        <Title className="text-lg leading-snug" data-testid="notice-reader-title">
           {d.title}
-        </SheetTitle>
-        <SheetDescription className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
+        </Title>
+        <Description className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
           {/* 定时发布的是到点那一刻（`publishedAt`），和读者列表的排序同一个口径 */}
           <span data-testid="notice-reader-published">{t('发布于 {{at}}', { at: formatDateTime(publishedAt(d)) })}</span>
           {d.updated_time && <span>{t('更新于 {{at}}', { at: formatDateTime(d.updated_time) })}</span>}
@@ -165,14 +207,14 @@ function ReaderBody({ id }: { id: string }) {
               {t('{{at}} 过期', { at: formatDateTime(d.expire_time) })}
             </span>
           )}
-        </SheetDescription>
-      </SheetHeader>
+        </Description>
+      </Header>
 
       <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4">
         <NoticeArticle id={d.id} content={d.content} hideEmptyAttachments attachmentCount={d.attachment_count} />
       </div>
 
-      {d.require_ack && <AckFooter notice={d} />}
+      {d.require_ack && <AckFooter notice={d} Footer={slots.Footer} />}
     </>
   )
 }
@@ -181,22 +223,22 @@ function ReaderBody({ id }: { id: string }) {
  * 必须确认的公告底部那一条：没确认时是「我已阅读」，确认过了是一句「已确认」（不关抽屉 ——
  * 人可能还要接着看附件）。按钮的失败画在它旁边、不弹 toast（`suppressErrorToast`），硬纪律 9
  */
-function AckFooter({ notice }: { notice: NoticeFeedDetail }) {
+function AckFooter({ notice, Footer }: { notice: NoticeFeedDetail; Footer: Slots['Footer'] }) {
   const { t } = useTranslation()
   const ack = useMarkNoticeRead({ suppressErrorToast: true })
   if (notice.read) {
     return (
-      <SheetFooter className="border-t">
+      <Footer className="border-t">
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="notice-reader-acked">
           <IconCircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
           {t('你已确认阅读这条公告')}
         </p>
-      </SheetFooter>
+      </Footer>
     )
   }
   const rowId = notice.notification_id
   return (
-    <SheetFooter className="border-t">
+    <Footer className="border-t">
       <p className="text-xs text-muted-foreground">{t('这条公告要求确认：读完请点「我已阅读」。')}</p>
       {ack.error && (
         <p className="text-xs text-destructive" data-testid="notice-reader-ack-error">
@@ -212,6 +254,6 @@ function AckFooter({ notice }: { notice: NoticeFeedDetail }) {
         {ack.isPending && <IconLoader2 className="size-4 animate-spin" />}
         {t('我已阅读')}
       </Button>
-    </SheetFooter>
+    </Footer>
   )
 }

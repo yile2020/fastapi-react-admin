@@ -135,9 +135,11 @@ test("发起 → 主管在待办里同意并填备注 → 发起人看到已通�
   // 消息中心里的结果通知能点，点进去就是这张单（link 带 `?id=`，曾经整条变成不可点）
   await initiator.goto("/notification")
   const scopeN = initiator.locator('[data-tab="/_auth/notification"]')
-  const link = scopeN.locator(`[data-testid^="open-notification-"]`, { hasText: "已通过" }).first()
-  await expect(link).toBeVisible()
-  await link.click()
+  // 收件箱（#507）：点卡片在阅读区打开，「打开源单据」才跳过去
+  const card = scopeN.locator(`[data-testid^="open-notification-"]`, { hasText: "已通过" }).first()
+  await expect(card).toBeVisible()
+  await card.click()
+  await scopeN.getByTestId("notification-open-source").click()
   const reopened = initiator.getByTestId("wf-instance-sheet")
   await expect(reopened.getByTestId("wf-title")).toBeVisible()
   await expect(initiator).toHaveURL(new RegExp(`/workflow/inbox\\?id=${id}`))

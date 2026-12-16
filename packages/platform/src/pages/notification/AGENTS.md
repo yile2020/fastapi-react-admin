@@ -8,13 +8,14 @@
 > 文件时才把它加载进上下文（惰性加载）。跨模块的硬纪律只在根 `CLAUDE.md` 里有一份；
 > **新增结论请追加到离代码最近的那一份**。
 
-## 三个文件各管一件事
+## 每个文件各管一件事
 
 | 文件 | 职责 |
 |---|---|
 | `api.ts` | query key 工厂 + queryOptions + mutation。**铃铛和页面共用它** —— 任一处标记已读，另一处的红点立刻跟着变，不用互相通知 |
 | `bell.tsx` | 顶栏铃铛：红点 + 下拉预览（最近 8 条 / 四个页签 / 全部已读 / 查看全部） |
-| `index.tsx` + `columns.tsx` | 完整列表页（翻历史 / 筛已读未读 / 全部已读 / 删除 · 批量删除 · 清空已读），标准三件套 |
+| `index.tsx` | 消息中心（#507 起是收件箱）：左栏分类 · 中间卡片流（滚到底自动取下一页）· 右边阅读区；窄屏单栏 |
+| `inbox-item.tsx` | 「一条消息」画什么（图标 / 未读 / 需确认 / 摘要 / 相对时间）—— **铃铛和卡片流共用**，外层的链接 / 按钮由调用方包 |
 | `use-open.ts` | 「点开一条通知」的唯一实现（校验 `link` + 未读才标已读），两处共用 |
 | `shared.tsx` | 分类的图标/配色/标签 + 相对时间（「2 分钟前」） |
 
@@ -52,13 +53,11 @@
 `categoryMeta()` 对未知分类有兜底：后端加了新分类而前端还没更新时，
 显示一个中性图标，而不是整条渲染不出来。
 
-## 「状态」筛选用数字 1/0，不用布尔
+## 「未读」进 URL 用数字 1，不用布尔
 
-`QueryBar` 的选项值进 URL 之后是字符串，布尔 `false` 会被写成 `'false'`，
-再被 zod 的 `coerce.boolean()` 判成 `true`（非空字符串一律真）——
-**静默反转**。所以 route schema 里 `unread` 是 `coerce.number()`，
-页面里再映射成 `true/false/undefined`；`undefined` 必须保持 `undefined`
-（= 不筛），写成 `raw.unread === 1` 会把「不限」变成「只看已读」。
+布尔进 URL 之后是字符串，`'false'` 会被 zod 的 `coerce.boolean()` 判成 `true`（非空字符串一律真）——
+**静默反转**。所以 route schema 里 `unread` 是 `coerce.number()`。#507 之后左栏只有「未读」一项，
+页面只认 `unread === 1`；别的值（老书签里的 `unread=0`）当「全部」处理，不会变成「只看已读」。
 
 ## 🔴 `link` 可以带查询串，要拆成 `to` + `search`
 
@@ -87,7 +86,7 @@
   `source=null` 的老行（迁移按标题认领不上的）照旧跟 `link`，只有一处兜底：指着 `/plugins/notice`
   而本人没有 `sys:notice:add` 时 `linkOf` 返回 `null`（不可点、正文照样看得到）—— 不可点总比点进 403 强
 - 铃铛的抽屉挂在 `Popover` **外面**：点一行要先关下拉再开抽屉，挂在 `PopoverContent` 里会跟着下拉一起卸载
-- 消息中心把开着的那条写进 search 的 `notice`（硬纪律 2），关掉时只删这一个键；
+- 消息中心把开着的那条写进 search 的 `notice`（硬纪律 2），关掉时只删这一个键（#507 起不是抽屉，是阅读区里的 `NoticeReaderPane`，同一份 `ReaderBody`）；
   后端新行的 `link` 就是 `/notification?notice=<id>`，群机器人卡片的深链也靠它直接打开那一条
 - 铃铛不在任何 tab 里，抽屉的 portal 容器拿到的是 `undefined`（见 [shell 分册](../../shell/AGENTS.md) 最后一节 —— 那条坑就是在这儿踩的）
 
@@ -118,14 +117,15 @@
 **修法**：后端在收件箱那一行上给 `requires_ack`（来源方登记的条件现算，见 [`plugin/notification` 分册](../../../../../apps/api/backend/plugin/notification/AGENTS.md)），
 「全部已读」跳过这些行，`unread-count` 多给一个 `requires_ack_count`。前端：
 
-- 行操作：`requires_ack` 的那一行不摆「标记已读」，换一个说明原因的标记（`notification-needs-ack-<id>`，tooltip「点标题打开，读完点我已阅读」）；
-  `use-open.ts` 的 `readIfUnread` 也跳过它（兜底，公告行本来就不走它）
+- 行上：#507 之后收件箱没有逐行的「标记已读」了（打开即已读），`requires_ack` 的那张卡片标「需确认」（`notification-needs-ack-<id>`）；
+  普通消息阅读区（`MessageDetail`）和 `use-open.ts` 的 `readIfUnread` 都跳过它（兜底，公告行走的是 `NoticeReaderPane`）
 - 🔴 「全部已读」的按钮 / 确认框按 **`markableUnread()` = `total − requires_ack_count`** 判，不按 `total`：只剩必须确认的时红点照亮（那是对的，它确实没读），
   按 `total` 判的话按钮一直亮着、确认框说「会把 1 条标为已读」、点完什么都不变。确认框里另说一句「另有 m 条必须确认的公告不会被标记」
 - 铃铛那一行标一个「需确认」：按钮灰了、红点还在，不标出来就看不出为什么
 
 **实测证据**：`apps/web/e2e/tests/notice-phase2.spec.ts`「消息中心」那条（私有实例 :8003 / :1127，2026-10-31；同文件 + `notification.spec.ts` / `notice-reach.spec.ts` / `login.spec.ts` 共 21 条全过）。
-变异：行操作不看 `requires_ack` → 红在 `notification-needs-ack-…` 可见那句；按钮按 `total` 判 → 红在最后的 `toBeDisabled()`。
+变异（2026-10-31，表格版）：行操作不看 `requires_ack` → 红在 `notification-needs-ack-…` 可见那句；按钮按 `total` 判 → 红在 `toBeDisabled()`。
+#507 改成收件箱后这条改写成断言卡片的 `data-unread`，并补了「在阅读区选中必须确认的公告、1.5 秒后接口里仍未读、点我已阅读才变」（2026-12-16 跑过，见下面 #507 一节）。
 后端那一半（read-all 跳过、单条 PUT 照常生效）见 `test_notice_phase2.py::test_read_all_does_not_acknowledge_for_the_reader`。
 
 ## 公告二期（#190）的几个外壳件：弹窗 / 横幅挂在 `NOTICE_FEED_KEY` 下面
@@ -163,16 +163,34 @@
 只有发公告权限、没有这三个码的人，下拉下面是一行「没有权限查看这些数据」（不是空列表，硬纪律 9）—— 这是**已知限制**；
 E2E 只用 admin 验过表单，「有公告权限、没这三个码」的角色没实测过。
 
-## 🔴 能不能删只认 `deletable`，选择也要在表上禁（#449）
+## 🔴 能不能删只认 `deletable`（#449）
 
 公告和全员广播是全员共用的一行，后端不让删（判据见后端 [`plugin/notification` 分册](../../../../../apps/api/backend/plugin/notification/AGENTS.md)）。
 前端只看接口回填的 `deletable`，**不要拿 `category` 去猜**：全员广播不止公告一种。
 
-勾选要禁两处：`buildSelectColumn` 的 `canSelect` 只禁那一格的复选框，**表头的「全选本页」照样会把公告勾进去**
-（`toggleAllPageRowsSelected` 不看单元格的 `disabled`），所以 `useTable` 上还要 `enableRowSelection: (row) => row.original.deletable`。
-批量删除时后端会静默跳过不能删的，漏了这一条不会报错，只是「已选 3 项」删完只少了 2 条。
+#507 之后删除只在阅读区里（`notification-delete-<id>`，只有 `deletable` 才摆），批量勾选去掉了。
+⚠️ 以后要加回「多选模式」：表格时代踩过的坑是**全选**会把不能删的勾进去（`toggleAllPageRowsSelected` 不看单元格的 `disabled`，
+要在选择逻辑本身按 `deletable` 过滤），后端批量删除会静默跳过它们 —— 「已选 3 项」删完只少 2 条（2026-11-26 实测）。
 
-**实测证据**：`e2e/tests/notification.spec.ts` 的「消息中心删除一条」：一条我的 + 一条全员广播，点「全选本页」应是「已选 1 项」。
-把 `enableRowSelection` 注释掉重跑，收到的是 **「已选 2 项」**（2026-11-26，PostgreSQL）—— 单元格复选框照样是禁用的。
-同一条还断言了广播那一行没有 `notification-delete-*`，删掉自己那条之后红点从 2 变成 1。
+**实测证据**：`e2e/tests/notification.spec.ts`「消息中心删除一条」：打开全员广播那条，阅读区里没有 `notification-delete-*`；
+打开自己那条、删掉，卡片消失、阅读区回到空态、`msg` 从地址栏拿掉（2026-12-16，PostgreSQL）。
+
+## 🔴 收件箱不默认选中第一条（#507）
+
+**为什么**：打开一条 = 读过了（普通消息 `MessageDetail` 打开就 PUT；普通公告 `NoticeReaderPane` 也是）。
+「进页面默认选中第一条」是邮箱的惯例，搬到这里就是**一进页面静默标掉最新的那条** —— 红点少 1，人什么都没点。
+所以阅读区只认 URL 里的 `msg`（普通消息）/ `notice`（公告），都没有时是空态 `notification-detail-empty`。
+
+- 选中项进 URL（硬纪律 2）：公告照旧写 `notice`（群机器人卡片的深链靠它），普通消息写 `msg`。
+  换分类 / 换搜索把两者一起清掉 —— 留着的话阅读区里那条多半不在新列表里了
+- `msg` 指的那条不在已加载的列表里（被删了 / 不属于当前分类 / 还没滚到）时显示 `notification-detail-missing`，
+  **不是**空白；后端没有按 id 取单条的接口，所以普通消息只能从已加载的页里找
+- 卡片流按偏移分页：取下一页之前来了新消息，上一页最后一条会在下一页再出现一次，`index.tsx` 按 id 去重；
+  取下一页失败时**不**自动重试（底部一直在视野里就是死循环），给「重试」按钮
+- 按天分组用 `dateKey()`，不切字符串（pages 分册「按天分组」那条）
+
+**实测证据**（2026-12-16，私有实例 PostgreSQL `fba_i507_test`）：`notification.spec.ts`「消息中心删除一条」开头断言空态 + 红点没变。
+变异：没有选中项时自动打开第一条（公告走 `NoticeReaderPane`、普通消息走 `MessageDetail`）→ 当场红在 `notification-detail-empty` 可见那句。
+⚠️ 第一版变异只对「第一条是普通消息」生效，而那条用例里最新的恰好是公告 —— 变异**活下来了**，测试是绿的。变异要跟被测行为一样完整，才说明得了什么。
+同一轮 `notification` / `notice-reach` / `notice-phase2` 21 条、`workflow.spec.ts` 15 条（「打开源单据」跳审批单）全过。
 

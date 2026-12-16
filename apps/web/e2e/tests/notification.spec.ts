@@ -103,7 +103,7 @@ test.describe("消息通知中心", () => {
     // 红点成了 "3"。这条守的是「列表页标完，外壳里的红点跟着消失」；
     // 未读数本身对不对是第一条用例的事
     await expect(page.getByTestId("notification-badge")).toBeVisible()
-    await expect(page.getByTestId("notification-table")).toBeVisible()
+    await expect(page.getByTestId("notification-list")).toBeVisible()
 
     // 列表页那个按钮走二次确认（一次点掉所有未读，不可撤销）
     await page.getByTestId("notification-mark-all-page").click()
@@ -126,7 +126,7 @@ test.describe("消息通知中心", () => {
     return page.items[0]!.id
   }
 
-  test("🔴 消息中心删除一条：列表和红点一起变；公告（全员共用的一行）没有删除按钮、也勾不上", async ({
+  test("🔴 消息中心删除一条：不默认选中；打开即已读；公告（全员共用的一行）没有删除按钮", async ({
     authedPage: page,
     api,
   }) => {
@@ -154,25 +154,32 @@ test.describe("消息通知中心", () => {
       const everyoneId = await idOf(api, everyone)
 
       await page.goto(`/notification?title=${encodeURIComponent(`E2E删除-${tag}`)}`)
+      const scope = page.locator('[data-tab="/_auth/notification"]')
       await expect(page.getByTestId("notification-badge")).toHaveText("2")
-      await expect(page.getByTestId(`open-notification-${everyoneId}`)).toBeVisible()
+      await expect(scope.getByTestId(`open-notification-${everyoneId}`)).toBeVisible()
+      // 🔴 不默认选中第一条（#507）：打开普通消息就标已读，默认选中 = 一进页面就静默标掉一条
+      await expect(scope.getByTestId("notification-detail-empty")).toBeVisible()
+      await expect(page.getByTestId("notification-badge")).toHaveText("2")
 
-      // 不能删的行：没有删除按钮、复选框禁用（「全选本页」也不会把它勾进去，见 `enableRowSelection`）
-      await expect(page.getByTestId(`notification-delete-${everyoneId}`)).toHaveCount(0)
-      await expect(page.getByTestId(`select-row-${everyoneId}`)).toBeDisabled()
-      // 「全选本页」也不能把它勾进去：只禁单元格的复选框不够，表上要 `enableRowSelection`
-      await page.getByTestId("select-all").click()
-      await expect(page.getByTestId("bulk-count")).toHaveText(/\b1\b/)
-      await page.getByTestId("select-all").click()
+      // 不能删的行（全员共用的公告）：阅读区里没有删除按钮
+      await scope.getByTestId(`open-notification-${everyoneId}`).click()
+      await expect(scope.getByTestId("notice-reader").getByTestId("notice-reader-title")).toHaveText(everyone)
+      await expect(scope.getByTestId(`notification-delete-${everyoneId}`)).toHaveCount(0)
 
-      await page.getByTestId(`notification-delete-${mineId}`).click()
+      // 自己的那条：打开 = 已读（红点归零），阅读区里能删
+      await scope.getByTestId(`open-notification-${mineId}`).click()
+      await expect(scope.getByTestId("notification-detail-title")).toHaveText(mine)
+      await expect(page).toHaveURL(new RegExp(`[?&]msg=${mineId}(&|$)`))
+      await expect(page.getByTestId("notification-badge")).toBeHidden()
+      await scope.getByTestId(`notification-delete-${mineId}`).click()
       await expect(page.getByTestId("confirm-dialog")).toBeVisible()
       await page.getByTestId("confirm-ok").click()
 
-      await expect(page.getByTestId(`open-notification-${mineId}`)).toBeHidden()
-      await expect(page.getByTestId(`open-notification-${everyoneId}`)).toBeVisible()
-      // 删的是一条未读：外壳里的红点跟着少 1（同一个 query，少了失效就是「列表没了、红点还在」）
-      await expect(page.getByTestId("notification-badge")).toHaveText("1")
+      await expect(scope.getByTestId(`open-notification-${mineId}`)).toBeHidden()
+      await expect(scope.getByTestId(`open-notification-${everyoneId}`)).toBeVisible()
+      // 删的就是正在读的那条：阅读区回到空态、`msg` 从地址栏拿掉
+      await expect(scope.getByTestId("notification-detail-empty")).toBeVisible()
+      await expect(page).not.toHaveURL(/msg=/)
     }
   })
 

@@ -4,21 +4,20 @@ import { z } from "zod"
 import { requireAuth } from "@admin/platform/auth/guards"
 
 const searchSchema = z.object({
-  page: z.coerce.number().int().min(1).optional(),
-  size: z.coerce.number().int().min(1).optional(),
+  /** 标题模糊匹配（后端只支持标题） */
   title: z.string().optional(),
-  /** 0 系统 · 1 公告 · 2 任务事件 */
+  /** 见 `pages/notification/api.ts: CATEGORY`（0 系统 · 1 公告 · 2 任务 · 3 审批） */
   category: z.coerce.number().int().optional(),
-  /** 1 未读 · 0 已读（用数字不用布尔：`coerce.boolean()` 会把 'false' 判成 true） */
+  /** 1 = 只看未读（用数字不用布尔：`coerce.boolean()` 会把 'false' 判成 true） */
   unread: z.coerce.number().int().optional(),
-  /** 摆开但还没填值的格子，逗号分隔；运算符不是默认值时写成 `key:op` */
-  f: z.string().optional(),
   /**
    * 就地打开的那条公告（#186）。收件箱 / 群机器人卡片里公告的 `link` 就是 `/notification?notice=<id>`。
    * 雪花 ID 一律字符串（硬纪律 6；`lib/search-params.ts` 保证超安全整数的不被 JSON.parse 掉精度）。
    * `coerce` 是兜小数字的：`?notice=123` 会被解析成 number，`z.string()` 一验就把整页搞成错误页
    */
   notice: z.coerce.string().optional(),
+  /** 阅读区里开着的那条普通消息（收件箱行 ID，雪花字符串；同上 `coerce`）。公告走 `notice` */
+  msg: z.coerce.string().optional(),
 })
 
 /**

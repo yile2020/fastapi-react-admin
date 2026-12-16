@@ -16,7 +16,6 @@ import { cn } from '@admin/ui/lib/utils'
 
 import { useSocketEvent } from '../../shell/socket-events'
 import { NoticeReaderSheet } from '../notice/reader-sheet'
-import { AttachmentCount } from '../notice/shared'
 import {
   CATEGORY,
   invalidateInbox,
@@ -27,7 +26,7 @@ import {
   useDeleteNotification,
   useMarkAllNotificationsRead,
 } from './api'
-import { categoryMeta, relativeTime } from './shared'
+import { InboxItemBody } from './inbox-item'
 import { useNotificationOpen } from './use-open'
 
 /** 下拉里一次显示几条。翻历史去「消息中心」页，这里只是最近的一小截 */
@@ -219,7 +218,6 @@ export function NotificationBell() {
             ) : (
               <ul>
                 {items.map((n) => {
-                  const meta = categoryMeta(n.category)
                   // 公告那一行就地打开详情（#186）：原来跳 `link` = 管理页，普通用户点进去是 403，
                   // 而且这一下已经把它标成已读了
                   const noticeId = noticeIdOf(n)
@@ -240,45 +238,7 @@ export function NotificationBell() {
                   // 有合法目标就是链接（中键/新窗口都能用），没有就是个只标已读的按钮。
                   // `to` 是库里的自由字符串，`isValidPath` 已经验过它真实存在；
                   // TanStack 的 `to` 类型是**已知路由的字面量联合**，动态值只能断言过去
-                  const body = (
-                    <>
-                      <span
-                        className={cn(
-                          'flex size-8 shrink-0 items-center justify-center rounded-full',
-                          meta.tone
-                        )}
-                      >
-                        <meta.Icon className="size-4" />
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex items-start gap-2">
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                            {n.title}
-                          </span>
-                          <AttachmentCount count={n.attachment_count} className="mt-0.5" />
-                          {/* 必须确认的（#190）：「全部已读」标不掉它，标出来，不然按钮灰了、红点还在，看不出为什么 */}
-                          {n.requires_ack && !n.read_time && (
-                            <span
-                              className="mt-0.5 shrink-0 text-xs text-amber-700 dark:text-amber-300"
-                              data-testid="notification-item-needs-ack"
-                            >
-                              {t('需确认')}
-                            </span>
-                          )}
-                          {!n.read_time && (
-                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-destructive" />
-                          )}
-                        </span>
-                        {/* 两行截断：正文长度不受控，不截会把一条通知撑满整个面板 */}
-                        <span className="line-clamp-2 text-xs text-muted-foreground">
-                          {n.content}
-                        </span>
-                        <span className="text-xs text-muted-foreground/80">
-                          {relativeTime(n.created_time, t)}
-                        </span>
-                      </span>
-                    </>
-                  )
+                  const body = <InboxItemBody n={n} />
                   return (
                     <li key={n.id} className="group relative">
                       {to ? (

@@ -390,7 +390,7 @@ test.describe("公告二期 · 定向 / 弹窗 / 横幅 / 登录页 / 阅读统�
     expect((await feedDetailAs(users.ack.username, must.id)).read).toBe(true)
   })
 
-  test("🔴 消息中心：必须确认的那一行不给「标记已读」；「全部已读」跳过它，确认框说清楚还剩几条要确认", async ({ page }) => {
+  test("🔴 消息中心：必须确认的那一行标「需确认」；「全部已读」跳过它；在阅读区里选中也不替人确认", async ({ page }) => {
     const must = await publish({ popup: true, requireAck: true, audience: toUser("inbox") })
     // 一条普通的：保证「全部已读」有东西可标（按钮才点得动），也用来证明它确实标掉了别的
     const plain = await publish({ audience: toUser("inbox") })
@@ -404,22 +404,35 @@ test.describe("公告二期 · 定向 / 弹窗 / 横幅 / 登录页 / 阅读统�
     await page.goto("/notification")
     const scope = page.locator('[data-tab="/_auth/notification"]')
 
-    // 🔴 行操作：那个 PUT 就是后端认的「我已阅读」—— 必须确认的那一行换成一个说明原因的标记，普通的照旧有按钮
+    const mustCard = scope.getByTestId(`open-notification-${mustRow}`)
+    const plainCard = scope.getByTestId(`open-notification-${plainRow}`)
+    // 必须确认的那一行带「需确认」标记（「全部已读」标不掉它，不标出来就看不出为什么）；普通的没有
     await expect(scope.getByTestId(`notification-needs-ack-${mustRow}`)).toBeVisible()
-    await expect(scope.getByTestId(`notification-read-${mustRow}`)).toHaveCount(0)
-    await expect(scope.getByTestId(`notification-read-${plainRow}`)).toBeVisible()
+    await expect(scope.getByTestId(`notification-needs-ack-${plainRow}`)).toHaveCount(0)
+    await expect(plainCard).toHaveAttribute("data-unread", "true")
 
     // 🔴 「全部已读」：确认框说清楚必须确认的不会被标；点完普通的标掉了，必须确认的还是未读
     await scope.getByTestId("notification-mark-all-page").click()
     await expect(page.getByTestId("confirm-dialog")).toContainText("另有 1 条必须确认的公告")
     await page.getByTestId("confirm-ok").click()
-    await expect(scope.getByTestId(`notification-read-${plainRow}`)).toHaveCount(0)
+    await expect(plainCard).toHaveAttribute("data-unread", "false")
+    await expect(mustCard).toHaveAttribute("data-unread", "true")
     await expect(scope.getByTestId(`notification-needs-ack-${mustRow}`)).toBeVisible()
     expect((await feedDetailAs(users.inbox.username, plain.id)).read).toBe(true)
     expect((await feedDetailAs(users.inbox.username, must.id)).read).toBe(false)
     // 红点照亮（那条确实没读），按钮灰掉 —— 不再摆出「还有 1 条可以标」、点了却什么都不变
     await expect(page.getByTestId("notification-badge")).toBeVisible()
     await expect(scope.getByTestId("notification-mark-all-page")).toBeDisabled()
+
+    // 🔴 在阅读区里选中它也不替人确认（#507 的阅读区和抽屉是同一份正文）：底部是「我已阅读」，接口里照旧未读
+    await mustCard.click()
+    const reader = scope.getByTestId("notice-reader")
+    await expect(reader.getByTestId("notice-reader-ack")).toBeVisible()
+    await page.waitForTimeout(1500)
+    expect((await feedDetailAs(users.inbox.username, must.id)).read).toBe(false)
+    await reader.getByTestId("notice-reader-ack").click()
+    await expect(reader.getByTestId("notice-reader-acked")).toBeVisible()
+    await expect(mustCard).toHaveAttribute("data-unread", "false")
   })
 
   test("🔴 管理表单：「指定」一个都没选不让存；选了技术中心 + 弹窗 / 必读 → 列表上是「1 个部门」和两个标记，库里存的就是那个部门", async ({

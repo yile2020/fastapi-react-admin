@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
 import { api, type PageData } from '../../api-client/client'
 
@@ -101,6 +101,8 @@ export function markableUnread(u: UnreadCount | undefined): number {
 export const notificationKeys = {
   all: ['sys', 'notification'] as const,
   list: (p: NotificationListParams) => [...notificationKeys.all, 'list', p] as const,
+  /** 消息中心的卡片流（#507）。也在 `all` 下面：socket 推送 / 标已读 / 删除的失效逻辑一处不用改 */
+  feed: (p: Omit<NotificationListParams, 'page'>) => [...notificationKeys.all, 'feed', p] as const,
   unread: () => [...notificationKeys.all, 'unread'] as const,
 }
 
@@ -121,6 +123,21 @@ export const notificationsQuery = (p: NotificationListParams) =>
     queryFn: () => api.GET<PageData<Notification>>(`/api/v1/sys/notifications?${qs(p)}`),
     // 翻页时保留上一页，避免列表闪空
     placeholderData: (prev) => prev,
+  })
+
+/**
+ * 消息中心的卡片流：滚到底自动取下一页（#507，原来是分页表格）。
+ *
+ * 失效时 react-query 会把**已经加载的每一页**按顺序重取一遍 —— 标已读之后滚过的那几页照样是新的，
+ * 不会出现「第 3 页的未读点还亮着」
+ */
+export const notificationFeedQuery = (p: Omit<NotificationListParams, 'page'>) =>
+  infiniteQueryOptions({
+    queryKey: notificationKeys.feed(p),
+    queryFn: ({ pageParam }) =>
+      api.GET<PageData<Notification>>(`/api/v1/sys/notifications?${qs({ ...p, page: pageParam })}`),
+    initialPageParam: 1,
+    getNextPageParam: (last, _all, lastParam) => (lastParam < last.total_pages ? lastParam + 1 : undefined),
   })
 
 /**
