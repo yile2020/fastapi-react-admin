@@ -46,6 +46,15 @@
         "E2E_PREVIEW"
       ]
     },
+    "@admin/miniprogram#build": {
+      "dependsOn": ["^build"],
+      "env": ["TARO_APP_API_BASE"],
+      "outputs": ["dist/**"]
+    },
+    "@admin/miniprogram#test": {
+      "dependsOn": ["build"],
+      "cache": false
+    },
     "@admin/desktop#build": {
       "dependsOn": [
         "^build",

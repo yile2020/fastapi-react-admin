@@ -246,6 +246,8 @@ dev 脚本、零 JS 依赖，不参与）：
 
 **实测证据**：只拷 Dockerfile 里那几份清单模拟安装前的目录，`pnpm -r ls --filter 'web...'` 修前是
 `[i18n, platform, ui, web]`、补上之后多出 `@admin/api`。反向验证：删掉那行 COPY → 这条报 `packages/api/package.json`。
+同一处还有 `dockerfile-missing-patches`：根目录有 `patches/` 就必须在安装前拷进去。实测（#447，只拷清单模拟安装）：
+不拷时 `ENOENT … patches/…patch`、exit 254，哪怕被补的包 web 用不到；拷了 exit 0。
 另有一条 `dockerfile-closure-empty`：算出来的链里没有 `packages/platform` 就报错（解析坏了时「全都拷了」会假绿）。
 
 ### 下半场：多页签那三条硬纪律

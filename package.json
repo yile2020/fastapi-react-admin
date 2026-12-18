@@ -6,6 +6,8 @@
     "dev": "turbo dev --filter=!@admin/desktop",
     "desktop:dev": "pnpm --filter @admin/desktop dev",
     "mobile:dev": "pnpm --filter @admin/mobile start",
+    "mp:dev:h5": "pnpm --filter @admin/miniprogram dev:h5",
+    "mp:dev:weapp": "pnpm --filter @admin/miniprogram dev:weapp",
     "docs:dev": "pnpm --filter @admin/docs start",
     "build": "turbo build",
     "lint": "turbo lint",

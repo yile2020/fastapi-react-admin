@@ -24,6 +24,8 @@ WORKDIR /repo
 
 # 先只拷清单，命中 pnpm store 缓存
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.json ./
+# pnpm 要按补丁文件的内容算依赖版本，缺了直接装不上（即使补的包 web 用不到）
+COPY patches patches
 COPY apps/web/package.json      apps/web/
 COPY apps/api/package.json      apps/api/
 COPY apps/worker/package.json   apps/worker/

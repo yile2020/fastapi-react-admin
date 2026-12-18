@@ -8,6 +8,8 @@ packages:
   # 移动端外壳（issue #39 的 B 路线）。注意它**没有 `dev` 脚本** ——
   # Expo 要占端口、要交互，不该跟着 `pnpm dev` 一起起，单独走 `pnpm mobile:dev`
   - "apps/mobile"
+  # 微信小程序 + H5（Taro，issue #447）。同样没有 `dev` 脚本：要指定编哪一端，走 `pnpm mp:dev:h5` / `pnpm mp:dev:weapp`
+  - "apps/miniprogram"
   # 公开文档站（Astro Starlight）。和 mobile 一样没有 `dev` 脚本，单独走 `pnpm docs:dev`
   - "apps/docs"
   - "packages/*"
@@ -18,6 +20,14 @@ allowBuilds:
   electron: true
   # 只出 NSIS 安装包，用不到 Squirrel.Windows，它的构建脚本没必要跑
   electron-winstaller: false
+  # 以下都是 Taro（apps/miniprogram）带进来的：二进制走各平台的可选依赖包，不跑这些脚本也能编两端（实测）。
+  # @tarojs/cli 那条是在京东内网里装性能上报插件，core-js 那两条只打印募捐信息
+  '@parcel/watcher': false
+  '@swc/core': false
+  '@tarojs/binding': false
+  '@tarojs/cli': false
+  core-js: false
+  core-js-pure: false
 
 minimumReleaseAgeExclude:
   - '@tanstack/react-router'
@@ -60,3 +70,9 @@ overrides:
   # 2026-12-12 那批 Dependabot（#188–#193）
   dompurify@>=3 <3.5.0: ^3.5.0                     # 文件预览（@file-viewer/core 锁 ^3.4.17）里清洗文档内容，唯一进浏览器运行时的一条
   css-what@>=2 <8.1.0: ^8.1.0                      # 跨大版本（6.x / 7.x → 8）：react-native-svg → css-select 5（移动端，只解析自家 SVG）· svgo → css-select 6（docs 构建期）。8 只发 ESM
+  # Taro 4.3.3 把它锁在 React 18 那版（0.29.0），在 React 19 下一加载就崩（#447）。和下面两份补丁同进同退，见 apps/miniprogram/AGENTS.md
+  '@tarojs/react>react-reconciler': 0.33.0
+
+patchedDependencies:
+  '@tarojs/plugin-framework-react@4.3.3': patches/@tarojs__plugin-framework-react@4.3.3.patch
+  '@tarojs/react@4.3.3': patches/@tarojs__react@4.3.3.patch
