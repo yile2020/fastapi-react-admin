@@ -1,6 +1,6 @@
 /**
- * 富文本正文（公告的 `content`）→ 一串**数据**块，由 `components/rich-text.tsx` 渲染成原生
- * `Text` / `View` / `Image`。这里是纯函数，不碰 RN。
+ * 富文本正文（公告的 `content`）→ 一串**数据**块，由各端自己画出来
+ * （`apps/mobile` 和 `apps/miniprogram` 各有一份 `components/rich-text.tsx`）。这里是纯函数，不碰任何平台。
  *
  * ## 为什么自己写，而不是 WebView / HTML 渲染库
  *
