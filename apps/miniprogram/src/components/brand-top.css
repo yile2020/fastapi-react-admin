@@ -1,0 +1,23 @@
+.brand-top {
+  padding-bottom: 28px;
+  background: linear-gradient(var(--brand-tint), var(--background));
+}
+.brand-top-body {
+  padding: 0 40px;
+}
+.brand-line {
+  display: flex;
+  align-items: center;
+  margin-bottom: 24px;
+  color: var(--muted-foreground);
+  font-size: 21px;
+}
+/* 路径和 web / 移动端的 TenonMark 逐字一致；小程序没有 svg 组件，用遮罩上色 */
+.tenon {
+  margin-right: 16px;
+  width: 32px;
+  height: 32px;
+  background: var(--brand-mark);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 4 H10 V9 H13 V15 H10 V20 H2 Z'/%3E%3Cpath d='M15 4 H22 V20 H15 V15 H18 V9 H15 Z' fill-opacity='.45'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 4 H10 V9 H13 V15 H10 V20 H2 Z'/%3E%3Cpath d='M15 4 H22 V20 H15 V15 H18 V9 H15 Z' fill-opacity='.45'/%3E%3C/svg%3E") center / contain no-repeat;
+}
