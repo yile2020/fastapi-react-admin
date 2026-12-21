@@ -1,0 +1,94 @@
+.wf-head {
+  display: flex;
+  align-items: flex-start;
+}
+.wf-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 36px;
+  line-height: 1.4;
+}
+.wf-meta {
+  display: flex;
+  margin-top: 10px;
+  font-size: 26px;
+}
+.wf-meta-label {
+  flex-shrink: 0;
+  width: 150px;
+  color: var(--muted-foreground);
+}
+.wf-meta-value {
+  flex: 1;
+  min-width: 0;
+}
+.wf-more {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+  height: 100px;
+  border-radius: 38px;
+  background: var(--muted);
+  font-size: 30px;
+}
+.wf-more .fg {
+  background: var(--foreground);
+}
+.wf-more taro-text-core,
+.wf-more text {
+  margin-left: 12px;
+}
+.wf-bar > .btn {
+  margin-left: 16px;
+}
+.sheet-field {
+  margin-top: 28px;
+}
+.choices {
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--background);
+}
+.choice {
+  display: flex;
+  align-items: center;
+  padding: 24px 28px;
+  font-size: 30px;
+}
+.choice + .choice {
+  border-top: 1PX solid var(--border);
+}
+.sheet > .choices {
+  margin-top: 24px;
+}
+.danger-text {
+  color: var(--destructive);
+}
+.textarea {
+  box-sizing: border-box;
+  padding: 20px 28px;
+  width: 100%;
+  height: 180px;
+  border-radius: 24px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 30px;
+}
+.sheet-error {
+  margin-top: 20px;
+  color: var(--destructive);
+  font-size: 26px;
+  line-height: 1.5;
+}
+/* H5 的 Textarea 里面是原生 textarea，自带底色、边框和拖拽角 */
+.textarea .taro-textarea {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  resize: none;
+}

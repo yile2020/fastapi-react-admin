@@ -1,0 +1,10 @@
+.edit-avatar {
+  display: flex;
+  align-items: center;
+  padding: 8px 40px 32px;
+}
+.edit-note {
+  flex: 1;
+  font-size: 26px;
+  line-height: 1.5;
+}
