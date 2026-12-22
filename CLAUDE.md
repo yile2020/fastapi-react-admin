@@ -52,6 +52,7 @@
 | 动构建注入 / 发版提示 / 错误页 | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) |
 | **桌面端打包 / 发版 / 自动更新** | [`apps/desktop/AGENTS.md`](apps/desktop/AGENTS.md) |
 | **移动端 App / Expo / uniwind / Metro** | [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md)（下面还按 `scripts/` · `src/app/` · `src/components/` · `e2e/` 拆了四份） |
+| **微信小程序 / H5 / Taro**（React 19 补丁 · 小程序传输层） | [`apps/miniprogram/AGENTS.md`](apps/miniprogram/AGENTS.md) |
 | **发到生产服务器 / 回滚** · 动闸门脚本 / 品牌图标 / **依赖覆盖（overrides）** · **公开文档站 / SEO** | [`deploy/AGENTS.md`](deploy/AGENTS.md) · [`scripts/AGENTS.md`](scripts/AGENTS.md) · [`apps/docs/AGENTS.md`](apps/docs/AGENTS.md) |
 | 写或跑前端 E2E | [`apps/web/e2e/AGENTS.md`](apps/web/e2e/AGENTS.md) |
 | 动菜单 / 权限 / 死链判定 | 硬纪律 6 + [`pages/menu/AGENTS.md`](packages/platform/src/pages/menu/AGENTS.md) |
@@ -108,6 +109,7 @@ pnpm ctx:check          # 死引用 / 死链接 / 死脚本 / 死 testid / 行�
 apps/api/            FBA fork（Python，uv 管理）
 apps/web/            业务应用；routes/ 只声明 schema/守卫，不渲染页面
 apps/mobile/         移动端 App（Expo / RN），是 apps/web 的**兄弟**
+apps/miniprogram/    微信小程序 + H5（Taro），同样是兄弟，只依赖 i18n / api
 packages/i18n/       多语言包：语言文件 · i18next 实例 · 校验脚本（最底层）
 packages/api/ 后端契约：信封成败语义 · ApiError · 生成的 schema.d.ts（最底层）
 packages/ui/         shadcn 原语，零业务
