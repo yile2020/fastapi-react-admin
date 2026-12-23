@@ -212,6 +212,8 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await until('意见框', () => mp.has('wf-opinion'))
   mp.fire('wf-opinion', 'input', { value: '可以' })
   await mp.tap('sheet')
+  const opened = api.calls.filter((c) => c.route === `GET /api/v1/sys/workflow/instances/${api.ids.workflow}`)
+  assert.equal(opened.length, 1, '标已读不该连带把详情再拉一遍')
   // 服务端办成了但答复丢了：再点一次要沿用同一个幂等键，否则报「已经处理过了」
   api.loseNextReply()
   await mp.tap('wf-submit') // 点面板里面不能把面板关掉

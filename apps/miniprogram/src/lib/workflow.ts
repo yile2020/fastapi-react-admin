@@ -179,7 +179,9 @@ export function useMarkInstanceRead() {
       if (v.kind === 'task') await api.PUT('/api/v1/sys/workflow/instances/{pk}/read', init)
       else await api.PUT('/api/v1/sys/workflow/instances/{pk}/cc-read', init)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ALL }),
+    // 只动列表和角标。连详情一起作废的话，每打开一张单都要把刚拿到的详情再拉一遍
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: [...ALL, 'inbox'] }), qc.invalidateQueries({ queryKey: [...ALL, 'counts'] })]),
   })
 }
 
