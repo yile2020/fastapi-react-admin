@@ -106,10 +106,14 @@ body {
   display: flex;
   padding: 20px 32px;
 }
-/* H5 的页签栏是 Taro 自己画的，配色写死在元素上；小程序那条是微信原生的，样式管不到 */
+/* H5 的页签栏和确认弹窗是 Taro 自己画的，配色写死在元素上；小程序的是微信原生的，样式管不到 */
 @media (prefers-color-scheme: dark) {
   .taro-tabbar__tabbar .weui-tabbar {
     background: var(--card) !important;
+    border-color: var(--border) !important;
+  }
+  /* 顶上那条细线是伪元素画的，不吃上面的 border-color */
+  .taro-tabbar__tabbar .weui-tabbar::before {
     border-color: var(--border) !important;
   }
   .taro-tabbar__tabbar .weui-bar__item_on .weui-tabbar__label {
@@ -117,5 +121,15 @@ body {
   }
   .taro-tabbar__tabbar .weui-tabbar__icon {
     filter: brightness(1.6);
+  }
+  .taro-modal__content {
+    background: var(--card) !important;
+  }
+  .taro-modal__text {
+    color: var(--muted-foreground) !important;
+  }
+  /* 类名就是 `model`，Taro 自己拼错的 */
+  .taro-model__cancel {
+    color: var(--foreground) !important;
   }
 }
