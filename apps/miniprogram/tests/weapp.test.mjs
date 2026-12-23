@@ -212,10 +212,15 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await until('意见框', () => mp.has('wf-opinion'))
   mp.fire('wf-opinion', 'input', { value: '可以' })
   await mp.tap('sheet')
+  // 服务端办成了但答复丢了：再点一次要沿用同一个幂等键，否则报「已经处理过了」
+  api.loseNextReply()
   await mp.tap('wf-submit') // 点面板里面不能把面板关掉
+  await mp.see('网关没有收到答复')
+  await mp.tap('wf-submit')
   await mp.at('workflow')
   await mp.see('没有待你审批的单子')
-  assert.equal(api.acts.length, 1)
+  assert.equal(api.acts.length, 2)
+  assert.equal(api.acts[0].key, api.acts[1].key)
   assert.equal(api.acts[0].opinion, '可以')
   assert.ok(api.acts[0].key.length >= 8 && api.acts[0].key.length <= 64, '幂等键后端要 8–64 位')
 

@@ -59,6 +59,8 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 4. 图标：往 `scripts/gen-icons.mjs` 的 `ICONS` 加名字再跑一遍，`icons.css` 不要手改
 
 - **会话放模块里（`lib/session.ts`），不放 Context**：退出时要连 react-query 的缓存一起清，否则下一个人看得到上一个人的公告和待办
+- 🔴 **审批动作的幂等键跟着面板走，不能每次点击现生成**：答复丢在半路（断网 / 5xx）时服务端可能已经办成，换新键再点会得到「已经处理过了」。
+  反过来，被明确拒绝（4xx）过的键会一直重放那句拒绝，要换新的。判据在 `lib/workflow` 的 `keepsKey`
 - **右上角不放按钮**：那里是微信的胶囊
 - 组件是手写的，没用 NutUI / Taroify：它们的 peer 还停在 React 18（2026-12-22 查），`tdesign-miniprogram` 编不了 H5
 

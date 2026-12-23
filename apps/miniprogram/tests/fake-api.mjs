@@ -32,7 +32,10 @@ export function createFakeApi() {
   }
   let user = { id: '1', username: 'admin', nickname: '管理员', avatar: null, is_superuser: true, is_staff: true, roles: [], dept: null, timezone: 'Asia/Shanghai' }
   const acts = []
-  const pending = () => acts.length === 0
+  /** 办成了但答复没送到，模拟断在半路 */
+  let loseReply = false
+  const done = new Set()
+  const pending = () => done.size === 0
   const detail = () => ({
     instance,
     form_schema: { fields: [{ id: 'days', type: 'number', label: '天数' }] },
@@ -84,7 +87,12 @@ export function createFakeApi() {
     [`PUT /api/v1/sys/workflow/instances/${WF}/read`]: () => ({}),
     [`POST /api/v1/sys/workflow/instances/${WF}/actions`]: ({ body }) => {
       acts.push(body)
-      return {}
+      // 和真后端一样：办过的键重放成功，新键来办已经办完的单是冲突
+      if (!done.has(body.key) && !pending()) return { status: 409, code: 409, msg: '这条待办已经处理过了' }
+      done.add(body.key)
+      if (!loseReply) return {}
+      loseReply = false
+      return { status: 502, code: 502, msg: '网关没有收到答复' }
     },
     'POST /api/v1/sys/files/upload': () => ({ data: { id: '3', name: 'a.png', public_url: '/uploads/a.png' } }),
     'PUT /api/v1/sys/users/me/avatar': ({ body }) => {
@@ -99,6 +107,7 @@ export function createFakeApi() {
     ids: { notice: notice.id, file: FILE.id, workflow: WF },
     notice,
     user: () => user,
+    loseNextReply: () => void (loseReply = true),
     /** 让当前 token 失效，下一个请求会先 401，再续期 */
     expireToken: () => void (token = 'expired'),
     /** @returns {{status:number, text?:string, bytes?:Uint8Array, cookies:string[]}} */

@@ -20,6 +20,8 @@ import {
   type Capability,
   DONE_TEXT,
   type InstanceDetail,
+  keepsKey,
+  newKey,
   STATUS_TEXT,
   STATUS_TONE,
   useAct,
@@ -206,13 +208,15 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
   const [task, setTask] = useState(pending.length === 1 ? pending[0].id : undefined)
   const [sign, setSign] = useState<'before' | 'after'>('before')
   const [error, setError] = useState<string | null>(null)
+  const key = useRef('')
 
   const ok =
     (need.opinion !== 'required' || opinion.trim() !== '') && (!need.users || users.length > 0) && (!need.node || !!node) && (!need.task || !!task)
 
   const submit = async () => {
     setError(null)
-    const body: ActBody = { action, opinion: opinion.trim() || undefined }
+    key.current ||= newKey()
+    const body: ActBody = { action, key: key.current, opinion: opinion.trim() || undefined }
     if (need.users) body.target_user_ids = users.map((u) => u.id)
     if (need.node) Object.assign(body, { target_node_id: node, resume: resume === 'me' })
     if (need.task) body.task_id = task
@@ -225,6 +229,7 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
     } catch (err) {
       // 「已被他人处理」之类：留在面板里说原因，详情已经重取了
       setError(errorText(err))
+      if (!keepsKey(err)) key.current = ''
     }
   }
 
