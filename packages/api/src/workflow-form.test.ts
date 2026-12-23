@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { evaluate, formRules, missingRequired, type FormField } from './workflow-form'
+import { editPatch, evaluate, formRules, missingRequired, type FormField } from './workflow-form'
 
 const field = (f: Partial<FormField> & Pick<FormField, 'id' | 'type'>): FormField => ({ label: f.id, ...f })
 
@@ -67,5 +67,21 @@ describe('missingRequired', () => {
 
   it('only：审批人只查自己这一步能填的', () => {
     expect(missingRequired(schema, {}, new Set(['note']))).toEqual({ note: 'note' })
+  })
+})
+
+describe('editPatch', () => {
+  const server = { amount: '100', note: '', users: ['1'] }
+
+  it('只带改过的字段，不把别的字段的旧值一起交上去（#403）', () => {
+    expect(editPatch({}, 'note', '同意', server)).toEqual({ note: '同意' })
+  })
+
+  it('改回和服务端一样的值就不算改过', () => {
+    const edited = editPatch({ note: '同意' }, 'amount', 90, server)
+    expect(edited).toEqual({ note: '同意', amount: 90 })
+    expect(editPatch(edited, 'amount', 100, server)).toEqual({ note: '同意' })
+    expect(editPatch({}, 'note', null, server)).toEqual({})
+    expect(editPatch({}, 'users', ['1'], server)).toEqual({})
   })
 })

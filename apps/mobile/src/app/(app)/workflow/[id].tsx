@@ -1,4 +1,4 @@
-import { ApiError, missingRequired, progressItems } from '@admin/api'
+import { ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
@@ -174,6 +174,11 @@ function Detail({
   // 审批人 / 被退回的发起人改的字段：只存改了的那几个，同意时一起提交
   const [patch, setPatch] = React.useState<FormData>({})
   const merged = React.useMemo(() => ({ ...d.form_data, ...patch }), [d.form_data, patch])
+  // 服务端现在的值。走 ref：附件传完的回调是开始上传那一刻的闭包
+  const serverForm = React.useRef(d.form_data)
+  React.useLayoutEffect(() => {
+    serverForm.current = d.form_data
+  })
   // 被退回后重新提交：「发起人自选」节点的人（预填上次选的）
   const initialPicks = () => Object.fromEntries((d.select_nodes ?? []).map((n) => [n.id, n.selected]))
   const [picks, setPicks] = React.useState<Record<string, string[]>>(initialPicks)
@@ -227,10 +232,9 @@ function Detail({
             value={merged}
             perms={d.field_perms}
             files={d.files}
-            onChange={(v) => {
-              const next: FormData = {}
-              for (const k of editable) if (k in v) next[k] = v[k]
-              setPatch(next)
+            // 🔴 只记真改过的字段（#403，同 web）：把可填的全带上，会签时会把别人刚改的值静默盖回去
+            onChange={(v, id) => {
+              if (editable.has(id)) setPatch((p) => editPatch(p, id, v[id], serverForm.current))
             }}
           />
         ) : (

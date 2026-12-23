@@ -57,6 +57,7 @@ export type { ApiMethod, ApiMethods, Payload } from './types'
 export {
   evaluate,
   formRules,
+  editPatch,
   isEmpty,
   missingRequired,
   type Calc,
