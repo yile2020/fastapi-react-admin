@@ -182,11 +182,10 @@ markdown 里的反引号路径基本都是真路径，所以 `dead-path` 在那�
 （实测：删 `_shared` 的只读列表工厂时留下了两处）。**判据是人的：
 删文件时顺手 `grep` 一遍文件名。** 那比一个噪音检查便宜。
 
-## 依赖覆盖里那三条「跨大版本」：什么时候能删（#488）
+## 依赖覆盖里跨大版本的那几条：什么时候能删（#488）
 
 `pnpm-workspace.yaml` 的 `overrides` 大多只在**同一大版本**内抬到修复版，上游声明的范围本来就允许，可以一直留着。
-标「跨大版本」的三条不一样：修复只发在下一个大版本，覆盖把依赖抬到了**上游声明的范围之外**。
-⚠️ 现在用到的 API 核对过还在（见各行注释）；但上游哪天改用了新大版本删掉的东西（minimatch 11 删了 `makeRe` / `matchOne`），
+标「跨大版本」的不一样：修复只发在下一个大版本，覆盖把依赖抬到了**上游声明的范围之外**。⚠️ 现在用到的 API 核对过还在（见各行注释）；但上游哪天改用了新大版本删掉的东西（minimatch 11 删了 `makeRe` / `matchOne`），
 typecheck、lint、CI 全绿，要到**打包**（桌面安装包 / 移动端 fingerprint）才坏。所以上游一跟上就删。
 
 | 覆盖 | 卡在谁的声明上（2026-12-03 读 `node_modules/.pnpm` 里各包的 `package.json`） | 能删的条件 |
@@ -194,8 +193,9 @@ typecheck、lint、CI 全绿，要到**打包**（桌面安装包 / 移动端 fi
 | `tar@>=7 <8` | `app-builder-lib`（electron-builder）`^7.5.7` · `node-gyp` `^7.5.4` | 两个都声明 tar 8 |
 | `minimatch@>=9 <11.0.8` | `eslint` · `@eslint/config-array` · `@typescript-eslint/typescript-estree` · `@ts-morph/common` · `app-builder-lib` · `@expo/fingerprint` 的 `^10`；`@electron/universal` 的 `^9` | 七个都声明 11（9.x / 10.x 整段都在告警范围、没有修复版） |
 | `glob@>=13 <14.0.6` | `@expo/fingerprint` `^13.0.0`（其余 Expo 包已是 `^14.0.3`） | 它声明 glob 14 |
+| `swiper@>=11 <12.1.2` | `@tarojs/components` 写死 `11.1.15`（#447） | 它声明 ≥ 12.1.2。删 / 升完在 H5 里点开公告正文的图，能放大就行 |
 
-**判断**：删掉那一行、`pnpm install`、`grep -nE "^  (tar|minimatch|glob)@" pnpm-lock.yaml`，不再有告警范围内的版本
+**判断**（前三条）：删掉那一行、`pnpm install`、`grep -nE "^  (tar|minimatch|glob)@" pnpm-lock.yaml`，不再有告警范围内的版本
 （tar < 8 · minimatch 9.x / 10.x / ≤ 11.0.7 · glob 13.x / ≤ 14.0.5）就能删，否则加回去。minimatch 3.x / 5.x、glob 7.x 不在范围内
 （也换不了：调用方把默认导出当函数用）。删完照加覆盖时那样实测：桌面端打一次包（AppImage 走 7zip 工具集的 `tar.extract`）、
 对比移动端 fingerprint 的 hash 不变。**实测证据**（加覆盖时，2026-12-02）：本机 AppImage 正常解出 7zip 工具集；release 工作流

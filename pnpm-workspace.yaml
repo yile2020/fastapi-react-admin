@@ -57,7 +57,7 @@ overrides:
   ip-address@>=10 <10.7.4: ^10.7.4 # shadcn CLI → socks（开发期）
   brace-expansion@>=1 <1.1.21: ^1.1.21 # 以下两条经 minimatch 旧版：electron 打包（asar）· openapi-typescript（开发期 / 打包期）
   brace-expansion@>=2 <2.1.7: ^2.1.7
-  # 2026-12-02 那批 Dependabot。全是开发 / 打包期工具，不进运行时；标「跨大版本」的三条违反了上游声明的范围，删除条件和验证方法见 scripts/AGENTS.md「依赖覆盖里那三条」
+  # 2026-12-02 那批 Dependabot。全是开发 / 打包期工具，不进运行时；标「跨大版本」的违反了上游声明的范围，删除条件和验证方法见 scripts/AGENTS.md「依赖覆盖里跨大版本的那几条」
   cross-spawn@>=7 <7.1.0: ^7.1.0 # Windows 调批处理时命令注入（GHSA-ghv9-86vm-4v8m）：eslint · Expo CLI · electron-builder · shadcn CLI
   ws@>=8 <8.23.0: ^8.23.0 # 以下两条经 Metro / Expo 开发服务器、RN devtools
   ws@>=7 <7.5.14: ^7.5.14
@@ -70,6 +70,10 @@ overrides:
   # 2026-12-12 那批 Dependabot（#188–#193）
   dompurify@>=3 <3.5.0: ^3.5.0                     # 文件预览（@file-viewer/core 锁 ^3.4.17）里清洗文档内容，唯一进浏览器运行时的一条
   css-what@>=2 <8.1.0: ^8.1.0                      # 跨大版本（6.x / 7.x → 8）：react-native-svg → css-select 5（移动端，只解析自家 SVG）· svgo → css-select 6（docs 构建期）。8 只发 ESM
+  # Taro 4.3.3 带进来的（#447）
+  swiper@>=11 <12.1.2: ^12.1.4                     # 跨大版本：@tarojs/components 锁 11.1.15，H5 看大图用它（原型污染）。入口 `swiper/bundle` 还在，实测看大图照常
+  lodash-es@>=4 <4.17.24: ^4.17.24                 # @tarojs/taro-h5，打进 H5
+  websocket-driver@>=0.7 <0.8.3: ^0.8.3            # webpack-dev-server → sockjs，只在开发服务器里
   # Taro 4.3.3 把它锁在 React 18 那版（0.29.0），在 React 19 下一加载就崩（#447）。和下面两份补丁同进同退，见 apps/miniprogram/AGENTS.md
   '@tarojs/react>react-reconciler': 0.33.0
 

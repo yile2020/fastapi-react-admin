@@ -98,5 +98,5 @@ H5 另在 Chromium 里连本机真后端逐页看过浅色和深色；审批页�
 
 ⚠️ **还没验过的**：微信开发者工具和真机。`Set-Cookie` 读不读得到、`cookie` 请求头带不带得出去、`Intl` 时区在各机型上全不全，模拟环境证明不了。
 
-⚠️ **上线前要处理依赖告警**：Taro 4.3.3 带进一批旧依赖，pnpm 自带的 audit 报出来的多数是 webpack-dev-server 那条链（只在开发时用），
-`swiper`（critical）和 `lodash-es`（high）在 H5 的运行时依赖链上。
+**依赖告警**：进 H5 运行时的 `swiper` / `lodash-es` 已经用 overrides 抬到修复版（2026-12-23）。还剩的是 webpack 5.91 和
+webpack-dev-server 4 那条链，只在构建和开发时用，Taro 4.3.3 锁着版本，等它升。
