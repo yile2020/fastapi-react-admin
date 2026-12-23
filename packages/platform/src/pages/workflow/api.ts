@@ -1,6 +1,7 @@
+import * as React from 'react'
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 
-import type { Cond, FormData, FormSchema } from '@admin/api'
+import { createIdempotentSender, type Cond, type FormData, type FormSchema } from '@admin/api'
 
 import { api, fetchBytes, uploadFile, uploadForm, type PageData } from '../../api-client/client'
 import { saveFile } from '../../api-client/download'
@@ -447,12 +448,12 @@ export function useStartInstance() {
 
 export function useAct(instanceId: string) {
   const qc = useQueryClient()
+  const [send] = React.useState(() => createIdempotentSender(idempotencyKey))
   return useMutation({
     // 调用处自己弹带上下文的错误：别让全局 MutationCache 再弹一条一样的（apps/web/src/app.tsx）
     meta: { suppressErrorToast: true },
     mutationFn: (body: {
       action: Action
-      key: string
       opinion?: string
       target_user_ids?: string[]
       form?: FormData
@@ -466,7 +467,10 @@ export function useAct(instanceId: string) {
       sign_mode?: 'before' | 'after'
       /** 被退回后重新提交：发起人自选的审批人 */
       selected?: Record<string, string[]>
-    }) => api.POST<{ instance_id: string; replayed: boolean }>(`${BASE}/instances/${instanceId}/actions`, { body }),
+    }) => 
+      send(body, (key) =>
+        api.POST<{ instance_id: string; replayed: boolean }>(`${BASE}/instances/${instanceId}/actions`, { body: { ...body, key } })
+      ),
     // 成功和失败都要重取：失败多半是「已被他人处理」，界面要跟上真实状态
     onSettled: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),
   })

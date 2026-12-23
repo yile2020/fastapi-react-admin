@@ -9,7 +9,7 @@ import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
 import { ApiError } from '../../../api-client/errors'
-import { idempotencyKey, useAct } from '../../workflow/api'
+import { useAct } from '../../workflow/api'
 import { deskInitiatedQuery, type InitiatedRow, type StepState } from '../api'
 import { lastLine } from '../card-rules'
 import { CARD_ACTION_CLASS, DashboardCard } from '../card-shell'
@@ -200,7 +200,7 @@ function RemindButton({ instanceId }: { instanceId: string }) {
       disabled={act.isPending}
       onClick={() =>
         act.mutate(
-          { action: 'remind', key: idempotencyKey() },
+          { action: 'remind' },
           {
             onSuccess: () => toast.success(t('已催办')),
             onError: (e) => toast.error(e instanceof ApiError ? e.message : t('催办失败，请稍后重试')),

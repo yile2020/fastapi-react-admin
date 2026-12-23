@@ -22,7 +22,7 @@ import { meQuery } from '../../auth/queries'
 import { useTabPortalContainer } from '../../shell/tab-outlet'
 import { FormField as Row } from '../_shared/form-fields'
 import {
-  detailQuery, idempotencyKey, useAct, useMarkCcRead, useMarkTaskRead,
+  detailQuery, useAct, useMarkCcRead, useMarkTaskRead,
   type Action, type FormData, type InstanceDetail,
 } from './api'
 import { AiReviewPanel } from './ai-review-panel'
@@ -398,7 +398,7 @@ function ActionBar({
   if (d.capabilities.length === 0) return null
 
   async function run(action: Action, extra: Extra = {}) {
-    const body: Parameters<typeof act.mutateAsync>[0] = { action, key: idempotencyKey(), ...extra }
+    const body: Parameters<typeof act.mutateAsync>[0] = { action, ...extra }
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段
     if (action === 'approve' || (action === 'add_sign' && extra.sign_mode === 'after')) {
       const missing = missingRequired(d.form_schema, { ...d.form_data, ...patch }, editable)

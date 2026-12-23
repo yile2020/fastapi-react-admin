@@ -83,3 +83,4 @@ export {
 
 // 富文本正文 → 数据块。移动端和小程序共用一份：安全靠白名单输出，抄两份会漂移
 export { parseRichText, resolveImageSrc, safeLinkHref, type Align, type Block, type Inline } from './rich-text'
+export { createIdempotentSender } from './idempotent'
