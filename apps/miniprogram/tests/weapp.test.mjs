@@ -1,0 +1,267 @@
+/**
+ * 小程序产物在**模拟的** `wx` 里跑一遍：登录 → 续期 → 公告附件 → 审批 → 换头像 → 冷启动恢复 → 登出。
+ *
+ * 沙箱里刻意不给 `fetch` / `Request` / `Headers` / `atob` / `XMLHttpRequest` / `AbortController`…… —— 真机上也没有，
+ * 哪条路漏了注入就在这里炸。⚠️ 它证明不了微信自己的行为（`Set-Cookie` 读不读得到、`cookie` 头带不带得出去），那要真机。
+ */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import vm from 'node:vm'
+
+import { createFakeApi, until } from './fake-api.mjs'
+
+const DIST = path.resolve(import.meta.dirname, '../dist/weapp')
+
+function boot({ api, storage }) {
+  let app
+  /** 最近一次 `Page()` 收到的定义；页面脚本只跑一次，每次打开都从定义新建一个实例 */
+  let definition
+  const definitions = new Map()
+  /** 页面栈，最后一个是当前页 */
+  const stack = []
+  const files = new Map()
+  const opened = []
+
+  const send = (method, url, header, body) =>
+    api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body })
+  const later = (o, res) => setTimeout(() => { o.success?.(res); o.complete?.(res) })
+  const task = () => ({ abort() {}, onProgressUpdate() {}, onHeadersReceived() {}, offHeadersReceived() {} })
+
+  const info = { SDKVersion: '3.5.0', windowWidth: 375, windowHeight: 667, pixelRatio: 2, platform: 'devtools' }
+  const known = {
+    env: { USER_DATA_PATH: 'wxfile://usr' },
+    getSystemInfoSync: () => info,
+    getWindowInfo: () => info,
+    getAppBaseInfo: () => info,
+    getDeviceInfo: () => info,
+    canIUse: () => true,
+    nextTick: (fn) => setTimeout(fn),
+    getStorageSync: (k) => storage.get(k) ?? '',
+    setStorageSync: (k, v) => void storage.set(k, structuredClone(v)),
+    removeStorageSync: (k) => void storage.delete(k),
+    request(o) {
+      const res = send(o.method, o.url, o.header, o.data)
+      const data = o.responseType === 'arraybuffer' ? (res.bytes ?? Buffer.from(res.text)) : res.text
+      later(o, { statusCode: res.status, header: {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
+      return task()
+    },
+    uploadFile(o) {
+      const res = send('POST', o.url, o.header)
+      later(o, { statusCode: res.status, data: res.text })
+      return task()
+    },
+    // Taro 只接 `wx` 上真有的接口，这里没列的在它那边就是「不支持」
+    onAppShow() {}, onAppHide() {}, stopPullDownRefresh() {},
+    ...Object.fromEntries(
+      ['showToast', 'setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
+    ),
+    chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
+    showModal: (o) => later(o, { confirm: true, cancel: false }),
+    openDocument: (o) => { opened.push(o.filePath); later(o, {}) },
+    navigateTo: (o) => { open(o.url); later(o, {}) },
+    navigateBack: (o) => { close(); stack.at(-1).onShow?.(); later(o, {}) },
+    reLaunch: (o) => { while (stack.length) close(); open(o.url); later(o, {}) },
+    switchTab: (o) => { while (stack.length) close(); open(o.url); later(o, {}) },
+    previewImage: (o) => { opened.push(...o.urls); later(o, {}) },
+    getFileSystemManager: () => ({ writeFileSync: (p, d) => files.set(p, new Uint8Array(d)) }),
+  }
+  const wx = new Proxy(known, { get: (t, k) => (k in t || k === 'webpackJsonp' ? t[k] : () => {}) })
+
+  const sandbox = vm.createContext({
+    console, setTimeout, clearTimeout, setInterval, clearInterval, wx,
+    App: (o) => { app = o },
+    Page: (o) => { definition = o },
+    Component() {}, Behavior() {},
+    getApp: () => app,
+    getCurrentPages: () => stack,
+  })
+  const cache = new Map()
+  const load = (file) => {
+    const f = file.endsWith('.js') ? file : `${file}.js`
+    if (cache.has(f)) return cache.get(f).exports
+    const mod = { exports: {} }
+    cache.set(f, mod)
+    vm.runInContext(`(function(require,module,exports){${fs.readFileSync(f, 'utf8')}\n})`, sandbox, { filename: f })(
+      (r) => load(path.resolve(path.dirname(f), r)), mod, mod.exports,
+    )
+    return mod.exports
+  }
+
+  const close = () => {
+    const p = stack.pop()
+    p.onHide?.()
+    p.onUnload?.()
+  }
+  const open = (url) => {
+    const [route, qs = ''] = url.replace(/^\//, '').split('?')
+    if (!definitions.has(route)) {
+      load(path.join(DIST, `${route}.js`))
+      definitions.set(route, definition)
+    }
+    const page = { ...definitions.get(route), route, data: {}, tree: {} }
+    // Taro 用 `root.cn.[0].cn.[1]` 这种路径增量更新，照着写回一棵树
+    page.setData = (patch, cb) => {
+      for (const [key, value] of Object.entries(patch)) {
+        const parts = key.replaceAll('[', '').replaceAll(']', '').split('.')
+        let at = page.tree
+        for (const p of parts.slice(0, -1)) at = at[p] ??= {}
+        at[parts.at(-1)] = structuredClone(value)
+      }
+      if (cb) setTimeout(cb)
+    }
+    stack.push(page)
+    // 真机给的参数是**没解过码**的
+    page.onLoad(Object.fromEntries(qs.split('&').filter(Boolean).map((kv) => kv.split('='))))
+    page.onReady?.()
+    page.onShow?.()
+  }
+
+  load(path.join(DIST, 'app.js'))
+  app.onLaunch?.({ path: 'pages/index/index', query: {} })
+  open('/pages/index/index')
+
+  const walk = function* (node) {
+    if (!node || typeof node !== 'object') return
+    yield node
+    for (const v of Object.values(node)) yield* walk(v)
+  }
+  const find = (id) => [...walk(stack.at(-1)?.tree.root)].find((n) => n.uid === id || n.sid === id)
+  /** 从页面根到这个节点的一路 */
+  const pathTo = (node, id) => {
+    if (node.uid === id || node.sid === id) return [node]
+    for (const child of node.cn ?? []) {
+      const rest = child && pathTo(child, id)
+      if (rest) return [node, ...rest]
+    }
+    return null
+  }
+  /**
+   * 点击要像真机一样逐级冒泡：父级也绑了点击时，Taro 把子级的回调攒着，**等父级收到同一个事件才一起执行**。
+   * 只触发节点自己的话，弹层里的按钮点了没有任何反应
+   */
+  const fire = (id, type, detail = {}) => {
+    const path = pathTo(stack.at(-1).tree.root, id)
+    assert.ok(path, `页面上没有 #${id}`)
+    const page = stack.at(-1)
+    const at = (n) => ({ id: n.uid ?? n.sid, dataset: { sid: n.sid }, offsetLeft: 0, offsetTop: 0 })
+    const target = at(path.at(-1))
+    const timeStamp = Date.now()
+    for (const n of type === 'tap' ? path.toReversed() : [path.at(-1)]) {
+      if (n.sid) page.eh({ type, detail, target, currentTarget: at(n), timeStamp })
+    }
+  }
+  const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
+  return {
+    fire, files, opened, text, go: open,
+    route: () => stack.at(-1)?.route,
+    has: (id) => Boolean(find(id)),
+    /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
+    async tap(id) {
+      await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|row-disabled/.test(find(id).cl ?? ''))
+      fire(id, 'tap')
+    },
+    see: (what) => until(`「${what}」`, () => text().includes(what)),
+    at: (page) => until(`到 ${page} 页`, () => stack.at(-1)?.route === `pages/${page}/index`),
+  }
+}
+
+test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷启动恢复 · 登出', async () => {
+  const api = createFakeApi()
+  const storage = new Map()
+  let mp = boot({ api, storage })
+
+  await mp.at('login')
+  await until('登录表单', () => mp.has('login'))
+  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('password', 'input', { value: 'wrong' })
+  await mp.tap('login')
+  await mp.see('用户名或密码有误')
+
+  mp.fire('password', 'input', { value: 'right' })
+  await mp.tap('login')
+  await mp.at('index')
+  await mp.see('停机通知')
+  assert.deepEqual(storage.get('auth.cookies'), { fba_refresh_token: 'sid.secret1' })
+
+  // 续期：token 过期 → 401 → 带 cookie 刷新 → 重放，公告照常打开
+  api.expireToken()
+  await mp.tap(`notice-${api.ids.notice}`)
+  await mp.at('notice')
+  await mp.see('今晚 |停机')
+  assert.ok(api.calls.some((c) => c.route === 'POST /api/v1/auth/refresh' && c.cookie))
+  assert.notEqual(storage.get('auth.cookies').fba_refresh_token, 'sid.secret1', '轮换后的 refresh token 要存下来')
+
+  // 必须确认的公告：打开不算读过，点了「我已阅读」才算
+  await until('确认按钮', () => mp.has('notice-ack'))
+  assert.equal(api.notice.read, false)
+  await mp.tap(`file-${api.ids.file}`)
+  await until('附件打开', () => mp.opened.length === 1)
+  assert.deepEqual([...mp.files.get(mp.opened[0])], [1, 2, 3])
+  await mp.tap('notice-ack')
+  await until('确认后按钮收起', () => api.notice.read && !mp.has('notice-ack'))
+
+  await mp.tap('nav-back')
+  await mp.at('index')
+  await mp.tap('wf-todo')
+  await mp.at('workflow')
+  await mp.tap(`wf-${api.ids.workflow}`)
+  await mp.at('workflow-detail')
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  mp.fire('wf-opinion', 'input', { value: '可以' })
+  await mp.tap('sheet')
+  const opened = api.calls.filter((c) => c.route === `GET /api/v1/sys/workflow/instances/${api.ids.workflow}`)
+  assert.equal(opened.length, 1, '标已读不该连带把详情再拉一遍')
+  // 服务端办成了但答复丢了：再点一次要沿用同一个幂等键，否则报「已经处理过了」
+  api.loseNextReply()
+  await mp.tap('wf-submit') // 点面板里面不能把面板关掉
+  await mp.see('网关没有收到答复')
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  await mp.see('没有待你审批的单子')
+  assert.equal(api.acts.length, 2)
+  assert.equal(api.acts[0].key, api.acts[1].key)
+  assert.equal(api.acts[0].opinion, '可以')
+  assert.ok(api.acts[0].key.length >= 8 && api.acts[0].key.length <= 64, '幂等键后端要 8–64 位')
+
+  mp.go('/pages/profile-edit/index')
+  await mp.tap('avatar-pick')
+  await until('头像存成绝对地址', () => /^https?:\/\/.+\/uploads\/a\.png$/.test(api.user().avatar ?? ''))
+
+  // refresh token 只该出现在 /api/v1/auth/ 下
+  assert.deepEqual(api.calls.filter((c) => c.cookie && !c.route.includes('/api/v1/auth/')), [])
+
+  // 冷启动：内存没了，靠存下来的 cookie 恢复
+  mp = boot({ api, storage })
+  await mp.see('停机通知')
+
+  mp.go('/pages/me/index')
+  await mp.tap('logout')
+  await mp.at('login')
+  assert.equal(storage.has('auth.cookies'), false, '登出要删掉本地的 refresh token')
+  mp = boot({ api, storage })
+  await mp.at('login')
+})
+
+test('小程序：二次验证 · 登录后回到原来要去的页面', async () => {
+  const api = createFakeApi()
+  const mp = boot({ api, storage: new Map() })
+  await mp.at('login')
+  // 没登录时打开一条公告，登录完要回到这一条，单号一位都不能变（硬纪律 6）
+  mp.go(`/pages/notice/index?id=${api.ids.notice}`)
+  await mp.at('login')
+  await until('登录表单', () => mp.has('login'))
+  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('password', 'input', { value: 'mfa' })
+  await mp.tap('login')
+  await until('动态码', () => mp.has('otp'))
+  mp.fire('otp', 'input', { value: '000000' })
+  await mp.tap('otp-submit')
+  await mp.see('动态码不对')
+  mp.fire('otp', 'input', { value: '123456' })
+  await mp.tap('otp-submit')
+  await mp.at('notice')
+  await mp.see('停机通知')
+})

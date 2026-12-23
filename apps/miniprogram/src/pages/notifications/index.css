@@ -1,0 +1,23 @@
+.mark-all {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 40px 16px;
+}
+.mark-all .link {
+  font-size: 26px;
+}
+.link.off {
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+.n-kind {
+  margin-right: 12px;
+  color: var(--muted-foreground);
+  font-size: 22px;
+}
+.n-title {
+  margin-top: 8px;
+}
+.n-title.strong {
+  font-weight: 600;
+}

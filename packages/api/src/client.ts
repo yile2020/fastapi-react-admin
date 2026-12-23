@@ -95,7 +95,42 @@ export type ApiClientConfig = {
    * `Network request failed`，不说是哪一种，而地址是用户自己能改的）。
    */
   onNetworkError?: (error: ApiError) => ApiError
+
+  /**
+   * 替换全局 `fetch` / `Request`。**不传就用全局的**（web / 桌面 / RN 都不传）。
+   *
+   * 微信小程序的运行时里这两个都没有，只有 `wx.request`（#447）。`Request` 也要传：
+   * openapi-fetch 先 `new Request(url, init)` 再交给 `fetch`，默认取 `globalThis.Request`
+   */
+  fetch?: (input: Request | string, init?: RequestInit) => Promise<Response>
+  Request?: typeof Request
+
+  /**
+   * 替换 `sendUpload` 底下那一次 HTTP 往返。**不传就用 `XMLHttpRequest`。**
+   *
+   * 只负责「发出去、把状态码和响应正文拿回来」—— 鉴权头、401 刷新重放、信封判定仍在本包里。
+   * 小程序传它是因为没有 XHR，而且上传收的是**本地文件路径**（`UploadFilePath`），不是 `FormData`
+   */
+  upload?: UploadTransport
 }
+
+/** 小程序的上传入参：一个本地临时文件路径，一次一个文件（`wx.uploadFile` 的形状） */
+export type UploadFilePath = { filePath: string; name: string; formData?: Record<string, string> }
+
+export type UploadBody = FormData | Blob | UploadFilePath
+
+/**
+ * 一次上传的 HTTP 往返。收到响应就 resolve（**不管状态码**），网络层失败才 reject；
+ * `signal` 触发时以 `UploadAbortedError` 拒绝
+ */
+export type UploadTransport = (request: {
+  method: 'POST' | 'PUT'
+  url: string
+  headers: Record<string, string>
+  body: UploadBody
+  onProgress?: (loaded: number, total: number) => void
+  signal?: AbortSignal
+}) => Promise<{ status: number; statusText: string; text: string }>
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
 
@@ -149,9 +184,10 @@ export type ApiClient<Paths extends {}> = ApiMethods<Paths> & {
    * multipart 上传，**带上传进度、可取消**，返回拆过包封的裸 data。
    *
    * 走 `XMLHttpRequest` 而不是 fetch —— 后者拿不到上传进度事件（浏览器和 RN 都是）。
+   * 小程序注入自己的 `upload`，`body` 传 `{ filePath, name }`。
    * 鉴权头 / `Accept-Language` / 401 单飞刷新 + 重放一次 / 信封判定，和 `send()` 一致。
    */
-  sendUpload: <T>(path: string, body: FormData | Blob, options?: UploadOptions) => Promise<T>
+  sendUpload: <T>(path: string, body: UploadBody, options?: UploadOptions) => Promise<T>
 
   /** 会话失效回调可以在创建之后再注入（各端 auth 层的初始化顺序不同） */
   setSessionExpiredHandler: (fn: ((end: SessionEnd) => void) | null) => void
@@ -184,6 +220,51 @@ export interface UploadOptions {
   signal?: AbortSignal
 }
 
+/** 默认的上传实现：`XMLHttpRequest`（浏览器 / 桌面 / RN） */
+const xhrUpload: UploadTransport = ({ method, url, headers, body, onProgress, signal }) =>
+  new Promise((resolve, reject) => {
+    if ('filePath' in body) {
+      reject(new Error('这个运行时没有注入 upload，不能按文件路径上传'))
+      return
+    }
+    const xhr = new XMLHttpRequest()
+    xhr.open(method, url)
+    // 同 sendRaw：带上 httpOnly 的 refresh cookie（RN 忽略）
+    xhr.withCredentials = true
+    // ⚠️ 不要手写 multipart 的 Content-Type，boundary 由 XHR 自己生成
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v)
+    // 裸字节（分片）：显式声明成二进制 —— 后端操作日志据此不去读、不去记它
+    if (!(body instanceof FormData)) xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    const onAbort = () => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded, e.total)
+    }
+    xhr.onerror = () => {
+      cleanup()
+      // RN 的 XHR 失败时把原生层的错误原文（DNS / TLS / 明文被拦…）放进 `responseText`，
+      // 浏览器那边是空串。带上它 —— 否则移动端只剩一句没有线索的 `upload failed`（#381）
+      let reason = ''
+      try {
+        reason = typeof xhr.responseText === 'string' ? xhr.responseText.trim() : ''
+      } catch {
+        // responseType 不是文本时 getter 会抛
+      }
+      reject(new Error(reason || 'upload failed'))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(new UploadAbortedError())
+    }
+    xhr.onload = () => {
+      cleanup()
+      resolve({ status: xhr.status, statusText: xhr.statusText, text: xhr.responseText })
+    }
+    xhr.send(body)
+  })
+
 export function createApiClient<Paths extends {}>(config: ApiClientConfig): ApiClient<Paths> {
   let onSessionExpired: ((end: SessionEnd) => void) | null = config.onSessionExpired ?? null
 
@@ -199,7 +280,12 @@ export function createApiClient<Paths extends {}>(config: ApiClientConfig): ApiC
     // web 需要它带上 httpOnly 的 refresh cookie；RN 忽略这个字段、自己有
     // cookie jar —— 两边都传是安全的
     credentials: 'include',
+    ...(config.fetch ? { fetch: config.fetch } : {}),
+    ...(config.Request ? { Request: config.Request } : {}),
   })
+
+  // 每次现取全局的 `fetch`，不在构造时存引用 —— 和原来裸写 `fetch(...)` 的时机一样
+  const doFetch = (url: string, init: RequestInit) => (config.fetch ?? fetch)(url, init)
 
   function authHeaders(): Record<string, string> {
     const token = config.getToken()
@@ -219,7 +305,7 @@ export function createApiClient<Paths extends {}>(config: ApiClientConfig): ApiC
     let res: Response
     let body: unknown = null
     try {
-      res = await fetch(`${config.getBaseUrl()}${REFRESH_PATH}`, {
+      res = await doFetch(`${config.getBaseUrl()}${REFRESH_PATH}`, {
         method: 'POST',
         credentials: 'include',
         // 刻意不设 Authorization：身份只认 refresh cookie
@@ -402,7 +488,7 @@ export function createApiClient<Paths extends {}>(config: ApiClientConfig): ApiC
 
     let res: Response
     try {
-      res = await fetch(`${config.getBaseUrl()}${path}`, { method, body, headers, credentials: 'include' })
+      res = await doFetch(`${config.getBaseUrl()}${path}`, { method, body, headers, credentials: 'include' })
     } catch (err) {
       throw networkError(err, path)
     }
@@ -428,72 +514,38 @@ export function createApiClient<Paths extends {}>(config: ApiClientConfig): ApiC
     return res
   }
 
-  function sendUpload<T>(path: string, body: FormData | Blob, options: UploadOptions = {}, retry = true): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      if (options.signal?.aborted) {
-        reject(new UploadAbortedError())
-        return
-      }
-      const xhr = new XMLHttpRequest()
-      const sentWithToken = config.getToken()
-      xhr.open(options.method ?? 'POST', `${config.getBaseUrl()}${path}`)
-      // 同 sendRaw：带上 httpOnly 的 refresh cookie（RN 忽略）
-      xhr.withCredentials = true
-      // ⚠️ 同样不要手写 multipart 的 Content-Type，boundary 由 XHR 自己生成
-      for (const [k, v] of Object.entries({ ...authHeaders(), Accept: 'application/json' })) {
-        xhr.setRequestHeader(k, v)
-      }
-      // 裸字节（分片）：显式声明成二进制 —— 后端操作日志据此不去读、不去记它
-      if (!(body instanceof FormData)) xhr.setRequestHeader('Content-Type', 'application/octet-stream')
-      const onAbort = () => xhr.abort()
-      options.signal?.addEventListener('abort', onAbort, { once: true })
-      const cleanup = () => options.signal?.removeEventListener('abort', onAbort)
+  async function sendUpload<T>(path: string, body: UploadBody, options: UploadOptions = {}, retry = true): Promise<T> {
+    if (options.signal?.aborted) throw new UploadAbortedError()
+    const sentWithToken = config.getToken()
+    let res: { status: number; statusText: string; text: string }
+    try {
+      res = await (config.upload ?? xhrUpload)({
+        method: options.method ?? 'POST',
+        url: `${config.getBaseUrl()}${path}`,
+        headers: { ...authHeaders(), Accept: 'application/json' },
+        body,
+        onProgress: options.onProgress,
+        signal: options.signal,
+      })
+    } catch (err) {
+      throw err instanceof UploadAbortedError ? err : networkError(err, path)
+    }
 
-      xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) options.onProgress?.(e.loaded, e.total)
-      }
-      xhr.onerror = () => {
-        cleanup()
-        // RN 的 XHR 失败时把原生层的错误原文（DNS / TLS / 明文被拦…）放进 `responseText`，
-        // 浏览器那边是空串。带上它 —— 否则移动端只剩一句没有线索的 `upload failed`（#381）
-        let reason = ''
-        try {
-          reason = typeof xhr.responseText === 'string' ? xhr.responseText.trim() : ''
-        } catch {
-          // responseType 不是文本时 getter 会抛
-        }
-        reject(networkError(new Error(reason || 'upload failed'), path))
-      }
-      xhr.onabort = () => {
-        cleanup()
-        reject(new UploadAbortedError())
-      }
-      xhr.onload = () => {
-        cleanup()
-        let parsed: unknown = null
-        try {
-          parsed = JSON.parse(xhr.responseText)
-        } catch {
-          // 不是 JSON（反代的 HTML 错误页之类）
-        }
-        const status = xhr.status
-        const outcome = resolveEnvelope<T>({ ok: status >= 200 && status < 300, status, statusText: xhr.statusText }, parsed)
-        if (outcome.ok) {
-          resolve(outcome.data)
-          return
-        }
-        if (outcome.error.isUnauthorized && retry) {
-          // 刷新成功就整个重放一次（FormData 可以重复发送）；失败走和 send() 相同的收尾
-          recover(outcome.error, sentWithToken).then(
-            () => sendUpload<T>(path, body, options, false).then(resolve, reject),
-            reject,
-          )
-          return
-        }
-        reject(outcome.error)
-      }
-      xhr.send(body)
-    })
+    let parsed: unknown = null
+    try {
+      parsed = JSON.parse(res.text)
+    } catch {
+      // 不是 JSON（反代的 HTML 错误页之类）
+    }
+    const { status, statusText } = res
+    const outcome = resolveEnvelope<T>({ ok: status >= 200 && status < 300, status, statusText }, parsed)
+    if (outcome.ok) return outcome.data
+    if (outcome.error.isUnauthorized && retry) {
+      // 刷新成功就整个重放一次（FormData 可以重复发送）；失败走和 send() 相同的收尾
+      await recover(outcome.error, sentWithToken)
+      return sendUpload<T>(path, body, options, false)
+    }
+    throw outcome.error
   }
 
   /*

@@ -1,0 +1,20 @@
+.notice-meta {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+.notice-meta .badge {
+  margin: 0 16px 0 0;
+}
+.file-count {
+  display: flex;
+  align-items: center;
+  margin-right: 16px;
+  color: var(--muted-foreground);
+  font-size: 22px;
+}
+.icon-xs {
+  margin-right: 4px;
+  width: 24px;
+  height: 24px;
+}

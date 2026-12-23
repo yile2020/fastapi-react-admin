@@ -30,7 +30,7 @@ const fix = process.argv.includes('--fix')
 // `packages/api/src`：那里有两端共用的文案表（`session-end.ts`，会话结束的原因 → 提示），
 // 值是 i18n key、在两端的渲染处 `t()`。不扫的话它们是孤儿，`--fix` 会把它们从语言包里删掉
 const SRC_ROOTS = [
-  'apps/web/src', 'apps/mobile/src', 'packages/api/src', 'packages/i18n/src', 'packages/platform/src', 'packages/ui/src',
+  'apps/web/src', 'apps/mobile/src', 'apps/miniprogram/src', 'packages/api/src', 'packages/i18n/src', 'packages/platform/src', 'packages/ui/src',
 ]
 /**
  * 不纳管的目录。前四个是组件沙箱/试验页（只有开发工具菜单能进，不对业务用户露出）；

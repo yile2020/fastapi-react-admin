@@ -1,0 +1,40 @@
+.eyebrow {
+  display: block;
+  color: var(--primary);
+  font-size: 20px;
+  letter-spacing: 4.8px;
+}
+.login-title {
+  margin-top: 12px;
+}
+.login-notice {
+  margin: 0 32px 24px;
+  padding: 24px 32px;
+  border-radius: 38px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 26px;
+  line-height: 1.5;
+}
+.login-back {
+  padding: 32px 40px;
+}
+.login-footer {
+  padding: 0 40px calc(40px + env(safe-area-inset-bottom));
+  color: var(--muted-foreground);
+  font-size: 19px;
+}
+.captcha {
+  flex-shrink: 0;
+  margin-left: 16px;
+  width: 184px;
+  height: 68px;
+  border-radius: 10px;
+}
+.captcha-error {
+  flex: 1;
+  margin-right: 16px;
+  min-width: 0;
+  color: var(--destructive);
+  font-size: 26px;
+}

@@ -67,6 +67,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const PACKAGES = [
   'apps/web',
   'apps/mobile',
+  'apps/miniprogram',
   'apps/desktop',
   'packages/platform',
   'packages/ui',
@@ -831,6 +832,11 @@ for (const [file, source] of [
     add('error', 'apps/web/Dockerfile', 'dockerfile-unparseable', '找不到 pnpm install 那一步，无法核对拷了哪些清单')
   }
 
+  // `patchedDependencies` 的补丁文件参与锁文件校验：缺了 pnpm 直接 ENOENT，哪怕被补的包 web 根本用不到（#447 实测）
+  if (fs.existsSync(path.join(ROOT, 'patches')) && !/^COPY\s+patches\s/m.test(head)) {
+    add('error', 'apps/web/Dockerfile', 'dockerfile-missing-patches', 'pnpm install 之前没拷 patches/ —— 镜像里会装不上依赖')
+  }
+
   const dirOf = new Map(PACKAGES.map((d) => [readJson(path.join(ROOT, d, 'package.json')).name, d]))
   const closure = new Set()
   const visit = (dir) => {
@@ -881,6 +887,7 @@ const TIME_DIRS = {
   'packages/platform/src': [LOCAL_NOW, LOCAL_FIELDS],
   'apps/web/src': [LOCAL_NOW, LOCAL_FIELDS],
   'apps/mobile/src': [LOCAL_NOW, LOCAL_FIELDS],
+  'apps/miniprogram/src': [LOCAL_NOW, LOCAL_FIELDS],
 }
 let timeFilesScanned = 0
 for (const [dir, patterns] of Object.entries(TIME_DIRS)) {

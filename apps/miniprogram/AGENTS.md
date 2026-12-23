@@ -1,0 +1,106 @@
+# apps/miniprogram —— 微信小程序 + H5（issue #447）
+
+> 这份文件是根 [`CLAUDE.md`](../../CLAUDE.md) 的**模块分册**，Claude Code 读到本目录下的文件时
+> 才把它加载进上下文（惰性加载）。跨模块的硬纪律只在根 `CLAUDE.md` 里有一份；
+> **新增结论请追加到离代码最近的那一份**。
+
+Taro 4.3.3 + React 19，一套页面编两端。和 [`apps/mobile`](../mobile/AGENTS.md) 是兄弟：直接依赖 `@admin/api` / `@admin/i18n`，
+不经过 `ui`、不经过 `platform`。
+
+已有：登录（含二次验证）· 首页 / 应用 / 我的 · 通知 · 公告 · 审批（收件箱、详情、办理）· 用户查询 · 个人资料 / 改密码 · 设置。
+**没有**：发起审批、审批里要填表单的步骤（页面会说明去网页端或 App 办，并禁用「同意」）、微信登录、绑手机 / 邮箱。
+
+```bash
+pnpm mp:dev:h5        # http://localhost:8890，/api 转给本机 8088
+pnpm mp:dev:weapp     # 产物在 dist/weapp，用微信开发者工具打开 apps/miniprogram
+TARO_APP_API_BASE=https://api.example.com pnpm --filter @admin/miniprogram build:weapp
+```
+
+接口地址**构建期定死**：小程序只能请求后台登记过的合法域名；H5 默认同源（refresh cookie 是 `SameSite=Lax`，要和后端同站部署）。
+
+## 🔴 React 19 靠两份补丁撑着，升级 Taro 必须重新核对
+
+Taro 只支持 React 18（上游 NervJS/taro#16996 没有进展）。根目录 `patches/` 里两份 + `pnpm-workspace.yaml` 的一条 override，**三样同进同退**：
+
+| 改了什么 | 不改的表现（实测） |
+|---|---|
+| override：`react-reconciler` 0.29.0 → 0.33.0 | 小程序一加载就崩：`reading 'ReactCurrentOwner'` |
+| `@tarojs/react`：host config 补 React 19 要的方法 · `commitUpdate` 换签名 · `createContainer` 换参数 | 首次渲染崩：`resolveUpdatePriority is not a function` |
+| `@tarojs/plugin-framework-react`：`version.startsWith('18')` → `>= 18` · 不再 import 已删除的 `findDOMNode` / `render` | 🔴 **H5 构建成功、打开是空白页、控制台没有报错** |
+
+`config/index.js` 的 `mini.debugReact: true` 是同一件事：不开的话 `--watch` 会去找 React 18 才有的那批压缩版产物（文件名带 production.min）（实测报 `Module not found`）。
+
+**真机验证通过之前不要用 19 独有的写法**（`useActionState`、把 `ref` 当普通属性传）—— 留着退回 18 的路。
+
+升级 Taro：删掉旧补丁 → 看新版 peer 是不是已经支持 19 → 不支持就用 pnpm 自带的 patch / patch-commit 重做 → 跑 `pnpm --filter @admin/miniprogram build && pnpm --filter @admin/miniprogram test`。
+
+## 🔴 小程序没有的 web 全局量，漏一个不一定报错
+
+`src/platform/web-globals.ts` 补了 `Headers` / `Request` / `Response` / `FormData` / `AbortController` / `atob` / `queueMicrotask`，
+由 `config/index.js` 的 `ProvidePlugin` 按名字注入。**`atob` 是静默的那个**：`@admin/api` 用它从 token 取 `sub`，外面包着
+`try/catch`，缺了不报错，而是每次 401 都被当成「换了账号」—— token 一过期就再也续不上。
+
+往 `@admin/api` / `@admin/i18n` 里加新的 web API 时，同时问一句「小程序里有吗」。
+
+## 两端的差异只放在 `src/platform/`
+
+Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts`（`Taro.request`、`Taro.uploadFile`）。页面里不写 `if (weapp)`。
+
+- **会话续期**：小程序没有 cookie jar，`cookie-jar.ts` 自己存 `Set-Cookie`、只带给 `/api/v1/auth/` 下的接口。后端不用改
+- **access token 只放内存**，冷启动靠 refresh cookie 恢复，和 web 一样
+- **`wx.request` 不支持 PATCH**，`http.weapp.ts` 会直接拒绝。后端目前一个 PATCH 接口都没有
+- 🔴 **登录报的端是 `web`，不要改成 `mobile`**：`SESSION_MOBILE_MAX` 默认 1，登小程序会把手机 App 踢下线。等后端加了 `miniprogram` 端再换
+
+## 加一个页面
+
+1. `src/pages/<名字>/index.tsx` + `index.config.ts`，登记进 `src/app.config.ts`；跳转用 `lib/nav` 的 `go()`
+2. 外壳用 `Screen`：它管「没登录就去登录页、登录完回到这一页」和启动时没连上的重试。页面内容写成**它的子组件**，写在同一层的话没登录也会发请求
+3. 列表：`useInfiniteQuery` + `lib/paging` + `ListFooter`，下拉刷新用 `lib/refresh`（要在 `index.config.ts` 里开 `enablePullDownRefresh`）
+4. 图标：往 `scripts/gen-icons.mjs` 的 `ICONS` 加名字再跑一遍，`icons.css` 不要手改
+
+- **会话放模块里（`lib/session.ts`），不放 Context**：退出时要连 react-query 的缓存一起清，否则下一个人看得到上一个人的公告和待办
+- 🔴 **页签页切走不卸载**，react-query 不当成重新进入：`useTabBar` 在每次显示时重取过期的查询。实测（Chromium，2026-12-23）：
+  不做的话过 40 秒切回首页，待办数一个请求都不发
+- 🔴 **审批动作的幂等键跟着面板走，不能每次点击现生成**：答复丢在半路（断网 / 5xx）时服务端可能已经办成，换新键再点会得到「已经处理过了」。
+  反过来，被明确拒绝（4xx）过的键会一直重放那句拒绝，要换新的。判据在 `lib/workflow` 的 `keepsKey`
+- **右上角不放按钮**：那里是微信的胶囊
+- 组件是手写的，没用 NutUI / Taroify：它们的 peer 还停在 React 18（2026-12-22 查），`tdesign-miniprogram` 编不了 H5
+
+## 样式照移动端来
+
+令牌（`src/app.css`）和 `src/components/`（`BrandTop` / `Group` / `PressRow` / `DangerRow`）抄自 [`apps/mobile`](../mobile/AGENTS.md)，
+那边改了这里要跟着改。尺寸按 750 设计稿写，是移动端 dp 的两倍。
+
+- 🔴 **每个页面最外层用 `.page`**：H5 的页面容器 `.taro_page` 自带白底，底色只写在 `body` 上看不见（实测：白卡片糊在白底上，深色模式下半屏是白的）
+- **`Button` 的样式要叠两个类名**（`.btn.btn-primary`）：Taro 自带的是「标签名 + 属性选择器」，单个类名压不过，禁用时文字会变成看不清的浅色
+- **H5 样式里不能用 `input` / `button` 这类标签名选原生元素**：Taro 会改写成 `taro-input-core` 这种组件名，规则静默不生效。按类名选（`.weui-input`）
+- **图标用 CSS 遮罩画**（`.icon`）：小程序没有 svg 组件
+- 🔴 **公共组件的样式只在 `src/app.tsx` 里引，顺序固定**。写在各组件里，小程序合并样式时先后会乱（实测：构建只给一条
+  `Conflicting order` 警告），同权重的规则谁赢就看运气
+- 导航栏是自定义的，状态栏高度走 `platform/insets`。深色模式只有 H5 有，小程序还没开 `darkmode`
+
+## 体积：语言包按端裁剪
+
+小程序主包上限 2 MB，现在约 1 MB。`config/locale-loader.js` 构建时只留源码里出现过的文案（全量两份约 0.48 MB）。
+
+🔴 **不要拿服务端数据当 key**（`t(row.name)`）：源码里没有那句话，会被裁掉，英文界面下**静默**显示中文。动态取的文案要在源码里写全（像 `STATUS_TEXT` 那样的表）。
+
+## 测试跑的是构建产物
+
+`pnpm --filter @admin/miniprogram test`（先 `build`；从根目录走 `pnpm test:js` 会自动先构建）：
+
+| 文件 | 验什么 |
+|---|---|
+| `tests/h5.test.mjs` | jsdom 里打开 H5，登录表单真的渲染出来 |
+| `tests/weapp.test.mjs` | 模拟的 `wx` 里走真实页面：登录 · 二次验证 · 续期 · 公告附件 · 审批 · 换头像 · 冷启动恢复 · 登出；沙箱里刻意不给 `fetch` / `atob` 这些 |
+
+- **模拟点击要逐级冒泡**：父级也绑了点击时，Taro 把子级的回调攒到父级收到事件才执行。只触发节点自己，弹层里的按钮点了没有任何反应
+- **`dev:h5` 和 `build:h5` 写同一个 `dist/h5`**：开着开发服务跑测试会报找不到 `index.html`
+
+**实测证据**（2026-12-22）：把产物里的挂载判断改回 `startsWith("18")` → H5 那条红；让 `atob` 失效 → 小程序那条红在「续期」。
+H5 另在 Chromium 里连本机真后端逐页看过浅色和深色；审批页用的是假数据，办理动作没对真后端提交过。
+
+⚠️ **还没验过的**：微信开发者工具和真机。`Set-Cookie` 读不读得到、`cookie` 请求头带不带得出去、`Intl` 时区在各机型上全不全，模拟环境证明不了。
+
+**依赖告警**：进 H5 运行时的 `swiper` / `lodash-es` 已经用 overrides 抬到修复版（2026-12-23）。还剩的是 webpack 5.91 和
+webpack-dev-server 4 那条链，只在构建和开发时用，Taro 4.3.3 锁着版本，等它升。

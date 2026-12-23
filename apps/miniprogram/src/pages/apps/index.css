@@ -1,0 +1,72 @@
+.apps {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 32px;
+  padding: 12px 8px;
+  border-radius: 38px;
+  background: var(--card);
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 24px 0;
+  width: 25%;
+}
+.app-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 32px;
+}
+.app-icon .icon {
+  width: 48px;
+  height: 48px;
+}
+.app-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+}
+.app-label {
+  margin-top: 16px;
+  max-width: 100%;
+  font-size: 26px;
+}
+.app-orange {
+  background: rgba(249, 115, 22, 0.15);
+}
+.app-orange .icon {
+  background: #ea580c;
+}
+.app-sky {
+  background: rgba(14, 165, 233, 0.15);
+}
+.app-sky .icon {
+  background: #0284c7;
+}
+.app-violet {
+  background: rgba(139, 92, 246, 0.15);
+}
+.app-violet .icon {
+  background: #7c3aed;
+}
+.app-slate {
+  background: rgba(100, 116, 139, 0.18);
+}
+.app-slate .icon {
+  background: #64748b;
+}
+.app-green {
+  background: rgba(16, 185, 129, 0.15);
+}
+.app-green .icon {
+  background: #059669;
+}
+.apps-gap {
+  margin-top: 32px;
+}

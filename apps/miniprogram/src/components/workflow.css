@@ -1,0 +1,158 @@
+.field + .field {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1PX solid var(--border);
+}
+.field-label {
+  margin-bottom: 8px;
+  color: var(--muted-foreground);
+  font-size: 26px;
+  line-height: 1.5;
+}
+.field-text {
+  font-size: 30px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.field-row {
+  padding: 16px 24px;
+  border-radius: 16px;
+  background: var(--muted);
+}
+.field-row + .field-row {
+  margin-top: 12px;
+}
+.field-cell {
+  display: flex;
+  font-size: 26px;
+  line-height: 1.7;
+}
+.field-col {
+  flex-shrink: 0;
+  width: 180px;
+  color: var(--muted-foreground);
+}
+.field-val {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.step {
+  display: flex;
+}
+.step-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-right: 24px;
+  padding-top: 12px;
+}
+.step-dot {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--input-line);
+}
+.step-done {
+  background: #10b981;
+}
+.step-current {
+  background: var(--primary);
+  box-shadow: 0 0 0 8px var(--primary-soft);
+}
+.step-rejected {
+  background: var(--destructive);
+}
+.step-warn {
+  background: #f59e0b;
+}
+.step-withdrawn {
+  background: var(--muted-foreground);
+}
+.step-line {
+  flex: 1;
+  margin-top: 10px;
+  width: 2px;
+  background: var(--border);
+}
+.step:last-child .step-line {
+  display: none;
+}
+.step-body {
+  flex: 1;
+  padding-bottom: 32px;
+  min-width: 0;
+}
+.step:last-child .step-body {
+  padding-bottom: 0;
+}
+.step-faded .step-title,
+.step-faded .step-person {
+  color: var(--muted-foreground);
+}
+.step-title {
+  font-weight: 500;
+  font-size: 30px;
+}
+.step-tag {
+  margin-left: 16px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+}
+.step-time {
+  margin-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+  line-height: 1.6;
+}
+.step-person {
+  margin-top: 8px;
+  font-size: 26px;
+}
+.step-result {
+  margin-left: 16px;
+}
+.result-ok {
+  color: var(--ok);
+}
+.result-bad {
+  color: var(--destructive);
+}
+.result-muted {
+  color: var(--muted-foreground);
+}
+.result-pending {
+  color: var(--primary);
+}
+.step-opinion {
+  margin-top: 6px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  line-height: 1.5;
+  word-break: break-all;
+}
+.picker-search {
+  margin: 24px -32px 0;
+}
+.picker-search .search,
+.sheet .textarea,
+.sheet .choices {
+  background: var(--background);
+}
+.picker-list {
+  height: 640px;
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  padding: 20px 8px;
+  font-size: 30px;
+}
+.sheet-actions {
+  display: flex;
+  margin-top: 32px;
+}

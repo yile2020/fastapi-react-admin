@@ -137,3 +137,56 @@ describe('sendUpload network failure reason (#381)', () => {
     await expect(client().sendUpload('/up', new FormData())).rejects.toMatchObject({ isNetwork: true, message: 'upload failed' })
   })
 })
+
+describe('没有 fetch / XHR 的运行时（小程序，#447）', () => {
+  const TOKEN = jwt('2048601263834267648')
+  function setup(over: Partial<Parameters<typeof createApiClient>[0]>) {
+    // 全局的一律不许碰：碰了就说明有一条路没走注入
+    const forbidden = vi.fn(() => { throw new Error('用了全局的 fetch / XHR') })
+    vi.stubGlobal('fetch', forbidden)
+    vi.stubGlobal('XMLHttpRequest', forbidden)
+    let token: string | null = TOKEN
+    const client = createApiClient<TestPaths>({
+      getBaseUrl: () => 'http://api', getLanguage: () => 'zh-CN',
+      getToken: () => token, setToken: (v) => { token = v }, clearToken: () => { token = null },
+      ...over,
+    })
+    return { client, forbidden, token: () => token }
+  }
+
+  it('GET、sendRaw 和默认的刷新都走注入的 fetch / Request', async () => {
+    const urls: string[] = []
+    class MyRequest extends Request {}
+    const fetch = vi.fn(async (input: Request | string) => {
+      urls.push(typeof input === 'string' ? input : input.url)
+      if (typeof input !== 'string') expect(input).toBeInstanceOf(MyRequest)
+      if (urls.at(-1)!.endsWith('/auth/refresh')) return response(200, { access_token: jwt('2048601263834267648', 'two') })
+      return response(urls.length === 1 ? 401 : 200, { v: 1 })
+    })
+    const s = setup({ fetch, Request: MyRequest })
+    await expect(s.client.GET('/read')).resolves.toEqual({ v: 1 })
+    await s.client.sendRaw('GET', '/raw', undefined, '*/*')
+    expect(urls).toEqual(['http://api/read', 'http://api/api/v1/auth/refresh', 'http://api/read', 'http://api/raw'])
+    expect(s.forbidden).not.toHaveBeenCalled()
+  })
+
+  it('上传走注入的 upload：带鉴权头，401 刷新后重放，信封判定照旧', async () => {
+    const body = { filePath: 'wxfile://tmp/a.png', name: 'file' }
+    const next = jwt('2048601263834267648', 'two')
+    const upload = vi.fn()
+      .mockResolvedValueOnce({ status: 401, statusText: '', text: '{"code":401,"msg":"expired","data":null}' })
+      .mockResolvedValueOnce({ status: 200, statusText: '', text: '{"code":200,"msg":"ok","data":{"id":"1"}}' })
+      .mockResolvedValueOnce({ status: 200, statusText: '', text: '{"code":400,"msg":"太大","data":null}' })
+    const s = setup({ upload, refresh: async () => ({ kind: 'ok', token: next }) })
+    await expect(s.client.sendUpload('/up', body)).resolves.toEqual({ id: '1' })
+    expect(upload.mock.calls.map((c) => c[0].headers.Authorization)).toEqual([`Bearer ${TOKEN}`, `Bearer ${next}`])
+    expect(upload.mock.calls[1]![0]).toMatchObject({ url: 'http://api/up', method: 'POST', body })
+    await expect(s.client.sendUpload('/up', body)).rejects.toMatchObject({ message: '太大' })
+  })
+
+  it('没注入 upload 却传了文件路径：当场报错，不发请求', async () => {
+    const s = setup({})
+    await expect(s.client.sendUpload('/up', { filePath: 'x', name: 'file' })).rejects.toThrow('没有注入 upload')
+    expect(s.forbidden).not.toHaveBeenCalled()
+  })
+})

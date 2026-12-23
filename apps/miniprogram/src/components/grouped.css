@@ -1,0 +1,96 @@
+.group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32px 40px 16px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+}
+.group {
+  overflow: hidden;
+  margin: 0 32px;
+  border-radius: 38px;
+  background: var(--card);
+}
+.group + .group {
+  margin-top: 32px;
+}
+.group-note {
+  padding: 16px 40px 0;
+  color: var(--muted-foreground);
+  font-size: 24px;
+  line-height: 1.6;
+}
+.group-note.bad {
+  color: var(--destructive);
+  font-size: 26px;
+  word-break: break-all;
+}
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 20px 40px;
+  min-height: 92px;
+  font-size: 30px;
+}
+/* 分隔线内缩到内容起点，通栏会把一块切成一格一格 */
+.row + .row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 40px;
+  height: 1PX;
+  background: var(--border);
+  content: '';
+}
+/* 英文标签更长，只给最小宽度，写死会断行 */
+.row-label {
+  flex-shrink: 0;
+  margin-right: 24px;
+  min-width: 124px;
+}
+.row-icon {
+  margin-right: 24px;
+}
+.row-main {
+  flex: 1;
+  min-width: 0;
+}
+.row-sub {
+  margin-top: 6px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+}
+.row-value {
+  overflow: hidden;
+  margin-left: 24px;
+  max-width: 60%;
+  color: var(--muted-foreground);
+  font-size: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-value-strong {
+  color: var(--primary);
+  font-weight: 500;
+}
+.row-value-long {
+  flex: 1;
+  max-width: none;
+  text-align: right;
+  white-space: normal;
+  word-break: break-all;
+}
+.row-active {
+  background: var(--muted);
+}
+.row-disabled > * {
+  opacity: 0.45;
+}
+.row-danger {
+  flex: 1;
+  color: var(--destructive);
+  text-align: center;
+}

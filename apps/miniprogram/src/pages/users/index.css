@@ -1,0 +1,9 @@
+.users-total {
+  padding: 0 40px 16px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+}
+.users-name {
+  min-width: 0;
+  font-weight: 500;
+}

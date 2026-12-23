@@ -26,6 +26,8 @@
  * | refresh    | cookie；桌面端注入主进程那份 | RN 自带 cookie jar           |
  * | 各自加的   | multipart 上传 / 字节下载    | 网络错误文案 i18n            |
  *
+ * 小程序（`apps/miniprogram`）没有 `fetch` / XHR，另外注入 `fetch` / `Request` / `upload`（#447）。
+ *
  * 共享的是：信封成败语义、`ApiError`、401 单飞刷新、`Accept-Language`、
  * 生成的接口类型、分页结构。
  *
@@ -43,7 +45,10 @@ export {
   type Method,
   type RefreshOutcome,
   type SessionEnd,
+  type UploadBody,
+  type UploadFilePath,
   type UploadOptions,
+  type UploadTransport,
 } from './client'
 export { isSessionEndReason, SESSION_END_MESSAGE, type SessionEndReason } from './session-end'
 export { isPhoneNumber, normalizePhone, shouldReloadCaptcha, SMS_RESEND_SECONDS } from './login'
@@ -75,3 +80,6 @@ export {
   type TrackPerson,
   type TrackState,
 } from './workflow-progress'
+
+// 富文本正文 → 数据块。移动端和小程序共用一份：安全靠白名单输出，抄两份会漂移
+export { parseRichText, resolveImageSrc, safeLinkHref, type Align, type Block, type Inline } from './rich-text'

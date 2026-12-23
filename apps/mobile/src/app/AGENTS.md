@@ -407,7 +407,7 @@ PostgreSQL / SQL Server 数匹配行），别拿这个接口的返回当「记�
 (app)/(tabs)/index.tsx      首页「公告」组：feed 最近 3 条（置顶在前），加载 / 空 / 失败三态
 (app)/notices/[id].tsx      详情：正文 + 附件区；**加载成功之后**才标已读
 src/lib/notices.ts          取数（feed / 详情 / 附件列表 / 标已读）
-src/lib/rich-text.ts        正文 HTML → 块（纯函数）；components/rich-text.tsx 画成原生组件
+packages/api/src/rich-text.ts  正文 HTML → 块（纯函数，和小程序共用）；components/rich-text.tsx 画成原生组件
 src/lib/attachments.ts      带鉴权下载到缓存目录 → 图片屏内看，其余交系统分享面板
 ```
 

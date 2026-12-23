@@ -1,0 +1,206 @@
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import { ApiError, type FormField, NETWORK_STATUS, type ProgressDetail } from '@admin/api'
+
+import { api } from '@/lib/api'
+import { nextPageParam } from '@/lib/paging'
+
+/**
+ * 审批（审批人这一侧）。后端这几个接口返回的是裸 `ResponseModel`，生成的类型里 `data` 是 `unknown`，
+ * 所以响应类型照 `apps/mobile/src/lib/workflow.ts` 抄用得到的那部分，在取数这一层断言一次。
+ */
+export type InstanceStatus = 'running' | 'approved' | 'rejected' | 'withdrawn' | 'terminated'
+export type InboxTab = 'todo' | 'done' | 'initiated' | 'cc'
+export type Action =
+  | 'approve' | 'reject' | 'withdraw' | 'transfer' | 'cc' | 'remind' | 'terminate' | 'send_back' | 'reassign' | 'take_back' | 'add_sign'
+
+export type InstanceRow = {
+  id: string
+  title: string
+  summary: string | null
+  definition_name: string | null
+  status: InstanceStatus
+  initiator_id: string
+  initiator_name: string | null
+  created_time: string
+  finished_time: string | null
+  task_id?: string
+  node_name?: string
+  arrived_time?: string
+  handled_time?: string | null
+  cc_id?: string
+  read_time?: string | null
+  cc_time?: string
+  urgent?: boolean
+}
+
+export type Capability = { action: Action; enabled: boolean; reason: string | null }
+
+export type InstanceDetail = Omit<ProgressDetail, 'tasks'> & {
+  instance: InstanceRow & { seq: number; definition_code: string }
+  form_schema: { fields: FormField[] }
+  form_data: Record<string, unknown>
+  field_perms: Record<string, string>
+  model: { root: { id: string } }
+  tasks: (ProgressDetail['tasks'][number] & { assignee_id: string })[]
+  ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
+  capabilities: Capability[]
+  my_task_id: string | null
+  files: Record<string, { name: string }>
+  send_back_targets: { node_id: string; name: string }[]
+}
+
+type PageData<T> = { items: T[]; total: number; page: number; size: number; total_pages: number }
+
+const ALL = ['workflow']
+
+/** 路径写成字面量，类型推断要求每个都写全 */
+const fetchInbox = (tab: InboxTab, page: number) => {
+  const params = { query: { page, size: 20 } }
+  switch (tab) {
+    case 'todo':
+      return api.GET('/api/v1/sys/workflow/inbox/todo', { params })
+    case 'done':
+      return api.GET('/api/v1/sys/workflow/inbox/done', { params })
+    case 'initiated':
+      return api.GET('/api/v1/sys/workflow/inbox/initiated', { params })
+    case 'cc':
+      return api.GET('/api/v1/sys/workflow/inbox/cc', { params })
+  }
+}
+
+/** 审批是插件。不带单号的接口回 404 = 服务端没装，入口整块不出；带单号的 404 是这张单看不到，照旧算错误 */
+export const isWorkflowMissing = (err: unknown) => err instanceof ApiError && err.httpStatus === 404
+
+export const useInbox = (tab: InboxTab) =>
+  useInfiniteQuery({
+    queryKey: [...ALL, 'inbox', tab],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => (await fetchInbox(tab, pageParam)) as PageData<InstanceRow>,
+    getNextPageParam: nextPageParam,
+  })
+
+export const useWorkflowCounts = () =>
+  useQuery({
+    queryKey: [...ALL, 'counts'],
+    queryFn: async () => (await api.GET('/api/v1/sys/workflow/inbox/counts')) as { todo: number; cc_unread: number },
+  })
+
+export const useInstance = (id: string) =>
+  useQuery({
+    queryKey: [...ALL, 'detail', id],
+    enabled: id !== '',
+    queryFn: async () =>
+      (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } } })) as InstanceDetail,
+  })
+
+export type DirectoryUser = { id: string; nickname: string; username: string; dept_name: string | null }
+
+/** 选人走审批自己的通讯录，不是 `/sys/users`（那个要管理权限） */
+export const useDirectory = (keyword: string) =>
+  useQuery({
+    queryKey: [...ALL, 'directory', keyword],
+    queryFn: async () =>
+      (await api.GET('/api/v1/sys/workflow/directory/users', {
+        params: { query: { keyword: keyword.trim() || undefined } },
+      })) as DirectoryUser[],
+    placeholderData: (prev) => prev,
+  })
+
+/** 表单里的人员字段存的是 ID，回查名字 */
+export const useUsersByIds = (ids: string[]) => {
+  const key = [...ids].sort().join(',')
+  return useQuery({
+    queryKey: ['directory-ids', key],
+    enabled: ids.length > 0,
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      (await api.GET('/api/v1/sys/workflow/directory/users', { params: { query: { ids: key } } })) as DirectoryUser[],
+  })
+}
+
+export const useDepts = (enabled: boolean) =>
+  useQuery({
+    queryKey: ['directory-depts'],
+    enabled,
+    staleTime: 5 * 60_000,
+    queryFn: async () => (await api.GET('/api/v1/sys/workflow/directory/depts')) as { id: string; name: string }[],
+  })
+
+export const useFiles = (ids: string[]) =>
+  useQueries({
+    queries: ids.map((id) => ({
+      queryKey: ['files', id],
+      queryFn: () => api.GET('/api/v1/sys/files/{pk}', { params: { path: { pk: id } } }),
+      staleTime: 5 * 60_000,
+    })),
+  })
+
+/**
+ * 失败之后再点一次，该不该沿用同一个幂等键。
+ * 没收到答复（断网 / 5xx）时服务端可能已经办成了，沿用才会重放那次的结果；
+ * 服务端明确拒绝过的键会一直回同一句拒绝，要换新的
+ */
+export const keepsKey = (err: unknown) => !(err instanceof ApiError) || err.httpStatus === NETWORK_STATUS || err.httpStatus >= 500
+
+export type ActBody = {
+  action: Action
+  key: string
+  opinion?: string
+  target_user_ids?: string[]
+  target_node_id?: string
+  task_id?: string
+  sign_mode?: 'before' | 'after'
+  resume?: boolean
+}
+
+/** 幂等键，后端要 8–64 位。小程序没有 `crypto.randomUUID` */
+export const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
+
+export function useAct(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ActBody) =>
+      api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
+        params: { path: { pk: id } },
+        body: { ...body, resume: body.resume ?? false },
+      }),
+    // 失败也要重取：多半是「已被他人处理」（409），界面要跟上真实状态
+    onSettled: () => qc.invalidateQueries({ queryKey: ALL }),
+  })
+}
+
+/** 打开即已读：办理人记「看过了」，抄送人的角标跟着减 */
+export function useMarkInstanceRead() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (v: { id: string; kind: 'task' | 'cc' }) => {
+      const init = { params: { path: { pk: v.id } } }
+      if (v.kind === 'task') await api.PUT('/api/v1/sys/workflow/instances/{pk}/read', init)
+      else await api.PUT('/api/v1/sys/workflow/instances/{pk}/cc-read', init)
+    },
+    // 只动列表和角标。连详情一起作废的话，每打开一张单都要把刚拿到的详情再拉一遍
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: [...ALL, 'inbox'] }), qc.invalidateQueries({ queryKey: [...ALL, 'counts'] })]),
+  })
+}
+
+/* 下面几张表的值都是 key，用的时候再 `t()`；文案和网页端、移动端同一批 */
+
+export const ACTION_TEXT: Record<Action, string> = {
+  approve: '同意', reject: '驳回', withdraw: '撤回', transfer: '转交', cc: '抄送', remind: '催办',
+  terminate: '终止', send_back: '退回', reassign: '改办理人', take_back: '拿回', add_sign: '加签',
+}
+
+export const DONE_TEXT: Record<Action, string> = {
+  approve: '已同意', reject: '已驳回', withdraw: '已撤回', transfer: '已转交', cc: '已抄送', remind: '已催办',
+  terminate: '已终止', send_back: '已退回', reassign: '已改办理人', take_back: '已拿回', add_sign: '已加签',
+}
+
+export const STATUS_TEXT: Record<InstanceStatus, string> = {
+  running: '审批中', approved: '已通过', rejected: '已驳回', withdrawn: '已撤回', terminated: '已终止',
+}
+
+export const STATUS_TONE = {
+  running: 'primary', approved: 'ok', rejected: 'bad', withdrawn: 'muted', terminated: 'warn',
+} as const

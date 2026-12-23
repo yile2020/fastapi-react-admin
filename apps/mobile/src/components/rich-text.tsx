@@ -6,7 +6,7 @@ import { Image, Linking, Text as RNText, type TextStyle, View } from 'react-nati
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { type Block, type Inline, parseRichText, resolveImageSrc, safeLinkHref } from '@/lib/rich-text'
+import { type Block, type Inline, parseRichText, resolveImageSrc, safeLinkHref } from '@admin/api'
 import { useServer } from '@/lib/server'
 import { cn } from '@/lib/utils'
 

@@ -1,0 +1,58 @@
+.hello {
+  margin-bottom: 4px;
+  font-size: 26px;
+}
+.tiles {
+  display: flex;
+  margin: 0 32px;
+  padding: 28px 0;
+  border-radius: 38px;
+  background: var(--card);
+}
+.tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+.tile-icon {
+  position: relative;
+}
+.tile-icon .fg {
+  width: 44px;
+  height: 44px;
+  background: var(--foreground);
+}
+.tile-count {
+  position: absolute;
+  top: -12px;
+  left: 24px;
+}
+.tile-label {
+  margin-top: 14px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+}
+.gap-top {
+  margin-top: 24px;
+}
+.banner {
+  display: flex;
+  align-items: center;
+  margin: 0 32px 16px;
+  padding: 20px 16px 20px 32px;
+  border-radius: 38px;
+  background: var(--card);
+  font-size: 30px;
+}
+.banner-text {
+  flex: 1;
+  margin: 0 20px;
+  min-width: 0;
+}
+.banner-close {
+  padding: 16px;
+}
+.strong {
+  font-weight: 600;
+}
