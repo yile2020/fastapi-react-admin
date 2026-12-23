@@ -19,7 +19,7 @@ export function Attachments({ files }: { files: FileDetail[] }) {
     setOpening(id)
     try {
       const res = await api.sendRaw('GET', `/api/v1/sys/files/${id}/download`, undefined, '*/*')
-      await openFile(await res.arrayBuffer(), f.name)
+      await openFile(await res.arrayBuffer(), f.original_name)
     } catch (err) {
       toast(errorText(err))
     } finally {
@@ -32,7 +32,7 @@ export function Attachments({ files }: { files: FileDetail[] }) {
       {files.map((f) => (
         <View key={String(f.id)} id={`file-${f.id}`} className='file' hoverClass='pressed' onClick={() => opening === null && void open(f)}>
           <Icon name='paperclip' />
-          <Text className='file-name ellipsis'>{f.name}</Text>
+          <Text className='file-name ellipsis'>{f.original_name}</Text>
           {opening === String(f.id) ? <Spinner /> : <Text className='file-size'>{size(f.size)}</Text>}
         </View>
       ))}
