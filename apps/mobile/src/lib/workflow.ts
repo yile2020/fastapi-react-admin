@@ -449,7 +449,7 @@ export function useDraft(code: string, enabled: boolean) {
   })
 }
 
-/** 直接取一次草稿（不走缓存）：回前台 / 提交被拦 / 自动保存前，拿服务端**现在**的 `ai_filled` 对一下（`lib/ai-marks.ts`） */
+/** 直接取一次草稿（不走缓存）：回前台 / 提交被拦 / 自动保存前，拿服务端**现在**的 `ai_filled` 对一下（`@admin/api` 的 `ai-marks.ts`） */
 export async function fetchDraft(code: string): Promise<Draft | null> {
   return (await api.GET('/api/v1/sys/workflow/drafts/{code}', { params: { path: { code } } })) as Draft | null
 }
@@ -460,7 +460,7 @@ export function invalidateDraftList(qc: ReturnType<typeof useQueryClient>) {
 }
 
 /**
- * 🔴 `aiFilled` 要原样回传（`lib/ai-marks.ts`）：写死 `[]` 的话手机上改一个字，网页端 AI 帮填留下的
+ * 🔴 `aiFilled` 要原样回传（`@admin/api` 的 `ai-marks.ts`）：写死 `[]` 的话手机上改一个字，网页端 AI 帮填留下的
  * 「请核对」标记就被自动保存清空了（#496）
  */
 export function saveDraft(code: string, form: FormData, aiFilled: readonly string[]): Promise<unknown> {

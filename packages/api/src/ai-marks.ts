@@ -10,7 +10,7 @@
  * - 🔴 去网页端核对完回来，本地那份标记是**进屏时**读的旧值：回前台 / 提交被拦时重拉一次草稿，只留服务端还在的
  *   （`syncMarks`，只删不加）；自动保存前也先和服务端求交集，不把网页端已经清掉的写回去（#500 评审）
  *
- * 不 import 任何东西：`tests/ai-marks.test.mjs` 直接在 Node 里跑。
+ * App 和小程序共用。不 import 任何东西：`apps/mobile/tests/ai-marks.test.mjs` 直接在 Node 里跑。
  */
 
 type Values = Record<string, unknown>

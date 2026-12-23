@@ -6,10 +6,10 @@ import vm from 'node:vm'
 import ts from 'typescript'
 
 /**
- * #500 复审：发起审批草稿的自动保存（`src/lib/draft-save.ts`）。
+ * #500 复审：发起审批草稿的自动保存（`packages/api/src/draft-save.ts`）。
  * - GET 失败时照样带本地标记存，不丢这次的表单改动
  * - 保存排成一条链：慢的旧一次不会后到盖掉新的，`idle()` 等得到全部
- * 写法同 `ai-marks.test.mjs`：TS 现场转成 CommonJS 在 vm 里跑，`@/lib/ai-marks` 用真的那份。
+ * 写法同 `ai-marks.test.mjs`：TS 现场转成 CommonJS 在 vm 里跑，`./ai-marks` 用真的那份。
  */
 function load(relative, imports = {}) {
   const filename = path.resolve(import.meta.dirname, relative)
@@ -27,8 +27,8 @@ function load(relative, imports = {}) {
   return exports
 }
 
-const aiMarks = load('../src/lib/ai-marks.ts')
-const { persistDraft, createSerialQueue } = load('../src/lib/draft-save.ts', { '@/lib/ai-marks': aiMarks })
+const aiMarks = load('../../../packages/api/src/ai-marks.ts')
+const { persistDraft, createSerialQueue } = load('../../../packages/api/src/draft-save.ts', { './ai-marks': aiMarks })
 const plain = (v) => JSON.parse(JSON.stringify(v))
 const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 
