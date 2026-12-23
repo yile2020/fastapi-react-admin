@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useUnread } from '@/lib/notices'
+import { queryClient } from '@/lib/query'
 import { useWorkflowCounts } from '@/lib/workflow'
 
 /** 页签栏是原生的：文字要跟着语言换，角标要自己推。三个页签页都调一次 */
@@ -20,7 +21,11 @@ export function useTabBar() {
     badge(0, unread)
     badge(1, todo)
   }
-  useDidShow(sync)
+  useDidShow(() => {
+    sync()
+    // 页签页切走也不卸载，react-query 不会当成重新进入：不主动问，待办和未读就停在上一次。只问过期的
+    void queryClient.refetchQueries({ type: 'active', stale: true }, { cancelRefetch: false })
+  })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sync 只依赖这三个值
   useEffect(sync, [i18n.language, unread, todo])
 }
