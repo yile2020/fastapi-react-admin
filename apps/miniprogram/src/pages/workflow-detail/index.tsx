@@ -1,17 +1,18 @@
 import { Text, Textarea, View } from '@tarojs/components'
 import { useRouter } from '@tarojs/taro'
-import { type PropsWithChildren, useEffect, useRef, useState } from 'react'
+import { type PropsWithChildren, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { progressItems } from '@admin/api'
+import { editPatch, type FormData, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
-import { GroupHeader, GroupNote } from '@/components/grouped'
+import { GroupHeader } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
-import { FormFields, type Picked, Track, UserPicker } from '@/components/workflow'
+import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
+import { WorkflowForm } from '@/components/workflow-form'
 import { errorText } from '@/lib/api'
-import { goBack, toast } from '@/lib/nav'
+import { go, goBack, toast } from '@/lib/nav'
 import { useMe } from '@/lib/session'
 import {
   type ActBody,
@@ -94,16 +95,50 @@ const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'ad
 function Detail({ d }: { d: InstanceDetail }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
+  const me = useMe()
   const i = d.instance
 
   // 按钮只按服务端给的 `capabilities` 出，不自己从状态推：推出来的规则迟早和服务端对不上
   const primary = (['reject', 'approve'] as const).flatMap((a) => d.capabilities.filter((c) => c.action === a))
   const more = d.capabilities.filter((c) => c.action !== 'approve' && c.action !== 'reject')
 
-  // 填表单的页面还没做。这一步要填字段、或单子被退回给我改时，「同意」会漏交内容，所以不给点并说明去哪办
+  // 被退回到自己手上：改好之后「同意」就是重新提交
   const mine = d.tasks.find((x) => x.id === d.my_task_id)
   const resubmit = mine?.node_id === d.model.root.id && !!mine
-  const needsForm = !!mine && (resubmit || Object.values(d.field_perms).includes('editable'))
+  const editable = useMemo(() => new Set(Object.keys(d.field_perms).filter((k) => d.field_perms[k] === 'editable')), [d.field_perms])
+  const sentBack = resubmit ? [...d.records].reverse().find((r) => r.action === 'send_back') : undefined
+  const canRestart = i.initiator_id === String(me?.id) && (i.status === 'rejected' || i.status === 'withdrawn')
+
+  // 只存改了的那几个字段，同意时一起交
+  const [patch, setPatch] = useState<FormData>({})
+  const merged = useMemo(() => ({ ...d.form_data, ...patch }), [d.form_data, patch])
+  const nodes = (resubmit && d.select_nodes) || []
+  const lastPicks = () => Object.fromEntries((d.select_nodes ?? []).map((n) => [n.id, n.selected]))
+  const [picks, setPicks] = useState<Record<string, string[]>>(lastPicks)
+  const [uploading, setUploading] = useState(0)
+  // 服务端现在的值走 ref：附件传完的回调是开始上传那一刻的闭包
+  const serverRef = useRef(d.form_data)
+  useLayoutEffect(() => {
+    serverRef.current = d.form_data
+  })
+  // 我的待办变了（别人办了 / 又轮到我）：填了一半的作废。打开着的面板不动，它要留着把原因说出来
+  const [taskOf, setTaskOf] = useState(d.my_task_id)
+  if (taskOf !== d.my_task_id) {
+    setTaskOf(d.my_task_id)
+    setPatch({})
+    setPicks(lastPicks())
+  }
+
+  /** 同意（和「在我之后」加签）要一起交的内容；还有没填的就抛出要说的话 */
+  const formBody = (action: Action): Partial<ActBody> => {
+    const missing = Object.values(missingRequired(d.form_schema, merged, editable))
+    if (missing.length > 0) throw new Error(t('请先填写：{{f}}', { f: missing.join('、') }))
+    const body: Partial<ActBody> = Object.keys(patch).length > 0 ? { form: patch } : {}
+    if (action !== 'approve' || nodes.length === 0) return body
+    const empty = nodes.filter((n) => !picks[n.id]?.length)
+    if (empty.length > 0) throw new Error(t('请选择审批人：{{n}}', { n: empty.map((n) => n.name).join('、') }))
+    return { ...body, selected: picks }
+  }
 
   return (
     <>
@@ -122,26 +157,45 @@ function Detail({ d }: { d: InstanceDetail }) {
           {i.finished_time && <Meta label={t('结束时间')} value={formatDateTime(i.finished_time)} />}
           <Meta label={t('编号')} value={String(i.seq)} />
         </View>
-        {needsForm && (
-          <GroupNote>
-            {resubmit ? t('这张单被退回给你修改，请到网页端或手机 App 里改好后重新提交。') : t('这一步有内容要你填写，请到网页端或手机 App 里办理。')}
-          </GroupNote>
-        )}
+
+        {resubmit ? (
+          <View id='wf-sent-back' className='banner banner-warn wf-gap'>
+            <View className='banner-title'>{t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}</View>
+            {sentBack?.opinion && <View>{sentBack.opinion}</View>}
+            <View>{t('改好之后点「重新提交」，审批从头开始')}</View>
+          </View>
+        ) : editable.size > 0 ? (
+          <View className='banner wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</View>
+        ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        <FormFields fields={d.form_schema.fields} data={d.form_data} files={d.files} />
+        {editable.size > 0 ? (
+          <WorkflowForm
+            fields={d.form_schema.fields}
+            value={merged}
+            perms={d.field_perms}
+            files={d.files}
+            // 🔴 只记真改过的（#403）：把可填的全带上，会签时会把别人刚改的值盖回去
+            onChange={(v, id) => setPatch((p) => editPatch(p, id, v[id], serverRef.current))}
+            onUploading={(n) => setUploading((x) => x + n)}
+          />
+        ) : (
+          <FormFields fields={d.form_schema.fields} data={d.form_data} files={d.files} />
+        )}
+
+        <PickNodes nodes={nodes} picks={picks} onChange={(id, users) => setPicks((old) => ({ ...old, [id]: users }))} />
 
         <GroupHeader>{t('审批进度')}</GroupHeader>
         <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </View>
 
-      {d.capabilities.length > 0 && (
+      {(d.capabilities.length > 0 || canRestart) && (
         <View className='bottom-bar'>
           <View className='column bottom-bar-body wf-bar'>
             {more.length > 0 && (
               <View id='wf-more' className='wf-more' hoverClass='pressed' onClick={() => setOpen('more')}>
                 <Icon name='ellipsis' className='fg' />
-                {primary.length === 0 && <Text>{t('更多操作')}</Text>}
+                {primary.length === 0 && !canRestart && <Text>{t('更多操作')}</Text>}
               </View>
             )}
             {primary.map((c) => (
@@ -149,18 +203,23 @@ function Detail({ d }: { d: InstanceDetail }) {
                 key={c.action}
                 id={`wf-${c.action}`}
                 variant={c.action === 'approve' ? 'primary' : 'outline'}
-                disabled={!c.enabled || (c.action === 'approve' && needsForm)}
+                disabled={!c.enabled || (c.action === 'approve' && uploading > 0)}
                 onClick={() => setOpen(c.action)}
               >
-                {t(ACTION_TEXT[c.action])}
+                {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
               </Btn>
             ))}
+            {canRestart && (
+              <Btn id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
+                {t('重新发起')}
+              </Btn>
+            )}
           </View>
         </View>
       )}
 
       {open === 'more' && <MoreSheet caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
-      {open && open !== 'more' && <ActionSheet key={open} action={open} d={d} needsForm={needsForm} onClose={() => setOpen(null)} />}
+      {open && open !== 'more' && <ActionSheet key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -192,7 +251,22 @@ function MoreSheet({ caps, onClose, onPick }: { caps: Capability[]; onClose: () 
   )
 }
 
-function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: InstanceDetail; needsForm: boolean; onClose: () => void }) {
+function ActionSheet({
+  action,
+  d,
+  resubmit,
+  uploading,
+  formBody,
+  onClose,
+}: {
+  action: Action
+  d: InstanceDetail
+  /** 这次「同意」是被退回后的重新提交 */
+  resubmit: boolean
+  uploading: boolean
+  formBody: (action: Action) => Partial<ActBody>
+  onClose: () => void
+}) {
   const { t } = useTranslation()
   const act = useAct(d.instance.id)
   const need = NEED[action]
@@ -207,7 +281,9 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
   const [sign, setSign] = useState<'before' | 'after'>('before')
   const [error, setError] = useState<string | null>(null)
 
+  const agrees = action === 'approve' || (action === 'add_sign' && sign === 'after')
   const ok =
+    !(agrees && uploading) &&
     (need.opinion !== 'required' || opinion.trim() !== '') && (!need.users || users.length > 0) && (!need.node || !!node) && (!need.task || !!task)
 
   const submit = async () => {
@@ -218,8 +294,10 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
     if (need.task) body.task_id = task
     if (need.sign) body.sign_mode = sign
     try {
+      // 「在我之后」加签 = 我这一票是同意，要填的一样要填
+      if (agrees) Object.assign(body, formBody(action))
       await act.mutateAsync(body)
-      toast(t(DONE_TEXT[action]))
+      toast(resubmit ? t('已重新提交') : t(DONE_TEXT[action]))
       onClose()
       if (LEAVE_AFTER.includes(action)) goBack()
     } catch (err) {
@@ -248,7 +326,7 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
     action === 'approve' ? t('审批意见') : action === 'send_back' ? t('退回原因') : need.opinion === 'required' ? t('原因') : t('说明')
 
   return (
-    <Sheet title={t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])} busy={act.isPending} onClose={onClose}>
+    <Sheet title={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])} busy={act.isPending} onClose={onClose}>
       {need.node && (
         <>
           <Field label={t('退回到')}>
@@ -273,8 +351,7 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
             onChange={setSign}
             options={[
               { value: 'before', label: t('我之前'), hint: t('他们都同意后，回到我这里再审') },
-              // 「我之后」= 我这一票是同意，要填表单时同样办不了
-              ...(needsForm ? [] : [{ value: 'after' as const, label: t('我之后'), hint: t('我现在就同意，他们都同意后才往下走') }]),
+              { value: 'after', label: t('我之后'), hint: t('我现在就同意，他们都同意后才往下走') },
             ]}
           />
         </Field>
@@ -311,7 +388,7 @@ function ActionSheet({ action, d, needsForm, onClose }: { action: Action; d: Ins
       {error && <View className='sheet-error'>{error}</View>}
       <View className='sheet-actions'>
         <Btn id='wf-submit' variant={DANGER.includes(action) ? 'danger' : 'primary'} busy={act.isPending} disabled={!ok} onClick={() => void submit()}>
-          {t('确认{{a}}', { a: t(ACTION_TEXT[action]) })}
+          {resubmit ? t('确认重新提交') : t('确认{{a}}', { a: t(ACTION_TEXT[action]) })}
         </Btn>
       </View>
     </Sheet>

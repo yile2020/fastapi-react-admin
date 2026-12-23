@@ -10,8 +10,8 @@ import { pathToFileURL } from 'node:url'
 
 export const ICONS = [
   'bell', 'check', 'check-check', 'chevron-left', 'chevron-right', 'circle-alert', 'download', 'ellipsis', 'file-check',
-  'id-card', 'image-off', 'inbox', 'key-round', 'lock', 'mail', 'megaphone', 'megaphone-off', 'paperclip', 'pin', 'search',
-  'send', 'settings', 'user-round-x', 'users', 'x',
+  'id-card', 'image-off', 'inbox', 'key-round', 'lock', 'mail', 'megaphone', 'megaphone-off', 'paperclip', 'pin', 'plus', 'search',
+  'send', 'settings', 'trash-2', 'user-round-x', 'users', 'x',
 ]
 
 const here = import.meta.dirname

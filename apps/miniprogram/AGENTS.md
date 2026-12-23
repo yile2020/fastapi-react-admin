@@ -7,8 +7,8 @@
 Taro 4.3.3 + React 19，一套页面编两端。和 [`apps/mobile`](../mobile/AGENTS.md) 是兄弟：直接依赖 `@admin/api` / `@admin/i18n`，
 不经过 `ui`、不经过 `platform`。
 
-已有：登录（含二次验证）· 首页 / 应用 / 我的 · 通知 · 公告 · 审批（收件箱、详情、办理）· 用户查询 · 个人资料 / 改密码 · 设置。
-**没有**：发起审批、审批里要填表单的步骤（页面会说明去网页端或 App 办，并禁用「同意」）、微信登录、绑手机 / 邮箱。
+已有：登录（含二次验证）· 首页 / 应用 / 我的 · 通知 · 公告 · 审批（发起、收件箱、详情、办理、被退回后重新提交）· 用户查询 · 个人资料 / 改密码 · 设置。
+**没有**：审批的 AI 帮填和预审（去网页端）、微信登录、绑手机 / 邮箱。
 
 ```bash
 pnpm mp:dev:h5        # http://localhost:8890，/api 转给本机 8088
@@ -65,6 +65,21 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 - **右上角不放按钮**：那里是微信的胶囊
 - 组件是手写的，没用 NutUI / Taroify：它们的 peer 还停在 React 18（2026-12-22 查），`tdesign-miniprogram` 编不了 H5
 
+## 审批表单（`components/workflow-form.tsx`）
+
+发起、审批时填写、被退回后修改三处共用，口径照[移动端那份](../mobile/src/components/AGENTS.md)；草稿和 AI 标记的取舍用 `@admin/api` 的 `draft-save.ts` / `ai-marks.ts`。
+
+- 🔴 **上传完之前不能提交**（`onUploading`）：文件 ID 传完才进表单，早点一下就是一张**没有附件**的单，而界面上什么都没说
+- 🔴 **提交前 `await draft.stop()`**：不停的话迟到的自动保存会把服务端刚删掉的草稿又写回来
+- 🔴 **附件要先拷成原来的名字再传**（`files.weapp.ts`）：`wx.uploadFile` 不能指定文件名，用的是临时路径的末段，而后端按扩展名判类型
+- 🔴 **`Taro.chooseMessageFile` 只能用回调**：类型写着返回 Promise，Taro 4.3.3 的名单里没有它，`.then` 当场报错，用户看到的是点了没反应。
+  用一个没用过的 `Taro.xxx` 之前，先在 `@tarojs/shared` 的 `needPromiseApis` 里查一下
+- **H5 的小数输入框不用 `type='digit'`**（`platform/decimal.ts`）：Taro 把它变成 `<input type=number>`，打到「1.」时拿到的是空值
+- 文件名显示用 `original_name`，`name` 是服务器上的存储名
+
+**实测证据**（2026-12-24）：`tests/weapp.test.mjs`「发起审批」走完选流程、联动、附件、月历、草稿、字段报错、提交；去掉 `draft.stop()` 就红在最后那句「草稿该是空的」。
+H5 在 Chromium 里用假数据看过浅色和深色。**没对真后端提交过，也没上过真机。**
+
 ## 样式照移动端来
 
 令牌（`src/app.css`）和 `src/components/`（`BrandTop` / `Group` / `PressRow` / `DangerRow`）抄自 [`apps/mobile`](../mobile/AGENTS.md)，
@@ -76,6 +91,7 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 - **图标用 CSS 遮罩画**（`.icon`）：小程序没有 svg 组件
 - 🔴 **公共组件的样式只在 `src/app.tsx` 里引，顺序固定**。写在各组件里，小程序合并样式时先后会乱（实测：构建只给一条
   `Conflicting order` 警告），同权重的规则谁赢就看运气
+- 两个页面都用的类要放 `components/` 的样式里：留在某一页的 `index.css`，另一页用了不报错，只是没样式（选项面板就这样裸过）
 - 导航栏是自定义的，状态栏高度走 `platform/insets`。深色模式只有 H5 有，小程序还没开 `darkmode`
 
 ## 体积：语言包按端裁剪
@@ -91,7 +107,7 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 | 文件 | 验什么 |
 |---|---|
 | `tests/h5.test.mjs` | jsdom 里打开 H5，登录表单真的渲染出来 |
-| `tests/weapp.test.mjs` | 模拟的 `wx` 里走真实页面：登录 · 二次验证 · 续期 · 公告附件 · 审批 · 换头像 · 冷启动恢复 · 登出；沙箱里刻意不给 `fetch` / `atob` 这些 |
+| `tests/weapp.test.mjs` | 模拟的 `wx` 里走真实页面：登录 · 二次验证 · 续期 · 公告附件 · 审批（办理、发起）· 换头像 · 冷启动恢复 · 登出；沙箱里刻意不给 `fetch` / `atob` 这些 |
 
 - **模拟点击要逐级冒泡**：父级也绑了点击时，Taro 把子级的回调攒到父级收到事件才执行。只触发节点自己，弹层里的按钮点了没有任何反应
 - **`dev:h5` 和 `build:h5` 写同一个 `dist/h5`**：开着开发服务跑测试会报找不到 `index.html`

@@ -1,5 +1,5 @@
 /**
- * 小程序产物在**模拟的** `wx` 里跑一遍：登录 → 续期 → 公告附件 → 审批 → 换头像 → 冷启动恢复 → 登出。
+ * 小程序产物在**模拟的** `wx` 里跑一遍：登录 → 续期 → 公告附件 → 审批（办理、发起）→ 换头像 → 冷启动恢复 → 登出。
  *
  * 沙箱里刻意不给 `fetch` / `Request` / `Headers` / `atob` / `XMLHttpRequest` / `AbortController`…… —— 真机上也没有，
  * 哪条路漏了注入就在这里炸。⚠️ 它证明不了微信自己的行为（`Set-Cookie` 读不读得到、`cookie` 头带不带得出去），那要真机。
@@ -24,8 +24,8 @@ function boot({ api, storage }) {
   const files = new Map()
   const opened = []
 
-  const send = (method, url, header, body) =>
-    api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body })
+  const send = (method, url, header, body, file) =>
+    api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body, file })
   const later = (o, res) => setTimeout(() => { o.success?.(res); o.complete?.(res) })
   const task = () => ({ abort() {}, onProgressUpdate() {}, onHeadersReceived() {}, offHeadersReceived() {} })
 
@@ -48,7 +48,8 @@ function boot({ api, storage }) {
       return task()
     },
     uploadFile(o) {
-      const res = send('POST', o.url, o.header)
+      // 真机上文件名就是路径的末段，没有别的地方能给
+      const res = send('POST', o.url, o.header, undefined, o.filePath.split('/').pop())
       later(o, { statusCode: res.status, data: res.text })
       return task()
     },
@@ -58,14 +59,21 @@ function boot({ api, storage }) {
       ['showToast', 'setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
     chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
+    showActionSheet: (o) => later(o, { tapIndex: 0 }),
+    chooseMessageFile: (o) => later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] }),
     showModal: (o) => later(o, { confirm: true, cancel: false }),
     openDocument: (o) => { opened.push(o.filePath); later(o, {}) },
     navigateTo: (o) => { open(o.url); later(o, {}) },
+    redirectTo: (o) => { close(); open(o.url); later(o, {}) },
     navigateBack: (o) => { close(); stack.at(-1).onShow?.(); later(o, {}) },
     reLaunch: (o) => { while (stack.length) close(); open(o.url); later(o, {}) },
     switchTab: (o) => { while (stack.length) close(); open(o.url); later(o, {}) },
     previewImage: (o) => { opened.push(...o.urls); later(o, {}) },
-    getFileSystemManager: () => ({ writeFileSync: (p, d) => files.set(p, new Uint8Array(d)) }),
+    getFileSystemManager: () => ({
+      writeFileSync: (p, d) => files.set(p, new Uint8Array(d)),
+      copyFileSync: (from, to) => files.set(to, from),
+      unlinkSync: (p) => files.delete(p),
+    }),
   }
   const wx = new Proxy(known, { get: (t, k) => (k in t || k === 'webpackJsonp' ? t[k] : () => {}) })
 
@@ -211,6 +219,11 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await mp.tap('wf-approve')
   await until('意见框', () => mp.has('wf-opinion'))
   mp.fire('wf-opinion', 'input', { value: '可以' })
+  // 这一步有必填的字段：没填就说缺哪个，不发出去
+  await mp.tap('wf-submit')
+  await mp.see('请先填写：备注')
+  assert.equal(api.acts.length, 0)
+  mp.fire('input-note', 'input', { value: '注意交接' })
   await mp.tap('sheet')
   const opened = api.calls.filter((c) => c.route === `GET /api/v1/sys/workflow/instances/${api.ids.workflow}`)
   assert.equal(opened.length, 1, '标已读不该连带把详情再拉一遍')
@@ -224,6 +237,7 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   assert.equal(api.acts.length, 2)
   assert.equal(api.acts[0].key, api.acts[1].key)
   assert.equal(api.acts[0].opinion, '可以')
+  assert.deepEqual(api.acts[0].form, { note: '注意交接' }, '没动过的天数不能带上，会签时会盖掉别人改的')
   assert.ok(api.acts[0].key.length >= 8 && api.acts[0].key.length <= 64, '幂等键后端要 8–64 位')
 
   mp.go('/pages/profile-edit/index')
@@ -264,4 +278,77 @@ test('小程序：二次验证 · 登录后回到原来要去的页面', async (
   await mp.tap('otp-submit')
   await mp.at('notice')
   await mp.see('停机通知')
+})
+
+test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 提交', async () => {
+  const api = createFakeApi()
+  const mp = boot({ api, storage: new Map() })
+  await mp.at('login')
+  await until('登录表单', () => mp.has('login'))
+  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('password', 'input', { value: 'right' })
+  await mp.tap('login')
+  await mp.at('index')
+
+  mp.go('/pages/workflow-start/index')
+  await mp.tap('start-leave')
+  await mp.at('workflow-fill')
+  await until('表单', () => mp.has('input-kind'))
+  assert.ok(!mp.has('field-secret'), '发起人看不到的字段不出现')
+  assert.ok(!mp.has('field-proof'), '没选病假时不要证明')
+
+  // 什么都没填就提交：指出来，不发请求
+  await mp.tap('fill-submit')
+  await mp.see('请填写「类型」')
+  assert.equal(api.starts.length, 0)
+
+  await mp.tap('input-kind')
+  await mp.tap('option-s')
+  await until('病假证明出现', () => mp.has('file-add-proof'))
+  await mp.tap('file-add-proof')
+  await mp.see('病假条.pdf')
+  assert.deepEqual(api.uploads, ['病假条.pdf'], '要用原来的文件名传，后端按扩展名判类型')
+  assert.equal(mp.files.size, 0, '临时拷贝传完要删')
+
+  await mp.tap('input-range')
+  await until('月历', () => mp.has('cal-done'))
+  const month = /(\d+) 年 (\d+) 月/.exec(mp.text())
+  const day = (d) => `${month[1]}-${month[2].padStart(2, '0')}-${d}`
+  await mp.tap(`day-${day('10')}`)
+  await mp.see('再点一下结束日期')
+  await mp.tap(`day-${day('12')}`)
+  await mp.tap('cal-done')
+  await mp.see(`${day('10')} ~ ${day('12')}`)
+
+  await until('选部门', () => mp.has('input-dept'))
+  await mp.tap('input-dept')
+  await mp.tap(`dept-${api.ids.dept}`)
+  mp.fire('input-hours', 'input', { value: '9.' })
+  mp.fire('input-hours', 'input', { value: '9.5' })
+  await mp.tap('row-add-items')
+  await until('明细行', () => mp.has('input-items-0-what'))
+  mp.fire('input-items-0-what', 'input', { value: '钥匙' })
+  await mp.tap('wf-select-boss')
+  await mp.tap(`pick-${api.ids.user}`)
+  await mp.tap('picker-done')
+
+  const form = {
+    kind: 's', proof: [api.ids.upload], range: [day('10'), day('12')], dept: api.ids.dept, hours: 9.5, items: [{ what: '钥匙' }],
+  }
+  await until('草稿存上', () => JSON.stringify(api.draft()?.form) === JSON.stringify(form))
+
+  // 后端指出某个字段不对：挂在那个字段下面，改了就消失
+  await mp.tap('fill-submit')
+  await until('字段报错', () => mp.has('error-hours'))
+  mp.fire('input-hours', 'input', { value: '8' })
+  await until('报错消失', () => !mp.has('error-hours'))
+  await mp.tap('fill-submit')
+  await mp.at('workflow-detail')
+  const [first, sent] = api.starts
+  assert.deepEqual(sent.form, { ...form, hours: 8 })
+  assert.deepEqual(sent.selected, { boss: [api.ids.user] })
+  assert.equal(sent.key, first.key, '一次填写一个幂等键')
+  // 服务端删掉的草稿不能被迟到的自动保存写回来
+  await new Promise((r) => setTimeout(r, 1800))
+  assert.equal(api.draft(), null)
 })

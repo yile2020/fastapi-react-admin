@@ -16,6 +16,7 @@ import './components/screen.css'
 import './components/notice.css'
 import './components/rich-text.css'
 import './components/workflow.css'
+import './components/workflow-form.css'
 
 setupI18n()
 startSession()

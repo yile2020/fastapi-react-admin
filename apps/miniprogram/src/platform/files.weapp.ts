@@ -1,11 +1,54 @@
 import Taro from '@tarojs/taro'
 
 import type { UploadBody } from '@admin/api'
+import { t } from '@admin/i18n'
+
+import type { PickedFile } from './files'
 
 export async function pickImage(): Promise<UploadBody> {
   const { tempFilePaths } = await Taro.chooseImage({ count: 1 })
   if (!tempFilePaths[0]) throw new Error('没有选中文件')
   return { filePath: tempFilePaths[0], name: 'file' }
+}
+
+type Local = { path: string; name: string }
+
+/** 类型上写着返回 Promise，Taro 4.3.3 其实没包这个接口，只能用回调 */
+const fromChat = () =>
+  new Promise<Local[]>((resolve, reject) => {
+    void Taro.chooseMessageFile({ count: 9, type: 'all', success: (r) => resolve(r.tempFiles), fail: reject })
+  })
+
+const fromAlbum = async (): Promise<Local[]> =>
+  (await Taro.chooseImage({ count: 9 })).tempFilePaths.map((path) => ({ path, name: path.split('/').pop()! }))
+
+/**
+ * 选文件：小程序够不到手机里的文件，只能从聊天记录里挑，或者拍照 / 选图。取消返回空数组。
+ *
+ * 🔴 后端按**文件名的扩展名**判类型，而 `wx.uploadFile` 不能指定文件名、用的是临时路径的末段 ——
+ * 先拷成原来的名字再传，审批人看到的才是「报价单.pdf」
+ */
+export async function pickFiles(): Promise<PickedFile[]> {
+  const from = await Taro.showActionSheet({ itemList: [t('从聊天记录选文件'), t('拍照或从相册选')] }).catch(() => null)
+  if (!from) return []
+  const picked = await (from.tapIndex === 0 ? fromChat() : fromAlbum()).catch((err: { errMsg?: string }) => {
+    // 取消也走失败回调，不算错误；没授权之类的要说出来
+    if (/cancel/.test(err.errMsg ?? '')) return []
+    throw new Error(err.errMsg)
+  })
+  return picked.map(({ path, name }) => ({
+    name,
+    upload: async (send) => {
+      const fs = Taro.getFileSystemManager()
+      const filePath = `${Taro.env.USER_DATA_PATH}/${name.replace(/[\\/]/g, '_')}`
+      fs.copyFileSync(path, filePath)
+      try {
+        return await send({ filePath, name: 'file' })
+      } finally {
+        fs.unlinkSync(filePath)
+      }
+    },
+  }))
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp)$/i
