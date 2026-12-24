@@ -209,7 +209,7 @@ There are 7, run in order by `bash prod.sh up`; all three databases use the same
 
 Creating indexes and altering tables briefly blocks writes to those tables, and `ax000000mcpmenu` takes longer with a large tool audit, so upgrade at a quiet time. If the database has MCP credentials but the open platform plugin was uninstalled, `ba000000mcpintoopen` stops with an error; reinstall the plugin and run it again.
 
-The upgrade path was tested: on 2026-12-24, a PostgreSQL database (snowflake IDs) created by v1.2.0 was upgraded to this version. All 7 migrations passed with zero structural differences from the models, and existing MCP tokens kept working. The upgrade from 1.2.0 has not been tested on SQL Server or MySQL, so try it on a test database first.
+The upgrade path was tested: on 2026-12-24, databases created by v1.2.0 on PostgreSQL and SQL Server 2019 (both with snowflake IDs) were upgraded to this version. All 7 migrations passed with zero structural differences from the models, and existing MCP tokens kept working. The upgrade from 1.2.0 has not been tested on MySQL, so try it on a test database first.
 
 ### Upgrade steps
 
