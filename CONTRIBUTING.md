@@ -129,7 +129,7 @@ tag 推上去之后：
 
 | 谁 | 做什么 |
 |---|---|
-| `.github/workflows/release.yml` | Windows / macOS / Linux 各出一份桌面端安装包 → 传成 GitHub Release **草稿** |
+| `.github/workflows/release.yml` | Windows / macOS / Linux 各出一份桌面端安装包，外加 Android 安装包（用仓库 Secrets 里的正式证书签名）→ 传成 GitHub Release **草稿** |
 | `.github/workflows/ci.yml` 的 `build-images` | 只在 **push 到 main** 时跑，推 `latest` + `sha-<短 SHA>` + `sha-<完整 SHA>` 镜像标签；**不跟 tag** |
 
 - 🔴 **tag 和 `apps/web/package.json` 的版本不一致时 release 会直接失败**（故意的）

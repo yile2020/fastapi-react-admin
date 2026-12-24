@@ -136,11 +136,11 @@ Yapay zekâ kodu hızlı değiştirir, bu nedenle her değişikliğin onu yakala
 
 ## Mobil uygulama
 
-Expo uygulaması **insanların telefonda gerçekten yaptığı işleri** kapsar ([#224](https://github.com/yile2020/fastapi-react-admin/issues/224)); yönetim konsolu modülleri web'de kalır. Web uygulamasından ayrı olarak sürümlendirilir.
+Expo uygulaması **insanların telefonda gerçekten yaptığı işleri** kapsar ([#224](https://github.com/yile2020/fastapi-react-admin/issues/224)); yönetim konsolu modülleri web'de kalır. Kurulum paketleri her Release ile birlikte, web uygulamasıyla aynı sürüm numarasıyla yayımlanır.
 
 - **Sahip oldukları:** ana sayfa (onaylarım · yapılacaklar) · onaylar (yapılacaklar / tamamlananlar / bilgi verilenler / başlattıklarım · onayla / reddet / geri gönder / aktar / imzalayan ekle · istek başlat · taslaklar · geri gönderme sonrası yeniden gönder · kapatılmış bir isteği yeniden başlat) · duyurular · bildirimler · kullanıcılar · profil (telefon numarası bağla) · sunucu izleme · saat dilimi · SMS koduyla oturum açma · iki faktörlü oturum açma · oturum süresi dolma nedenleri
 - **Tasarım gereği yalnızca web:** roller / departmanlar / menüler · dosyalar · işlem ve oturum açma günlükleri · iki faktörlü doğrulamayı açma · onaylarda yapay zekâ form doldurma ve yapay zekâ ön incelemesi
-- **Henüz doğrulanmadı:** otomatik test yok ([#137](https://github.com/yile2020/fastapi-react-admin/issues/137)), ekranların çoğu yalnızca öykünücüde çalışıyor, sürüm hattı yok
+- **Henüz yok:** iOS paketi yok (Apple geliştirici hesabı yok) · ekranların çoğu yalnızca öykünücüde çalıştırıldı, gerçek cihazda denenmedi
 
 ## Veritabanları
 
