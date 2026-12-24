@@ -30,7 +30,7 @@ from backend.common.security.permission import RequestPermission
 from backend.common.security.rbac import DependsRBAC
 from backend.core.conf import settings
 from backend.database.db import CurrentSession, CurrentSessionTransaction
-from backend.utils.file_ops import content_disposition
+from backend.utils.file_ops import FILE_HARDENING_HEADERS, content_disposition, is_active_content
 from backend.utils.storage_ops import content_type_from_key, iter_read
 
 router = APIRouter()
@@ -203,7 +203,15 @@ async def get_files_paginated(
     return response_base.success(data=page_data)
 
 
-@router.get('/statistics', summary='获取文件资源统计', dependencies=[DependsJwtAuth])
+@router.get(
+    '/statistics',
+    summary='获取文件资源统计',
+    # 全量统计，和文件列表是同一页、同一个权限码
+    dependencies=[
+        Depends(RequestPermission('sys:file:list')),
+        DependsRBAC,
+    ],
+)
 async def get_file_statistics(db: CurrentSession) -> ResponseSchemaModel[GetFileStatisticsDetail]:
     statistics = await file_service.get_statistics(db=db)
     return response_base.success(data=statistics)
@@ -317,7 +325,13 @@ async def get_file(
 
 
 def _content_disposition(file: FileRecord, disposition: str) -> str:
-    """Content-Disposition 头：下载接口和预签名地址（`response-content-disposition`）共用这一份"""
+    """Content-Disposition 头：下载接口和预签名地址（`response-content-disposition`）共用这一份
+
+    能带脚本的格式（SVG / HTML / XML）忽略 inline、一律附件：预签名地址在浏览器里直接打开，
+    而那边带不上防护头。判的是 `path` —— 响应的 MIME 也是按它推的
+    """
+    if is_active_content(file.path):
+        disposition = 'attachment'
     return content_disposition(file.original_name, disposition, fallback=f'file.{file.ext}')
 
 
@@ -340,7 +354,7 @@ async def download_file(
     file, target, size = await file_service.resolve(db=db, pk=pk, user=request.user)
     # 按扩展名现算而不用 `file.content_type`：老记录里存的是客户端声明的类型（新上传已经是按扩展名落库的）
     media_type = content_type_from_key(file.path)
-    headers = {'Content-Disposition': _content_disposition(file, disposition)}
+    headers = {**FILE_HARDENING_HEADERS, 'Content-Disposition': _content_disposition(file, disposition)}
     if target.local_root is not None:
         # 预览器会按 Range 拖进度（音视频），FileResponse 自带 Range，明确声明支持
         headers['Accept-Ranges'] = 'bytes'
@@ -404,7 +418,7 @@ async def attach_files(request: Request, db: CurrentSessionTransaction, obj: Cre
         raise errors.ForbiddenError(msg=t('error.file.relation_forbidden'))
     # 全部已挂载时 attach 返回 0，那是**幂等成功**而不是失败 ——
     # 这里不能照抄别处的 `if count > 0 else fail()`
-    await file_service.attach(db=db, obj=obj, user_id=request.user.id)
+    await file_service.attach(db=db, obj=obj, user=request.user)
     return response_base.success()
 
 

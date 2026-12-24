@@ -32,7 +32,7 @@ async def render_message(subject: str, from_header: str, content: str | dict, te
 
     if template:
         async with await open_file(PLUGIN_DIR / 'email' / 'templates' / template, encoding='utf-8') as f:
-            html = Template(await f.read(), enable_async=True)
+            html = Template(await f.read(), enable_async=True, autoescape=True)
         mail_body = MIMEText(await html.render_async(**content), 'html', 'utf-8')
     else:
         mail_body = MIMEText(content, 'plain', 'utf-8')

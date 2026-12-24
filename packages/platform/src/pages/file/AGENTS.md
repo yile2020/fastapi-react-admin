@@ -77,7 +77,7 @@ pages/file/
 - **视图（宫格/列表）进 URL**（`view=grid|list`），选中项**不进** ——
   几十个雪花 ID 塞地址栏不现实，和树形展开状态同一个取舍
 - 左栏统计走 `/sys/files/statistics`（库里 GROUP BY），是**全量**的、不随筛选变 ——
-  这正是它的用处：先看总体分布再钻进去
+  这正是它的用处：先看总体分布再钻进去。要 `sys:file:list`（和列表同一个码），别放到没有这个码的页面上
 - 占比条用**纯 CSS 横向堆叠**，不引图表库：饼图要测容器宽度，而隐藏 tab 是
   `display:none`（宽度 0），监控页的趋势线已经因为同一个原因换掉了 recharts
 - **列表视图不要退回 `DataTable`**。文件名要吃掉剩余宽度，其余属性靠右排成一条
@@ -434,6 +434,17 @@ typst(37MB) · cad(20MB) · iwork 全拷进 dist（实测 dist 60MB → 186MB）
 
 测试 `app/admin/tests/api_v1/test_file_access.py` + `plugin/workflow/tests/test_attachments.py` 末尾。
 变异验证：恢复「登录即可」/ 去掉 bypass / 审批那支不看 hidden，各自对应的测试红。
+
+🔴 **挂附件也是授权，`file_service.attach` 要过同一个 `can_read`。** 业务模块按关联放行读取，所以只查「文件存在」不够：
+操作人自己读不了的文件不能由他挂出去。一批里有一个不行就整批 404，和「不存在」同一句话。取文件同样 `bypass_data_scope()` ——
+原来「开了过滤、没配范围」的角色传得上去、挂不上自己的文件。新增写 `sys_file_relation` 的入口时照样要校验操作人
+（公告表单 `_sync_attachments` · 审批 `_check_attachments` 各有一份）。
+
+下载响应带 `file_ops.FILE_HARDENING_HEADERS`（和 `/uploads` 同一份）；SVG / HTML / XML 请求 inline 也按附件给，预签名地址同样 ——
+那边带不上防护头。预览不受影响：三个客户端都是取字节自己渲染，不看 Content-Disposition。
+
+**实测证据**：`test_file_relation_access.py` · `test_file.py::test_private_download_headers` · `test_storage.py::test_s3_private_file_headers_and_inline`，
+在改动前的代码上各自红。
 
 ⚠️ 写下载类测试时上传内容要带随机串：上传按「同一人 + 同名 + 同内容」秒传复用**上一轮**的记录，
 它指向的 tmp 目录早没了，下载 404 —— 看起来像是权限拦的。

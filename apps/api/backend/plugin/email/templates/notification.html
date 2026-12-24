@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ title }}</title>
+    <title>{{ title | e }}</title>
 </head>
 <!-- 通知渠道路由（#166）发的通知邮件。样式全部内联：多数邮件客户端会剥掉 <style>。
-     jinja2 的 Template 默认不转义 —— title / content 来自业务数据（审批标题是用户填的），必须显式 |e -->
+     title / content 来自业务数据（审批标题是用户填的）。`render_message` 开着自动转义，这里仍显式 |e（不会转两次） -->
 <body style="margin:0;padding:0;background-color:#f5f7fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">
 <div style="max-width:600px;margin:24px auto;padding:24px;background-color:#ffffff;border-radius:8px;">
     <div style="font-size:18px;font-weight:bold;color:#1f2329;line-height:1.5;">{{ title | e }}</div>
