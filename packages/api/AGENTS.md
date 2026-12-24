@@ -432,6 +432,19 @@ app 模型（`utils/dynamic_import.py`）都是 `os.listdir` / `os.walk` 的原�
 单测：`pnpm --filter @admin/api test`（vitest；`turbo test` 按 task 名自动带上，CI 不用改）。
 变异验证（2026-11-06）：把 `forecastItems` 里的 `audience` 判断写死成 `false`，`workflow-progress.test.ts` 当场红。
 
+## 🔴 幂等键：没收到答复的重试才沿用，内容改了要换新的
+
+审批动作（`useAct`，三端各一份）的键由 `createIdempotentSender`（`src/idempotent.ts`）管，调用方不要自己生成。三种写法各有各的坏法：
+
+| 写法 | 坏在哪 |
+|---|---|
+| 每次点击一个新键（三端原来都是） | 断网 / 5xx 时服务端可能已经办成，再点一次报「已经处理过了」，催办发两遍 |
+| 一个面板一个键，一直沿用 | 转交给 A 没收到答复、改成 B 再点：后端按键重放，界面说成功，单在 A 手上 |
+| 被拒绝（4xx）之后也沿用 | 后端把拒绝记在键上，同一个键一直重放那句拒绝（`runtime_service._replay`） |
+
+**实测证据**（2026-12-24）：`src/idempotent.test.ts`；小程序 `tests/weapp.test.mjs` 里办成但丢掉答复，改回「每次新键」就红在第二次点「确认」。
+发起审批和离职交接是另一种：整份表单 / 整次交接一个键，见 `start-sheet.tsx`。
+
 ## 🔴 刷新必须保持账号身份（#324）
 
 🔴 **刷新不能换账号后重放旧请求（#324）**：共享 refresh cookie 可被另一个浏览器标签页换成别人的。`src/client.ts` 比较原请求、当前 token 和刷新结果的字符串 sub，不转 Number；跨账号结束会话，刷新期间本地退出 / 新登录也不接受旧结果。这个判断放共享 recover，覆盖 JSON、原始字节和上传。`src/client.test.ts` 验证跨账号写只发一次、同人轮换、暂时故障、退出 / 新登录竞争和并发单飞；浏览器 `refresh-identity.spec.ts` 验证拒绝重放并跳登录页。

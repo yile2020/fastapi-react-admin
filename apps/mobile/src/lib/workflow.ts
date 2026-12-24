@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, type FormField, type FormData as FormValues } from '@admin/api'
+import { ApiError, createIdempotentSender, type FormField, type FormData as FormValues } from '@admin/api'
+import { useState } from 'react'
 
 import { api } from '@/lib/api'
 import { retry } from '@/lib/query'
@@ -305,13 +306,16 @@ export type ActBody = {
 
 export function useAct(instanceId: string) {
   const qc = useQueryClient()
+  const [send] = useState(() => createIdempotentSender(idempotencyKey))
   return useMutation({
     mutationFn: (body: ActBody) =>
-      api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
-        params: { path: { pk: instanceId } },
-        // `resume` 在生成的类型里是必填（后端默认 False，OpenAPI 把带默认值的字段标成了 required）
-        body: { ...body, resume: body.resume ?? false, key: idempotencyKey() },
-      }),
+      send(body, (key) =>
+        api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
+          params: { path: { pk: instanceId } },
+          // `resume` 在生成的类型里是必填（后端默认 False，OpenAPI 把带默认值的字段标成了 required）
+          body: { ...body, resume: body.resume ?? false, key },
+        }),
+      ),
     // 🔴 成功和失败都要重取：失败多半是「已被他人处理」（409），界面要跟上真实状态（同 web）
     onSettled: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),
   })

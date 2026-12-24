@@ -62,7 +62,8 @@ export function WorkflowForm({
 }: {
   schema: FormSchema
   value: FormData
-  onChange: (v: FormData) => void
+  /** `id` = 这次改的是哪个字段 */
+  onChange: (v: FormData, id: string) => void
   perms?: Record<string, FieldPerm | string>
   errors?: Record<string, string>
   /** 已有附件的文件名（详情接口带的）。新上传的由附件控件自己记着 */
@@ -75,7 +76,7 @@ export function WorkflowForm({
   const set = (id: string, v: unknown) => {
     const next = { ...latestRef.current, [id]: v }
     latestRef.current = next
-    onChange(next)
+    onChange(next, id)
   }
   const ruled = React.useMemo(() => formRules(schema, value), [schema, value])
   // 不传 `perms` = 全部可填（发起页）；传了的话没列出来的当只读（审批节点上没配 = 只读，同 web）

@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 
-import { ApiError, type FormField, NETWORK_STATUS, type ProgressDetail } from '@admin/api'
+import { ApiError, createIdempotentSender, type FormField, type ProgressDetail } from '@admin/api'
 
 import { api } from '@/lib/api'
 import { nextPageParam } from '@/lib/paging'
@@ -136,16 +137,8 @@ export const useFiles = (ids: string[]) =>
     })),
   })
 
-/**
- * 失败之后再点一次，该不该沿用同一个幂等键。
- * 没收到答复（断网 / 5xx）时服务端可能已经办成了，沿用才会重放那次的结果；
- * 服务端明确拒绝过的键会一直回同一句拒绝，要换新的
- */
-export const keepsKey = (err: unknown) => !(err instanceof ApiError) || err.httpStatus === NETWORK_STATUS || err.httpStatus >= 500
-
 export type ActBody = {
   action: Action
-  key: string
   opinion?: string
   target_user_ids?: string[]
   target_node_id?: string
@@ -155,16 +148,19 @@ export type ActBody = {
 }
 
 /** 幂等键，后端要 8–64 位。小程序没有 `crypto.randomUUID` */
-export const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
+const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
 
 export function useAct(id: string) {
   const qc = useQueryClient()
+  const [send] = useState(() => createIdempotentSender(newKey))
   return useMutation({
     mutationFn: (body: ActBody) =>
-      api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
-        params: { path: { pk: id } },
-        body: { ...body, resume: body.resume ?? false },
-      }),
+      send(body, (key) =>
+        api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
+          params: { path: { pk: id } },
+          body: { ...body, resume: body.resume ?? false, key },
+        }),
+      ),
     // 失败也要重取：多半是「已被他人处理」（409），界面要跟上真实状态
     onSettled: () => qc.invalidateQueries({ queryKey: ALL }),
   })

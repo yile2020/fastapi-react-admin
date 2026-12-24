@@ -69,6 +69,24 @@ export function isEmpty(v: unknown): boolean {
   return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
 }
 
+function sameValue(a: unknown, b: unknown): boolean {
+  if (isEmpty(a) && isEmpty(b)) return true
+  // 数字框给 number，接口里的金额可能是字符串
+  if (typeof a !== 'object' && typeof b !== 'object') return String(a) === String(b)
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * 审批人改了一个字段之后的补丁：**只记真改过的**，改回和服务端一样就拿掉。
+ *
+ * 🔴 不能把所有可填字段都带上（#403）：没动过的字段带的是打开详情那一刻的旧值，会签时后同意的人
+ * 只改了备注，也会把先同意的人改的金额静默盖回去
+ */
+export function editPatch(patch: FormData, id: string, value: unknown, server: FormData): FormData {
+  const { [id]: _old, ...rest } = patch
+  return sameValue(value, server[id]) ? rest : { ...rest, [id]: value }
+}
+
 /**
  * 数字按**十进制字符串**精确比，和后端 `Decimal` 同口径。
  *

@@ -91,6 +91,7 @@ test('存草稿：读到的标记原样写回服务端，不再写死空数组',
   const calls = []
   const { saveDraft } = load('../src/lib/workflow.ts', {
     '@tanstack/react-query': {},
+    react: {},
     '@admin/api': { ApiError: class ApiError extends Error {} },
     '@/lib/api': {
       api: {

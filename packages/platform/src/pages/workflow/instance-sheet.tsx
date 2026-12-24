@@ -15,14 +15,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@admin/ui/components/t
 import { Textarea } from '@admin/ui/components/textarea'
 import { toast } from '@admin/ui/components/toast'
 import { formatDateTime } from '@admin/i18n'
-import { isEmpty, missingRequired, progressItems } from '@admin/api'
+import { editPatch, missingRequired, progressItems } from '@admin/api'
 
 import { ApiError } from '../../api-client/errors'
 import { meQuery } from '../../auth/queries'
 import { useTabPortalContainer } from '../../shell/tab-outlet'
 import { FormField as Row } from '../_shared/form-fields'
 import {
-  detailQuery, idempotencyKey, useAct, useMarkCcRead, useMarkTaskRead,
+  detailQuery, useAct, useMarkCcRead, useMarkTaskRead,
   type Action, type FormData, type InstanceDetail,
 } from './api'
 import { AiReviewPanel } from './ai-review-panel'
@@ -231,8 +231,7 @@ function Detail({
                   // 按渲染器给的 `id` 记（附件传完的回调是旧闭包，拿整份值和闭包里的 `merged` 比会把重取过的字段都算成改过）；
                   // 改回和服务端一样的值就不算改过、从补丁里拿掉，否则「改了又改回来」照样把旧值盖回去
                   if (!editable.has(id)) return
-                  const next = v[id]
-                  setPatch(({ [id]: _, ...rest }) => (sameValue(next, serverForm.current[id]) ? rest : { ...rest, [id]: next }))
+                  setPatch((p) => editPatch(p, id, v[id], serverForm.current))
                 }}
               />
               {d.select_nodes.map((n) => (
@@ -398,7 +397,7 @@ function ActionBar({
   if (d.capabilities.length === 0) return null
 
   async function run(action: Action, extra: Extra = {}) {
-    const body: Parameters<typeof act.mutateAsync>[0] = { action, key: idempotencyKey(), ...extra }
+    const body: Parameters<typeof act.mutateAsync>[0] = { action, ...extra }
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段
     if (action === 'approve' || (action === 'add_sign' && extra.sign_mode === 'after')) {
       const missing = missingRequired(d.form_schema, { ...d.form_data, ...patch }, editable)
@@ -695,11 +694,4 @@ export function _i18nExtractionAnchors(t: (k: string) => string) {
     t('把这条待办交给另一个人处理，不需要原办理人同意。适合办理人离职或长期不在。'),
     t('拿回'), t('加签'), t('已拿回'), t('已加签'), t('临时请别人一起审这一步，他们都同意才算数。'),
   ]
-}
-
-/** 审批人填的值和服务端的是不是同一个：都空算一样；数字框给 number、接口可能给字符串（金额），标量按字符串比 */
-function sameValue(a: unknown, b: unknown): boolean {
-  if (isEmpty(a) && isEmpty(b)) return true
-  if (typeof a !== 'object' && typeof b !== 'object') return String(a) === String(b)
-  return JSON.stringify(a) === JSON.stringify(b)
 }
