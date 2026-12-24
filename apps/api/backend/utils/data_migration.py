@@ -40,6 +40,7 @@ import sqlalchemy as sa
 from sqlalchemy.engine import Connection
 
 from backend.common.enums import PrimaryKeyType
+from backend.common.model import TimeZone
 from backend.core.conf import settings
 from backend.utils.timezone import timezone
 
@@ -53,13 +54,19 @@ DATA_MIGRATION_PK_BASE = 5000000000000000000
 
 
 def _lightweight_table(name: str, columns: set[str]) -> sa.TableClause:
-    """按需拼一个只有列名的表引用
+    """按需拼一个只有列名的表引用（时间列除外，见下）
 
     刻意**不**去 import 真正的 ORM 模型：迁移要在「当时那个 schema」上执行，
     而模型是「现在这个 schema」。一条老迁移 import 模型，等模型加了新列之后
     它就会往一个当时还没有那一列的表里插数据 —— 这是数据迁移最经典的坑。
+
+    🔴 时间列（`*_time`）要带类型：不带的话 SQL Server 的驱动按 `datetime2` 绑定、把时区丢掉，
+    `17:00 +08:00` 存成 `17:00 +00:00`（快 8 小时），不报错。
     """
-    return sa.table(name, *[sa.column(c) for c in sorted(columns)])
+    return sa.table(
+        name,
+        *[sa.column(c, TimeZone(timezone=True)) if c.endswith('_time') else sa.column(c) for c in sorted(columns)],
+    )
 
 
 def seeded_pk_mode() -> bool:
