@@ -138,6 +138,16 @@ PostgreSQL 两个方向都不挡。
 **实测证据**（2026-10-30，SQL Server 2022，临时表 `a BIGINT` + 索引）：`ALTER COLUMN a BIGINT NULL` 成功（`is_nullable` = 1）；
 `ALTER COLUMN a INT NULL` 和反方向的 `BIGINT NOT NULL` 都报 5074。
 
+### 🔴 迁移里手拼的 `sa.column('xxx_time')` 要带类型，不然 SQL Server 上时间快 8 小时
+
+**症状**：`ba000000mcpintoopen` 搬 MCP 凭据，SQL Server 上 `17:00 +08:00` 搬完成了 `17:00 +00:00`，升级、降级都这样，不报错。
+「最近使用」因此落在未来，网关按它节流，约 8 小时不再更新。
+**根因**：`sa.table(..., sa.column(c))` 没类型，SQLAlchemy 就不给参数标类型，驱动把带时区的 datetime 按 `datetime2` 绑定，时区丢了。PostgreSQL 不受影响。
+**修法**：时间列写 `sa.column(c, TimeZone(timezone=True))`（`backend.common.model`）；`data_migration.py: _lightweight_table` 对 `*_time` 已经这么做，`add_menu` 跟着对。
+更早的已发布迁移不改；用中间版本升过的 SQL Server 库不会自动补正。
+**实测证据**（2026-12-24，SQL Server 2019 + PostgreSQL，1.2.0 建的库）：`plugin/mcp/tests/test_mcp_migration_times.py` 三条在旧代码的 SQL Server 上全红、修后全绿；
+两种库各跑一遍升级 → 降级 → 再升级，创建 / 更新 / 最近使用时间每一步都和升级前逐位相同。
+
 ## 🔴 `fba init` 要自己初始化雪花节点 —— CI 原来从不跑它
 
 **症状**：全新环境 `pnpm db:init`，建表、灌种子都过了，最后报「雪花 ID 生成失败，雪花算法未初始化」，
