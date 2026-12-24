@@ -27,6 +27,7 @@ type App = { page: string; label: string; icon: string; color: string; perm?: st
 
 const COMMON: App[] = [
   { page: 'workflow', label: '审批', icon: 'file-check', color: 'orange', workflow: true },
+  { page: 'workflow-start', label: '发起审批', icon: 'send', color: 'rose', workflow: true },
   { page: 'notifications', label: '通知', icon: 'bell', color: 'sky' },
   { page: 'profile-info', label: '个人资料', icon: 'id-card', color: 'violet' },
   { page: 'settings', label: '设置', icon: 'settings', color: 'slate' },

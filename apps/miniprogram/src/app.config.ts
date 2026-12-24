@@ -8,6 +8,8 @@ export default {
     'pages/notice/index',
     'pages/workflow/index',
     'pages/workflow-detail/index',
+    'pages/workflow-start/index',
+    'pages/workflow-fill/index',
     'pages/users/index',
     'pages/user/index',
     'pages/profile-info/index',

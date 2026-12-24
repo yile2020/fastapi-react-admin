@@ -1,4 +1,18 @@
-import { ApiError, forecastItems, formRules, isEmpty, missingRequired, type TrackItem } from '@admin/api'
+import {
+  ApiError,
+  createSerialQueue,
+  draftSnapshot,
+  forecastItems,
+  formRules,
+  isEmpty,
+  keepUntouchedMarks,
+  missingRequired,
+  pendingMarks,
+  persistDraft,
+  restoreMarks,
+  syncMarks,
+  type TrackItem,
+} from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, TriangleAlertIcon } from 'lucide-react-native'
@@ -17,8 +31,6 @@ import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { Tile, Track, UserPicker } from '@/components/workflow'
 import { WorkflowForm } from '@/components/workflow-form'
-import { draftSnapshot, keepUntouchedMarks, pendingMarks, restoreMarks, syncMarks } from '@/lib/ai-marks'
-import { createSerialQueue, persistDraft } from '@/lib/draft-save'
 import { useDebounced } from '@/lib/debounce'
 import { useSession } from '@/lib/session'
 import {
@@ -47,7 +59,7 @@ import {
  * - 草稿存服务端（一人一流程一份）：边填边存，网页端填了一半手机上能接着填，提交成功服务端顺手删掉
  * - 下面的「审批流程」是服务端按**当前填的内容**试算的：天数改成 5，就多出一个上级主管
  * - 🔴 网页端「AI 帮我填」留在草稿上的「还没核对」标记（`ai_filled`）原样带着走：存草稿时回传（人改过的去掉），
- *   还有没核对的就拦提交、让人去网页端核对（手机上没有逐项「没问题」的按钮），见 `lib/ai-marks.ts`（#496）。
+ *   还有没核对的就拦提交、让人去网页端核对（手机上没有逐项「没问题」的按钮），见 `@admin/api` 的 `ai-marks.ts`（#496）。
  *   去网页端核对完回来：回前台 / 提交被拦 / 自动保存前都和服务端草稿对一下，只删不加
  */
 export default function StartScreen() {
@@ -454,7 +466,7 @@ function Banner({
  *
  * `stop()` / `resume()`：提交那一刻先停 —— 防抖里排着的那次保存要是在提交成功之后才发出去，
  * 服务端刚删掉的草稿又被存回来。`stop()` 还要**等排着的、路上的全部落地**：已经发出去的 PUT 拦不住。
- * 一次保存 = 对标记的 GET + PUT，排成一条链（`lib/draft-save.ts`），不会交叠
+ * 一次保存 = 对标记的 GET + PUT，排成一条链（`@admin/api` 的 `draft-save.ts`），不会交叠
  */
 function useDraftAutosave(
   code: string,
@@ -468,7 +480,7 @@ function useDraftAutosave(
   const [status, setStatus] = React.useState<'idle' | 'saving' | 'error'>('idle')
   const [savedAt, setSavedAt] = React.useState<string | null>(null)
   const stoppedRef = React.useRef(false)
-  // 🔴 保存排成一条链（`lib/draft-save.ts`）：GET + PUT 可能超过 1.5 秒，不排队的话旧表单那次后到会盖掉新表单
+  // 🔴 保存排成一条链（`@admin/api` 的 `draft-save.ts`）：GET + PUT 可能超过 1.5 秒，不排队的话旧表单那次后到会盖掉新表单
   const [queue] = React.useState(createSerialQueue)
   // 标记跟着表单一起比、一起存（同 web）：改了 AI 填的字段，「已核对」要落到服务端，网页端打开才不再标
   const lastRef = React.useRef(draftSnapshot(form, aiFilled))

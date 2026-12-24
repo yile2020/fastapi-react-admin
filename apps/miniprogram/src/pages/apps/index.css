@@ -67,6 +67,12 @@
 .app-green .icon {
   background: #059669;
 }
+.app-rose {
+  background: rgba(244, 63, 94, 0.15);
+}
+.app-rose .icon {
+  background: #e11d48;
+}
 .apps-gap {
   margin-top: 32px;
 }

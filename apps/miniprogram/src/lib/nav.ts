@@ -3,10 +3,15 @@ import Taro from '@tarojs/taro'
 export const HOME = '/pages/index/index'
 
 /** 雪花 ID 原样当字符串传（硬纪律 6） */
-export const go = (page: string, params: Record<string, string> = {}) => {
+const urlOf = (page: string, params: Record<string, string>) => {
   const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
-  void Taro.navigateTo({ url: `/pages/${page}/index${qs ? `?${qs}` : ''}` })
+  return `/pages/${page}/index${qs ? `?${qs}` : ''}`
 }
+
+export const go = (page: string, params: Record<string, string> = {}) => void Taro.navigateTo({ url: urlOf(page, params) })
+
+/** 换掉当前页，返回时不再回到它（提交完的表单） */
+export const replace = (page: string, params: Record<string, string> = {}) => void Taro.redirectTo({ url: urlOf(page, params) })
 
 /** 直接打开链接 / 刷新之后栈里只有这一页，退不回去就回首页 */
 export const goBack = () => {

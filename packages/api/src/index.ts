@@ -85,3 +85,7 @@ export {
 // 富文本正文 → 数据块。移动端和小程序共用一份：安全靠白名单输出，抄两份会漂移
 export { parseRichText, resolveImageSrc, safeLinkHref, type Align, type Block, type Inline } from './rich-text'
 export { createIdempotentSender } from './idempotent'
+
+// 发起审批的草稿：AI 标记的取舍 + 保存排队。App 和小程序共用
+export { draftSnapshot, keepUntouchedMarks, pendingMarks, restoreMarks, syncMarks } from './ai-marks'
+export { createSerialQueue, persistDraft, type DraftIO, type Persisted } from './draft-save'

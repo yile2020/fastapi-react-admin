@@ -2,29 +2,26 @@ import { ScrollView, Text, View } from '@tarojs/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormField, isEmpty, type TrackItem } from '@admin/api'
+import { type FormData, type FormField, isEmpty, type TrackItem } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { useDebounced } from '@/lib/debounce'
 import { useDepts, useDirectory, useFiles, useUsersByIds } from '@/lib/workflow'
 
 import { Attachments } from './attachments'
-import { Btn, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
+import { Group, GroupHeader, PressRow } from './grouped'
+import { Btn, Chevron, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
 
 
-type Files = Record<string, { name: string }>
+export type Files = Record<string, { name: string }>
+type FieldText = (f: FormField, v: unknown) => string
 const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : [v as string])
 
-/**
- * 申请内容（只读）。空值的字段整行不画：分不清「没填」和「显示条件不成立、本来就不该出现」，
- * 画成「—」会让审批人以为申请人漏填了
- */
-export function FormFields({ fields, data, files }: { fields: FormField[]; data: Record<string, unknown>; files: Files }) {
-  const shown = fields.filter((f) => f.type === 'description' || !isEmpty(data[f.id]))
-  // 明细表里也会有人员 / 部门列，一起收上来查
-  const cells = shown.flatMap((f): { type: string; value: unknown }[] =>
+/** 只读字段的值 → 文字。人员 / 部门存的是 ID，这里把用到的一次查齐（明细表的列也算） */
+export function useFieldText(fields: FormField[], data: FormData): FieldText {
+  const cells = fields.flatMap((f): { type: string; value: unknown }[] =>
     f.type === 'table'
-      ? (data[f.id] as Record<string, unknown>[]).flatMap((row) => (f.columns ?? []).map((c) => ({ type: c.type, value: row[c.id] })))
+      ? ((data[f.id] ?? []) as FormData[]).flatMap((row) => (f.columns ?? []).map((c) => ({ type: c.type, value: row[c.id] })))
       : [{ type: f.type, value: data[f.id] }],
   )
   const users = useUsersByIds([...new Set(cells.filter((c) => c.type === 'user' && !isEmpty(c.value)).flatMap((c) => list(c.value)))])
@@ -32,7 +29,7 @@ export function FormFields({ fields, data, files }: { fields: FormField[]; data:
   const userName = (id: string) => users.data?.find((u) => u.id === id)?.nickname ?? (users.isPending ? '…' : id)
   const deptName = (id: string) => depts.data?.find((d) => d.id === id)?.name ?? (depts.isPending ? '…' : id)
 
-  const text = (f: FormField, v: unknown): string => {
+  return (f, v) => {
     const option = (x: unknown) => f.options?.find((o) => o.value === x)?.label ?? String(x)
     switch (f.type) {
       case 'select':
@@ -44,45 +41,52 @@ export function FormFields({ fields, data, files }: { fields: FormField[]; data:
       case 'user':
         return list(v).map(userName).join('、')
       case 'dept':
-        return deptName(v as string)
+        return list(v).map(deptName).join('、')
       default:
         return String(v)
     }
   }
+}
+
+/** 一个有值的只读字段 */
+export function FieldBody({ field: f, value, text, files }: { field: FormField; value: unknown; text: FieldText; files: Files }) {
+  if (f.type === 'attachment') return <FileField ids={list(value)} files={files} />
+  // 手机上横向表格读不了：每行展开成一张小卡片
+  if (f.type === 'table')
+    return (value as FormData[]).map((row, i) => (
+      <View key={i} className='field-row'>
+        {(f.columns ?? [])
+          .filter((c) => !isEmpty(row[c.id]))
+          .map((c) => (
+            <View key={c.id} className='field-cell'>
+              <Text className='field-col'>{c.label}</Text>
+              <Text className='field-val'>{text(c, row[c.id])}</Text>
+            </View>
+          ))}
+      </View>
+    ))
+  return (
+    <Text userSelect className='field-text'>
+      {text(f, value)}
+    </Text>
+  )
+}
+
+/**
+ * 申请内容（只读）。空值的字段整行不画：分不清「没填」和「显示条件不成立、本来就不该出现」，
+ * 画成「—」会让审批人以为申请人漏填了
+ */
+export function FormFields({ fields, data, files }: { fields: FormField[]; data: FormData; files: Files }) {
+  const shown = fields.filter((f) => f.type === 'description' || !isEmpty(data[f.id]))
+  const text = useFieldText(shown, data)
 
   if (shown.length === 0) return null
   return (
     <View className='card'>
       {shown.map((f) => (
         <View key={f.id} id={`field-${f.id}`} className='field'>
-          {f.type === 'description' ? (
-            <View className='field-label'>{f.content ?? f.label}</View>
-          ) : (
-            <>
-              <View className='field-label'>{f.label}</View>
-              {f.type === 'attachment' ? (
-                <FileField ids={list(data[f.id])} files={files} />
-              ) : f.type === 'table' ? (
-                // 手机上横向表格读不了：每行展开成一张小卡片
-                (data[f.id] as Record<string, unknown>[]).map((row, i) => (
-                  <View key={i} className='field-row'>
-                    {(f.columns ?? [])
-                      .filter((c) => !isEmpty(row[c.id]))
-                      .map((c) => (
-                        <View key={c.id} className='field-cell'>
-                          <Text className='field-col'>{c.label}</Text>
-                          <Text className='field-val'>{text(c, row[c.id])}</Text>
-                        </View>
-                      ))}
-                  </View>
-                ))
-              ) : (
-                <Text userSelect className='field-text'>
-                  {text(f, data[f.id])}
-                </Text>
-              )}
-            </>
-          )}
+          <View className='field-label'>{f.type === 'description' ? (f.content ?? f.label) : f.label}</View>
+          {f.type !== 'description' && <FieldBody field={f} value={data[f.id]} text={text} files={files} />}
         </View>
       ))}
     </View>
@@ -103,6 +107,55 @@ function FileField({ ids, files }: { ids: string[]; files: Files }) {
             {t('{{name}}（没取到这个附件）', { name: files[id]?.name ?? id })}
           </View>
         ))}
+    </>
+  )
+}
+
+/** 发起人自选审批人的那几步 */
+export function PickNodes({
+  nodes,
+  picks,
+  errors,
+  onChange,
+}: {
+  nodes: { id: string; name: string }[]
+  picks: Record<string, string[]>
+  errors?: Record<string, string>
+  onChange: (id: string, users: string[]) => void
+}) {
+  const { t } = useTranslation()
+  const [node, setNode] = useState<{ id: string; name: string } | null>(null)
+  const users = useUsersByIds([...new Set(Object.values(picks).flat())])
+  const named = (ids: string[] = []) => ids.map((id) => ({ id, name: users.data?.find((u) => u.id === id)?.nickname ?? '…' }))
+  if (nodes.length === 0) return null
+  return (
+    <>
+      <GroupHeader>{t('选择审批人')}</GroupHeader>
+      <Group>
+        {nodes.map((n) => (
+          <PressRow key={n.id} id={`wf-select-${n.id}`} onClick={() => setNode(n)}>
+            <View className='row-main'>
+              <View>{n.name}</View>
+              {errors?.[n.id] && <View className='field-error'>{errors[n.id]}</View>}
+            </View>
+            <View className='row-value'>{named(picks[n.id]).map((u) => u.name).join('、') || t('去选择')}</View>
+            <Chevron />
+          </PressRow>
+        ))}
+      </Group>
+      {node && (
+        <UserPicker
+          title={t('{{node}}：选择审批人', { node: node.name })}
+          multiple
+          exclude={[]}
+          initial={named(picks[node.id])}
+          onClose={() => setNode(null)}
+          onDone={(us) => {
+            onChange(node.id, us.map((u) => u.id))
+            setNode(null)
+          }}
+        />
+      )}
     </>
   )
 }

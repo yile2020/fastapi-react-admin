@@ -1,8 +1,8 @@
-import { syncMarks } from '@/lib/ai-marks'
+import { syncMarks } from './ai-marks'
 
 /**
- * 发起审批草稿的「存一次」和「排队」（`workflow/start/[code].tsx: useDraftAutosave` 用）。
- * 请求由调用方注入，这里只管顺序和判断 —— `tests/draft-save.test.mjs` 在 Node 里跑。
+ * 发起审批草稿的「存一次」和「排队」（App 和小程序的 `useDraftAutosave` 用）。
+ * 请求由调用方注入，这里只管顺序和判断。测试在 `apps/mobile/tests/draft-save.test.mjs`
  */
 
 type Values = Record<string, unknown>

@@ -20,6 +20,29 @@ export function createFakeApi() {
   const denied = { status: 401, code: 401, msg: 'expired' }
 
   const FILE = { id: '2049629108245233664', name: '附件.pdf', size: 3 }
+  /** 发起审批：流程、草稿、提交。`version` 变了就是流程改过版本 */
+  let draft = null
+  const starts = []
+  const uploads = []
+  const DEPT = '2049629108245233710'
+  const startForm = {
+    definition: { id: '5', code: 'leave', name: '请假', category: '人事', description: null, sort: 1 },
+    form: {
+      schemaVersion: 1,
+      fields: [
+        { id: 'kind', type: 'select', label: '类型', required: true, options: [{ label: '事假', value: 'a' }, { label: '病假', value: 's' }] },
+        { id: 'range', type: 'daterange', label: '时间', required: true },
+        { id: 'days', type: 'number', label: '天数', calc: { kind: 'days', field: 'range' } },
+        { id: 'proof', type: 'attachment', label: '病假证明', required: true, visibleWhen: { var: 'kind', op: 'eq', value: 's' } },
+        { id: 'hours', type: 'number', label: '工时' },
+        { id: 'dept', type: 'dept', label: '部门' },
+        { id: 'items', type: 'table', label: '交接', columns: [{ id: 'what', type: 'text', label: '事项' }] },
+        { id: 'secret', type: 'text', label: '内部备注' },
+      ],
+    },
+    model: { root: { id: 'start', fieldPerms: { secret: 'hidden' } } },
+    select_nodes: [{ id: 'boss', name: '主管审批' }],
+  }
   const page = (items) => ({ items, total: items.length, page: 1, size: 20, total_pages: 1 })
   const notice = {
     id: '2049629108245233700', title: '停机通知', content: '<p>今晚 <strong>停机</strong></p><script>x</script>', level: 2,
@@ -38,9 +61,9 @@ export function createFakeApi() {
   const pending = () => done.size === 0
   const detail = () => ({
     instance,
-    form_schema: { fields: [{ id: 'days', type: 'number', label: '天数' }] },
+    form_schema: { fields: [{ id: 'days', type: 'number', label: '天数' }, { id: 'note', type: 'text', label: '备注', required: true }] },
     form_data: { days: 3 },
-    field_perms: {},
+    field_perms: { days: 'editable', note: 'editable' },
     model: { version: 1, root: { id: 'start', type: 'start', name: '发起' } },
     tasks: [{ id: '9', node_id: 'n1', node_name: '主管审批', assignee_id: '1', assignee_name: '管理员', status: 'pending', arrived_time: '2026-12-01T00:00:00Z' }],
     records: [], ccs: [], files: {}, waiting: [], forecast: [], send_back_targets: [],
@@ -94,6 +117,29 @@ export function createFakeApi() {
       loseReply = false
       return { status: 502, code: 502, msg: '网关没有收到答复' }
     },
+    'GET /api/v1/sys/workflow/startable': () => ({ data: [startForm.definition] }),
+    'GET /api/v1/sys/workflow/startable/leave': () => ({ data: startForm }),
+    'POST /api/v1/sys/workflow/startable/leave/preview': () => ({
+      data: { steps: [{ node_id: 'boss', name: '主管审批', type: 'approval', mode: 'any', users: [], outcome: 'pick' }] },
+    }),
+    'GET /api/v1/sys/workflow/drafts': () => ({ data: draft ? [{ code: 'leave' }] : [] }),
+    'GET /api/v1/sys/workflow/drafts/leave': () => ({ data: draft }),
+    'PUT /api/v1/sys/workflow/drafts/leave': ({ body }) => {
+      draft = { ...body, updated_time: '2026-12-01T00:00:00Z' }
+      return {}
+    },
+    'GET /api/v1/sys/workflow/directory/depts': () => ({ data: [{ id: DEPT, name: '研发部', parent_id: null }] }),
+    'GET /api/v1/sys/workflow/directory/users': () => ({ data: [{ id: '2049629108245233711', nickname: '李四', username: 'lisi', dept_name: null }] }),
+    'POST /api/v1/sys/workflow/files': ({ file }) => {
+      uploads.push(file)
+      return { data: { id: '2049629108245233712', name: file, size: 3, ext: 'pdf' } }
+    },
+    'POST /api/v1/sys/workflow/instances': ({ body }) => {
+      starts.push(body)
+      if (starts.length === 1) return { status: 422, code: 422, msg: '表单没填对', data: { hours: '工时不能超过 8' } }
+      draft = null
+      return { data: { instance_id: WF, replayed: false } }
+    },
     'POST /api/v1/sys/files/upload': () => ({ data: { id: '3', name: 'a.png', public_url: '/uploads/a.png' } }),
     'PUT /api/v1/sys/users/me/avatar': ({ body }) => {
       user = { ...user, avatar: body.avatar }
@@ -104,14 +150,17 @@ export function createFakeApi() {
   return {
     calls,
     acts,
-    ids: { notice: notice.id, file: FILE.id, workflow: WF },
+    starts,
+    uploads,
+    draft: () => draft,
+    ids: { notice: notice.id, file: FILE.id, workflow: WF, dept: DEPT, user: '2049629108245233711', upload: '2049629108245233712' },
     notice,
     user: () => user,
     loseNextReply: () => void (loseReply = true),
     /** 让当前 token 失效，下一个请求会先 401，再续期 */
     expireToken: () => void (token = 'expired'),
     /** @returns {{status:number, text?:string, bytes?:Uint8Array, cookies:string[]}} */
-    handle({ method, path: url, headers = {}, body }) {
+    handle({ method, path: url, headers = {}, body, file }) {
       const path = url.split('?')[0]
       const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
       calls.push({ route: `${method} ${path}`, cookie: h.cookie ?? '', authorization: h.authorization ?? '' })
@@ -121,6 +170,7 @@ export function createFakeApi() {
       if (!route) return { status: 404, text: '{"code":404,"msg":"no route","data":null}', cookies: [] }
       const res = route({
         cookie: h.cookie ?? '',
+        file,
         body: typeof body === 'string' && body ? JSON.parse(body) : {},
       })
       if (res.bytes) return { status: 200, bytes: res.bytes, cookies: [] }

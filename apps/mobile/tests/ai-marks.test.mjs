@@ -7,7 +7,7 @@ import ts from 'typescript'
 
 /**
  * #496 第 1 条：网页端 AI 帮填的草稿在手机上恢复，「还没核对」的标记（`ai_filled`）不能被抹掉、也不能直接提交。
- * 纯逻辑在 `src/lib/ai-marks.ts`；`saveDraft` 那一步要真的把标记带进请求体（`src/lib/workflow.ts`，api 是桩）。
+ * 纯逻辑在 `packages/api/src/ai-marks.ts`；`saveDraft` 那一步要真的把标记带进请求体（`src/lib/workflow.ts`，api 是桩）。
  * 写法同 `server-switch.test.mjs`：TS 现场转成 CommonJS、在 vm 里跑，`require` 换成桩。
  */
 function load(relative, imports = {}) {
@@ -26,7 +26,7 @@ function load(relative, imports = {}) {
   return exports
 }
 
-const { restoreMarks, keepUntouchedMarks, pendingMarks, syncMarks, draftSnapshot } = load('../src/lib/ai-marks.ts')
+const { restoreMarks, keepUntouchedMarks, pendingMarks, syncMarks, draftSnapshot } = load('../../../packages/api/src/ai-marks.ts')
 // vm 里造出来的数组和本 realm 的原型不同，deepStrictEqual 会因此判不等 —— 比之前拷一份
 const plain = (v) => JSON.parse(JSON.stringify(v))
 

@@ -1,13 +1,14 @@
 import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
-import { ApiError, createIdempotentSender, type FormField, type ProgressDetail } from '@admin/api'
+import { ApiError, createIdempotentSender, type FormData, type FormField, type ProgressDetail } from '@admin/api'
 
 import { api } from '@/lib/api'
 import { nextPageParam } from '@/lib/paging'
 
 /**
- * 审批（审批人这一侧）。后端这几个接口返回的是裸 `ResponseModel`，生成的类型里 `data` 是 `unknown`，
+ * 审批：收件箱 · 详情 · 办理。发起在 `lib/workflow-start.ts`。
+ * 后端这几个接口返回的是裸 `ResponseModel`，生成的类型里 `data` 是 `unknown`，
  * 所以响应类型照 `apps/mobile/src/lib/workflow.ts` 抄用得到的那部分，在取数这一层断言一次。
  */
 export type InstanceStatus = 'running' | 'approved' | 'rejected' | 'withdrawn' | 'terminated'
@@ -40,7 +41,7 @@ export type Capability = { action: Action; enabled: boolean; reason: string | nu
 export type InstanceDetail = Omit<ProgressDetail, 'tasks'> & {
   instance: InstanceRow & { seq: number; definition_code: string }
   form_schema: { fields: FormField[] }
-  form_data: Record<string, unknown>
+  form_data: FormData
   field_perms: Record<string, string>
   model: { root: { id: string } }
   tasks: (ProgressDetail['tasks'][number] & { assignee_id: string })[]
@@ -49,11 +50,13 @@ export type InstanceDetail = Omit<ProgressDetail, 'tasks'> & {
   my_task_id: string | null
   files: Record<string, { name: string }>
   send_back_targets: { node_id: string; name: string }[]
+  /** 被退回后重新提交时要（重新）选人的节点 */
+  select_nodes?: { id: string; name: string; selected: string[] }[]
 }
 
 type PageData<T> = { items: T[]; total: number; page: number; size: number; total_pages: number }
 
-const ALL = ['workflow']
+export const ALL = ['workflow']
 
 /** 路径写成字面量，类型推断要求每个都写全 */
 const fetchInbox = (tab: InboxTab, page: number) => {
@@ -120,12 +123,14 @@ export const useUsersByIds = (ids: string[]) => {
   })
 }
 
+export type Dept = { id: string; name: string; parent_id: string | null }
+
 export const useDepts = (enabled: boolean) =>
   useQuery({
     queryKey: ['directory-depts'],
     enabled,
     staleTime: 5 * 60_000,
-    queryFn: async () => (await api.GET('/api/v1/sys/workflow/directory/depts')) as { id: string; name: string }[],
+    queryFn: async () => (await api.GET('/api/v1/sys/workflow/directory/depts')) as Dept[],
   })
 
 export const useFiles = (ids: string[]) =>
@@ -145,10 +150,14 @@ export type ActBody = {
   task_id?: string
   sign_mode?: 'before' | 'after'
   resume?: boolean
+  /** 办理人改过的字段（只带改了的） */
+  form?: FormData
+  /** 被退回后重新提交：重选的审批人 */
+  selected?: Record<string, string[]>
 }
 
 /** 幂等键，后端要 8–64 位。小程序没有 `crypto.randomUUID` */
-const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
+export const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
 
 export function useAct(id: string) {
   const qc = useQueryClient()

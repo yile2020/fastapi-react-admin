@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Group, PressRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Badge, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
+import { Badge, Btn, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
 import { relativeTime } from '@/lib/format'
 import { go } from '@/lib/nav'
 import { uniqueItems } from '@/lib/paging'
@@ -47,44 +47,53 @@ function Inbox() {
   const countOf = (v: InboxTab) => (v === 'todo' ? counts.data?.todo : v === 'cc' ? counts.data?.cc_unread : 0)
 
   return (
-    <View className='column body'>
-      <Segmented value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x.value, label: t(x.label), count: countOf(x.value) }))} />
-      {!items ? (
-        q.isError ? (
-          <ErrorBlock title={t('审批单拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+    <>
+      <View className='column body'>
+        <Segmented value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x.value, label: t(x.label), count: countOf(x.value) }))} />
+        {!items ? (
+          q.isError ? (
+            <ErrorBlock title={t('审批单拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+          ) : (
+            <Skeletons n={4} />
+          )
+        ) : items.length === 0 ? (
+          <Empty icon='file-check' title={t(TABS.find((x) => x.value === tab)!.empty)} />
         ) : (
-          <Skeletons n={4} />
-        )
-      ) : items.length === 0 ? (
-        <Empty icon='file-check' title={t(TABS.find((x) => x.value === tab)!.empty)} />
-      ) : (
-        <Group>
-          {items.map((r) => {
-            const at = timeOf(r, tab)
-            return (
-              <PressRow key={`${r.id}:${r.task_id ?? r.cc_id ?? ''}`} id={`wf-${r.id}`} onClick={() => go('workflow-detail', { id: r.id })}>
-                <View className='item'>
-                  <View className='item-line'>
-                    {tab === 'cc' && !r.read_time && <Dot />}
-                    <Text className='item-title strong ellipsis'>{r.title}</Text>
-                    {r.urgent && <Badge tone='bad'>{t('加急')}</Badge>}
-                    {/* 待办都是「审批中」，挂徽标是噪音 */}
-                    {tab !== 'todo' && <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_TEXT[r.status])}</Badge>}
+          <Group>
+            {items.map((r) => {
+              const at = timeOf(r, tab)
+              return (
+                <PressRow key={`${r.id}:${r.task_id ?? r.cc_id ?? ''}`} id={`wf-${r.id}`} onClick={() => go('workflow-detail', { id: r.id })}>
+                  <View className='item'>
+                    <View className='item-line'>
+                      {tab === 'cc' && !r.read_time && <Dot />}
+                      <Text className='item-title strong ellipsis'>{r.title}</Text>
+                      {r.urgent && <Badge tone='bad'>{t('加急')}</Badge>}
+                      {/* 待办都是「审批中」，挂徽标是噪音 */}
+                      {tab !== 'todo' && <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_TEXT[r.status])}</Badge>}
+                    </View>
+                    {r.summary && <View className='item-body clamp-2'>{r.summary}</View>}
+                    <View className='item-foot'>
+                      <Text className='item-meta ellipsis'>
+                        {[r.initiator_name, r.definition_name, tab === 'todo' && r.node_name].filter(Boolean).join(' · ')}
+                      </Text>
+                      {at && <Text className='item-time'>{relativeTime(at)}</Text>}
+                    </View>
                   </View>
-                  {r.summary && <View className='item-body clamp-2'>{r.summary}</View>}
-                  <View className='item-foot'>
-                    <Text className='item-meta ellipsis'>
-                      {[r.initiator_name, r.definition_name, tab === 'todo' && r.node_name].filter(Boolean).join(' · ')}
-                    </Text>
-                    {at && <Text className='item-time'>{relativeTime(at)}</Text>}
-                  </View>
-                </View>
-              </PressRow>
-            )
-          })}
-        </Group>
-      )}
-      {items && <ListFooter q={q} />}
-    </View>
+                </PressRow>
+              )
+            })}
+          </Group>
+        )}
+        {items && <ListFooter q={q} />}
+      </View>
+      <View className='bottom-bar'>
+        <View className='column bottom-bar-body'>
+          <Btn id='wf-start' onClick={() => go('workflow-start')}>
+            {t('发起审批')}
+          </Btn>
+        </View>
+      </View>
+    </>
   )
 }
