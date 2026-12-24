@@ -29,24 +29,20 @@ from backend.common.exception import errors
 from backend.common.log import log
 from backend.core.conf import settings
 from backend.database.db import CurrentSession
+from backend.utils.file_ops import FILE_HARDENING_HEADERS
 from backend.utils.storage_ops import StorageError, check_key, content_type_from_key, presign_read
 
 router = APIRouter()
-
-#: 这棵子树只给 `<img src>` 加载，没有任何功能需要脚本 / 样式（issue #56 的纵深防御）。
-#: SVG 已经在 `FileService.verify_public()` 挡在门外，这层头是万一有格式绕过了准入时的第二道闸
-_HARDENING_HEADERS = {
-    'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; sandbox",
-}
 
 #: key 带 16 位随机后缀、内容不会变，可以放心缓存；但不给到一年 —— 删掉的头像还挂在别人浏览器里一年不合适
 _CACHE_PUBLIC = 'public, max-age=86400'
 
 
 def _not_found() -> Response:
+    # 防护头（下面每个直接回内容的分支都带）：这棵子树只给 `<img src>` 加载，用不着脚本 / 样式。SVG 已经在
+    # `FileService.verify_public()` 挡在门外，这层是万一有格式绕过了准入时的第二道闸（issue #56）
     # 纯文本 404，和原来 StaticFiles 的行为一致（这条路给 <img> 用，不是给接口调用方的）
-    return Response('Not Found', status_code=404, media_type='text/plain', headers=_HARDENING_HEADERS)
+    return Response('Not Found', status_code=404, media_type='text/plain', headers=FILE_HARDENING_HEADERS)
 
 
 async def _serve_local(request: Request, root: PathLib, key: str, media_type: str) -> Response:
@@ -62,7 +58,10 @@ async def _serve_local(request: Request, root: PathLib, key: str, media_type: st
     if stat is None:
         return _not_found()
     response = FileResponse(
-        local, stat_result=stat, media_type=media_type, headers={**_HARDENING_HEADERS, 'Cache-Control': _CACHE_PUBLIC}
+        local,
+        stat_result=stat,
+        media_type=media_type,
+        headers={**FILE_HARDENING_HEADERS, 'Cache-Control': _CACHE_PUBLIC},
     )
     # 同一张图重复浏览不重复传字节：StaticFiles 白给的 304 换成路由后要自己答（它的判定函数不依赖实例状态）
     if StaticFiles.is_not_modified(None, response.headers, request.headers):  # type: ignore[arg-type]

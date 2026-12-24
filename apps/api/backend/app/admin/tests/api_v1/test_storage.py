@@ -466,6 +466,32 @@ def test_upload_to_s3_then_download_and_presign(
     assert len(pdfs) == 1, f'秒传后多出来的副本没删掉：{pdfs}'
 
 
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [('a.svg', 'attachment'), ('A.SVG', 'attachment'), ('a.pdf', 'inline'), ('a.png', 'inline')],
+)
+def test_s3_private_file_headers_and_inline(
+    client: TestClient, token_headers: dict[str, str], s3_endpoint: str, bucket, name: str, expected: str
+) -> None:
+    """后端代理那一支也带防护头；能带脚本的格式，下载和预签名地址都给不出内联"""
+    pk = _create_s3(client, token_headers, s3_endpoint)
+    assert client.put(f'{STORAGES}/default', headers=token_headers, json={'storage_id': pk}).status_code == 200
+    content = _unique(b'<svg/>')
+    data = _upload(client, token_headers, name, content)
+
+    inline = {'disposition': 'inline'}
+    resp = client.get(f'{FILES}/{data["id"]}/download', headers=token_headers, params=inline)
+    assert resp.status_code == 200 and resp.content == content
+    assert resp.headers['content-disposition'].startswith(f'{expected};')
+    assert resp.headers['x-content-type-options'] == 'nosniff'
+    assert resp.headers['content-security-policy'] == "default-src 'none'; sandbox"
+
+    url = client.get(f'{FILES}/{data["id"]}/link', headers=token_headers, params=inline).json()['data']['url']
+    assert parse_qs(urlsplit(url).query)['response-content-disposition'][0].startswith(f'{expected};')
+    direct = httpx.get(url)
+    assert direct.status_code == 200 and direct.headers['content-disposition'].startswith(f'{expected};')
+
+
 def test_builtin_storage_has_no_presigned_link(client: TestClient, token_headers: dict[str, str]) -> None:
     data = _upload(client, token_headers, 'a.txt', _unique(b'hello'))
     link = client.get(f'{FILES}/{data["id"]}/link', headers=token_headers)

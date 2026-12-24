@@ -7,6 +7,7 @@
 """
 
 import asyncio
+import email
 
 from unittest.mock import AsyncMock, patch
 
@@ -64,3 +65,36 @@ def test_send_email_raises_gateway_error_on_smtp_failure() -> None:
                 await send_email(None, 'a@example.com', '主题', '正文')
 
     asyncio.run(go())
+
+
+def _render(content: dict, template: str) -> str:
+    from backend.plugin.email.utils.send import render_message
+
+    raw = asyncio.run(render_message('主题', 'from@example.com', content, template))
+    [part] = email.message_from_bytes(raw).get_payload()
+    return part.get_payload(decode=True).decode()
+
+
+def test_notification_template_escapes_once() -> None:
+    """标题 / 正文 / 链接是业务数据：每一处都要转义，而且只转一次（模板里的 |e 叠上自动转义）"""
+    html = _render(
+        {
+            'title': '</title><b>x</b>',
+            'content': '<img src=x> & "引号"',
+            'link': 'https://example.com/a?b=1&c="2"',
+        },
+        'notification.html',
+    )
+    escaped = '&lt;/title&gt;&lt;b&gt;x&lt;/b&gt;'
+    assert f'<title>{escaped}</title>' in html
+    assert html.count(escaped) == 2
+    assert '<b>x</b>' not in html and '<img' not in html
+    assert '&lt;img src=x&gt; &amp; &#34;引号&#34;' in html
+    assert 'href="https://example.com/a?b=1&amp;c=&#34;2&#34;"' in html
+    assert '&amp;lt;' not in html and '&amp;amp;' not in html
+
+
+def test_captcha_template_renders() -> None:
+    html = _render({'code': 'a1B2', 'expired': 3}, 'captcha.html')
+    assert '<span class="code">a1B2</span>' in html
+    assert '<strong>3分钟</strong>' in html

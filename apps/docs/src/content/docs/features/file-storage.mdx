@@ -27,7 +27,7 @@ import { flows } from '../../../data/flows'
 | 同上，「上传」 | —— | `sys:file:upload` | 普通上传和分片上传的全部接口，以及给业务记录挂 / 卸附件 |
 | 同上，「删除」「还原」「彻底删除」「清空回收站」 | —— | `sys:file:del` | |
 | **系统管理 → 存储管理** | `/system/storage` | `sys:storage:list` · `add` · `edit` · `del` | 新建本地 / S3 存储、测试连接、设为默认、启停；`edit` 管测试连接和设默认 |
-| 任意页面的附件面板 | —— | 读取只要登录，挂载要 `sys:file:upload` | 见[怎么给业务记录挂附件](#业务附件) |
+| 任意页面的附件面板 | —— | 读取只要登录，挂载要 `sys:file:upload`，且只能挂自己读得了的文件 | 见[怎么给业务记录挂附件](#业务附件) |
 | 右下角上传浮窗 | —— | —— | 全局上传队列，见[上传浮窗是什么](#上传浮窗) |
 
 下载、预览、取直连地址、秒传探测这几个读接口只要求登录，能不能读到某个文件按下面[下载怎么走](#下载流程)那一节的规则判。
@@ -94,6 +94,8 @@ PDF、Word（`docx`/`doc`/`odt`）、表格（`xlsx`/`xls`/`csv`）、`pptx`、�
 
 满足以下任一条件就能读到文件：文件是公开的、是自己传的、持有 `sys:file:list`、或者业务模块（通知公告、审批）判定他有权看。其余一律返回 **404** 而不是 403，免得等于告诉对方这个 ID 存在。只校验「已登录」是不够的：雪花 ID 会出现在 URL、日志、审批单的表单数据里。
 
+下载响应都带 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: default-src 'none'; sandbox`。SVG、HTML、XML 这类能带脚本的格式，请求 `disposition=inline` 也一律按附件返回，预签名地址同样如此。页面里的预览不受影响：它取回字节后自己渲染。
+
 ## 秒传判断
 
 浏览器用 `hash-wasm` 分块增量计算 SHA-256。没用 `crypto.subtle`：它要把整个文件读进内存，而且在局域网的纯 http 地址下是 `undefined`。算完调 `GET /api/v1/sys/files/check`：同一个人、同名、同内容、同一个存储里传过，就一个字节都不传，直接复用旧记录。文件名是 key 的一部分，所以改名后再传会存成另一条记录。回收站里的文件不参与复用。
@@ -134,7 +136,7 @@ PDF、Word（`docx`/`doc`/`odt`）、表格（`xlsx`/`xls`/`csv`）、`pptx`、�
 <FileAttachments targetType={NOTICE_ATTACHMENT_TARGET} targetId={notice.id} />
 ```
 
-任何页面传入业务类型和 ID 就能嵌入附件面板，关联存在 `sys_file_relation` 里。「移除」只解开关联，不删文件。挂载是幂等的。后端不校验 `target_type`，拼错不会报错、只会读到空列表，所以要用常量。只供查看的位置要传 `readOnly`。
+任何页面传入业务类型和 ID 就能嵌入附件面板，关联存在 `sys_file_relation` 里。「移除」只解开关联，不删文件。挂载是幂等的；一批里有一个文件不存在或自己读不了，整批都不挂，返回 404。后端不校验 `target_type`，拼错不会报错、只会读到空列表，所以要用常量。只供查看的位置要传 `readOnly`。
 
 ## 删除文件
 

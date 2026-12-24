@@ -502,18 +502,25 @@ class FileService:
         return [by_id[fid] for fid in file_ids if fid in by_id]
 
     @staticmethod
-    async def attach(*, db: AsyncSession, obj: CreateFileRelationParam, user_id: int) -> int:
+    async def attach(*, db: AsyncSession, obj: CreateFileRelationParam, user: Any) -> int:
         """
-        把文件挂到业务对象上
+        把文件挂到业务对象上。每个文件操作人都要读得了，有一个不行就整批不挂
 
         :param db: 数据库会话
         :param obj: 挂载参数
-        :param user_id: 操作人 ID
+        :param user: 操作人（`request.user`）
         :return:
         """
-        files = await file_dao.get_by_ids(db, obj.file_ids)
+        # 同 `get_readable`：不按数据范围过滤，能不能挂由 `can_read` 说了算
+        with bypass_data_scope():
+            files = await file_dao.get_by_ids(db, obj.file_ids)
+        # 🔴 挂载也是授权（业务模块按关联放行读取），所以操作人自己得先读得了。读不了和不存在报同一个错。
+        # 校验放在「已挂载就跳过」之前：否则能从成败看出某个文件挂没挂在上面
         if len(files) != len(set(obj.file_ids)):
             raise errors.NotFoundError(msg=t('error.file.some_not_found'))
+        for file in files:
+            if not await FileService.can_read(db=db, user=user, file=file):
+                raise errors.NotFoundError(msg=t('error.file.some_not_found'))
 
         existing = set(await file_relation_dao.get_existing_file_ids(db, obj.target_type, obj.target_id, obj.file_ids))
         # 幂等：已经挂上的跳过而不是报错。附件面板重复提交是常态
@@ -532,7 +539,7 @@ class FileService:
                     'target_type': obj.target_type,
                     'target_id': obj.target_id,
                     'sort': base_sort + offset,
-                    'created_by': user_id,
+                    'created_by': user.id,
                 }
                 for offset, fid in enumerate(pending, start=1)
             ],

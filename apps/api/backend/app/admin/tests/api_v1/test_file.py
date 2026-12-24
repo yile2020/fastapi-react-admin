@@ -14,6 +14,7 @@
 `backend/upload/`（开发环境真实的上传目录）里写垃圾文件。
 """
 
+import uuid
 import zipfile
 
 from collections.abc import Generator
@@ -908,6 +909,49 @@ def test_private_download_content_type_comes_from_extension(client: TestClient, 
         assert resp.headers['content-type'].startswith('application/pdf'), resp.headers['content-type']
     finally:
         client.request('DELETE', FILES, headers=token_headers, json={'pks': [data['id']]})
+
+
+HARDENING = {'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox"}
+
+
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [
+        ('a.svg', 'attachment'),
+        ('A.SVG', 'attachment'),
+        ('a.xml', 'attachment'),
+        ('a.png', 'inline'),
+        ('a.pdf', 'inline'),
+        ('a.mp3', 'inline'),
+    ],
+)
+def test_private_download_headers(client: TestClient, token_headers: dict[str, str], name: str, expected: str) -> None:
+    """带鉴权的下载同样带防护头；能带脚本的格式请求 inline 也按附件给，其余照常内联、照常支持 Range"""
+    content = b'<svg/>' + uuid.uuid4().hex.encode()
+    data = client.post(f'{FILES}/upload', headers=token_headers, files={'file': (name, content)}).json()['data']
+    url = f'{FILES}/{data["id"]}/download'
+
+    resp = client.get(url, headers=token_headers, params={'disposition': 'inline'})
+    assert resp.status_code == 200 and resp.content == content
+    assert resp.headers['content-disposition'].startswith(f'{expected};')
+    assert {k: resp.headers.get(k) for k in HARDENING} == HARDENING
+
+    part = client.get(url, headers={**token_headers, 'Range': 'bytes=0-3'})
+    assert (part.status_code, part.content) == (206, content[:4])
+    assert {k: part.headers.get(k) for k in HARDENING} == HARDENING
+
+
+@pytest.mark.parametrize('ext', ['svg', 'SVG', 'html', 'Htm', 'xml', 'xhtml'])
+def test_active_content_is_never_inline(ext: str) -> None:
+    """默认白名单不收 html 类，但管理员可以加，老记录里也可能有 —— 直接测判定"""
+    from types import SimpleNamespace
+
+    from backend.app.admin.api.v1.sys.file import _content_disposition
+
+    file = SimpleNamespace(original_name=f'a.{ext}', ext=ext, path=f'2026/01/01/a.{ext}')
+    assert _content_disposition(file, 'inline').startswith('attachment;')
+    # 没有扩展名的老记录不受影响，也不能抛
+    assert _content_disposition(SimpleNamespace(original_name='a', ext='', path='a'), 'inline').startswith('inline;')
 
 
 def test_public_uploads_answer_304(client: TestClient, token_headers: dict[str, str]) -> None:

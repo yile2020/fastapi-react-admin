@@ -133,6 +133,28 @@ def sanitize_display_name(filename: str) -> str:
     return _CONTROL_CHARS.sub('', filename)
 
 
+#: 下发用户上传的文件时都带上：不让浏览器嗅探类型，万一被当成文档打开也跑不了脚本。
+#: `/uploads` 和带鉴权的下载接口共用这一份
+FILE_HARDENING_HEADERS = {
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+}
+
+#: 能带脚本的文档格式：一律按附件下载，不给内联
+_ACTIVE_CONTENT_EXTS = frozenset({'svg', 'html', 'htm', 'xml', 'xhtml'})
+
+
+def is_active_content(name: str) -> bool:
+    """
+    按扩展名判断浏览器直接打开时会不会执行里面的脚本（大小写不敏感）
+
+    :param name: 文件名或存储 key
+    :return:
+    """
+    # 不用 `ext_of`：没有扩展名时它会抛，而下载老记录不该因此失败
+    return name.rsplit('.', 1)[-1].lower() in _ACTIVE_CONTENT_EXTS
+
+
 def content_disposition(name: str, disposition: str, *, fallback: str) -> str:
     """
     Content-Disposition 头。文件下载、预签名地址、导出文件下载共用这一份
