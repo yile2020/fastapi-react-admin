@@ -137,12 +137,12 @@ AI 改代码很快，所以每一处改动都得有东西兜底：
 
 ## 移动端
 
-Expo App 的范围是**手机上真正要办的事**（[#224](https://github.com/yile2020/fastapi-react-admin/issues/224)）；管理后台类的模块不搬，用 Web。版本号和 Web 分开编。
+Expo App 的范围是**手机上真正要办的事**（[#224](https://github.com/yile2020/fastapi-react-admin/issues/224)）；管理后台类的模块不搬，用 Web。安装包随 Release 发布，版本号和 Web 一致。
 
 - **有**：首页（我的审批 · 待办）· 审批（待办 / 已办 / 抄送 / 我发起的 · 同意 / 驳回 / 退回 / 转交 / 加签 · 发起 · 草稿 · 退回后重新提交 · 重新发起）· 公告 · 消息 · 用户 · 个人中心（绑定手机号）· 服务器监控 · 时区 · 手机验证码登录 · 二次验证登录 · 会话结束原因提示
 - **移动端不做，用 Web**：角色 / 部门 / 菜单 · 文件 · 操作日志与登录日志 · 开启二次验证 · 审批里的 AI 帮填与 AI 预审
 - **测试与发版流水线**：CI 在 Android 模拟器上跑 Maestro 冒烟（登录 → 用户列表 → 详情 → 删除，[#137](https://github.com/yile2020/fastapi-react-admin/issues/137)）；发版工作流会出 Android APK 放进 GitHub Release，App 内可检查更新（[#460](https://github.com/yile2020/fastapi-react-admin/issues/460)）
-- **还没做**：还没有哪个正式 tag 带出过 APK（签名证书还没配）· 没有 iOS 安装包（没有 Apple 开发者账号）· 多数页面只在模拟器上跑过、没上过真机
+- **还没做**：没有 iOS 安装包（没有 Apple 开发者账号）· 多数页面只在模拟器上跑过、没上过真机
 
 ## 数据库：三选一
 

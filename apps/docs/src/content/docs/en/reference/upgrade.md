@@ -11,7 +11,7 @@ How you upgrade depends on how you use the project. If you **deploy the publishe
 
 Semver: breaking any of the compatibility rules below bumps the major version (1.x → 2.0), a big feature bumps the minor version (1.0 → 1.1), fixes only bump the patch (1.0.0 → 1.0.1). From 1.0.0 these rules are formally in force.
 
-The mobile app is versioned separately from the web app. It calls the internal API, so how an older app copes with a newer backend is covered by the "Internal API" row below; see "Mobile app" in the README for what it does and what stays on the web.
+From 1.3.0 the desktop and Android installers ship in the same Release with the same version as the web app. How an older client copes with a newer backend is covered by the "Internal API" row below; see "Mobile app" in the README for what the phone app does and what stays on the web.
 
 ## Compatibility promises
 
@@ -87,13 +87,21 @@ All commands are in [Deployment](/en/getting-started/deployment/).
 
 ## Upgrading to 1.3.0+
 
-From 1.3.0 the system **no longer has a built-in chat assistant**; it exposes its capabilities over MCP to an external agent hub instead (see [MCP access](/en/features/ai-assistant/)). The points below are ordered by how likely they are to affect you, and apply to image deployments and forks alike.
+From 1.3.0 the system **no longer has a built-in chat assistant**; it exposes its capabilities over MCP to an external agent hub instead (see [MCP access](/en/features/ai-assistant/)). This section covers upgrading from 1.2.0 and applies to image deployments and forks alike. Coming from an older version, read [Upgrading to 1.1.1+](#upgrading-to-111) and the release notes of every version you skip first.
 
-Chat is removed as a whole, with no new endpoint to run alongside it, so its internal endpoints get **no transition period**; that is an exception to the "internal API" row of the promises above. The MCP endpoints and setting keys keep their old forms until 2.0 as usual.
+Chat is removed as a whole, with no new endpoint to run alongside it, so its internal endpoints get **no transition period**; that is an exception to the "Internal API" row of the promises above. The MCP endpoints and setting keys keep their old forms until 2.0 as usual.
 
-**1. Web chat and model credentials are gone, and chat history is not migrated.** The full-page chat under "AI assistant → Chat", the side drawer in the top bar and the "Model credentials" page were removed, along with the `/api/v1/ai/chat`, `/api/v1/ai/conversations` and `/api/v1/ai/providers` endpoints. This release's migration drops the `ai_conversation`, `ai_message` and `ai_provider` tables and their menus and permission codes: **conversations and model keys in the database are gone after the upgrade**, so export anything you want to keep first. Downgrading doesn't bring them back; only the pre-upgrade backup does.
+### Do these first
 
-**2. (Breaking) The approval workflow's AI features read their model from `.env` and no longer fall back to the AI plugin's model provider.** AI pre-review, form filling and one-sentence definition generation used the default model under "Model credentials". From 1.3.0 they read three settings instead, **with no fallback**: if you upgrade without setting them, these three features stop working with "No model is configured yet". Admins must copy the settings into the `LLM_*` keys during the upgrade (an OpenAI-compatible endpoint with `/v1` in the URL; it can point straight at the agent hub's model gateway):
+Skip one of these and something stops working after the upgrade, or the server doesn't start. Check which ones apply to you:
+
+| Who is affected | If you do nothing | What to do |
+|---|---|---|
+| You use AI in approvals (pre-review, form filling, one-sentence definitions) | These three features stop with "No model is configured yet" | Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`, see item 1 |
+| Your `.env` has `AI_*` settings | Removed keys silently do nothing; renamed keys stop working in 2.0 | Follow the two tables in item 2 |
+| Your own or a third-party plugin imports the chat code | `ImportError` while loading plugins, **the backend doesn't start** | Change the imports as in item 3 |
+
+**1. The approval AI features read their model from `.env`.** They used the default model under "Model credentials". From 1.3.0 they read only these three settings, **with no fallback**:
 
 ```bash
 LLM_BASE_URL='https://api.deepseek.com/v1'
@@ -101,11 +109,20 @@ LLM_API_KEY='<API key>'
 LLM_MODEL='deepseek-chat'
 ```
 
-Put them in `.env.server` (for a fork's dev environment, `apps/api/backend/.env`); api and the workers mount the same file. Until they are set these features say "No model is configured yet"; nothing else is affected. Values from "Model credentials" are not copied over automatically: **note the base URL and model name before upgrading** (that table is dropped, see point 1); the UI only ever shows API keys masked, so get the key again from the provider's console.
+Put them in `.env.server` (for a fork's dev environment, `apps/api/backend/.env`); api and the workers mount the same file. The URL is an OpenAI-compatible endpoint with `/v1`, and can point straight at the agent hub's model gateway. The old values are not copied over and their table is dropped: **note the base URL and model name before upgrading**. The UI only shows API keys masked, so get the key again from the provider's console. If you don't use AI in approvals you can leave these unset; nothing else is affected.
 
-Optional: `LLM_TIMEOUT` (timeout of a **single** request, default 120 seconds) and `LLM_MAX_RETRIES` (retries before any output arrives, default 1). The outer wait of these three features is derived as (retries + 1) × the single-request timeout, capped per feature: form filling 290 seconds, one-sentence generation 145 seconds per round (two rounds fit nginx's 300 seconds), pre-review 240 seconds (the pre-review task has 300 seconds in total). Anything configured above the cap is not waited for.
+Optional: `LLM_TIMEOUT` (timeout of a **single** request, default 120 seconds) and `LLM_MAX_RETRIES` (retries before any output arrives, default 1). The outer wait of these three features is derived as (retries + 1) × the single-request timeout, capped per feature: form filling 290 seconds, one-sentence generation 145 seconds per round (two rounds fit nginx's 300 seconds), pre-review 240 seconds (the pre-review task has 300 seconds in total). Anything configured above the cap is not waited for. `LLM_VERIFY_SSL` (default `True`) and `LLM_USE_PROXY` (default `False`) rarely need changing.
 
-**3. Setting keys renamed; the old ones keep working until 2.0.** The MCP keys moved from `AI_*` to `MCP_*`. When a new key isn't set, its old key still applies, and a startup warning lists the old keys in use; it's worth renaming them during this upgrade.
+**2. Some setting keys were removed, others renamed.** These were **removed outright** with no replacement. Left in `.env` they cause no error and do nothing:
+
+| Removed key | What it did |
+|---|---|
+| `AI_AGENT_ENGINE` · `AI_MAX_TOOL_ROUNDS` · `AI_CHAT_RATE_PER_MINUTE` | Web chat's engine, tool rounds and rate limit |
+| `AI_ENCRYPT_SECRET_KEY` | Encrypting model keys at rest. **You still need it to roll back to 1.2.0**, so keep it until you're sure you won't |
+| `AI_CONFIRM_MUTATING_TOOLS` | Whether writes from web chat needed confirming. Writes started over MCP always needed the person's confirmation and still do |
+| `AI_EXTERNAL_HTTP_TIMEOUT` · `AI_EXTERNAL_HTTP_USE_PROXY` | Outbound requests of the weather tool (removed) |
+
+The MCP keys moved from `AI_*` to `MCP_*`. When a new key isn't set, its old key still applies, and a startup warning lists the old keys in use; it's worth renaming them during this upgrade:
 
 | Old key (removed in 2.0) | New key |
 |---|---|
@@ -116,45 +133,109 @@ Optional: `LLM_TIMEOUT` (timeout of a **single** request, default 120 seconds) a
 | `AI_CONFIRM_TOKEN_EXPIRE_SECONDS` | `MCP_CONFIRM_TOKEN_EXPIRE_SECONDS` |
 | `AI_CONFIRM_REDIS_PREFIX` | `MCP_CONFIRM_REDIS_PREFIX` |
 
-These keys were **removed outright** with no replacement. Left in `.env` they cause no error but do nothing, so you can delete them.
+**3. The chat code that plugins could import is gone, with no alias.** Search your plugins for `backend.plugin.ai` and use this table:
 
-| Removed key | What it did |
+| Import | In 1.3.0 |
 |---|---|
-| `AI_AGENT_ENGINE` · `AI_MAX_TOOL_ROUNDS` · `AI_CHAT_RATE_PER_MINUTE` | Web chat's engine, tool rounds and rate limit |
-| `AI_ENCRYPT_SECRET_KEY` | Encrypting model keys at rest |
-| `AI_CONFIRM_MUTATING_TOOLS` | Whether writes from web chat needed confirming. Writes started over MCP always needed the person's confirmation and still do |
-| `AI_EXTERNAL_HTTP_TIMEOUT` · `AI_EXTERNAL_HTTP_USE_PROXY` | Outbound requests of the weather tool (removed) |
+| `backend.plugin.ai.llm` | Removed. Call models from business code through `backend.common.llm`; configuration is in item 1 |
+| `AiConversation` / `AiMessage` / `AiProvider` in `backend.plugin.ai.model` | Removed, and so are the tables |
+| `AiMcpClient` in `backend.plugin.ai.model` | Removed; credentials are part of open apps now (`OpenApp` in `backend.plugin.open.model`, `mcp_*` columns) |
+| `MessageRole` / `ProviderType` in `backend.plugin.ai.enums`, `AgentRuntimePort` in `backend.plugin.ai.core.ports` | Removed |
+| Tool registration (`ai_tool`), the dispatcher, `RunContext` and the like in `backend.plugin.ai.core`, and `AiToolInvocation` | Still work, removed in 2.0; new code imports from `backend.plugin.mcp` |
 
-**4. New: delegation JWTs, with usernames matched by hand.** Besides M2M credentials, the gateway now accepts a short-lived JWT that an agent hub signs on the spot for the signed-in person (`MCP_DELEGATION_ISSUERS` / `MCP_DELEGATION_AUDIENCE` / `MCP_DELEGATION_MAX_TTL_SECONDS`; no issuer is trusted by default, so nothing changes until you configure one). The JWT's `sub` maps to **a username in this system**, and **the two sides' usernames are matched by hand**: if someone is renamed in the hub, or the two sides have different people with the same name, the hub represents the wrong person and this side can't tell. Reconcile the accounts before turning it on; see [MCP access](/en/features/ai-assistant/#two-kinds-of-credential).
+### Web chat removed
 
-**5. MCP menus, addresses and permission codes changed; upgrade the desktop app.** "MCP credentials" and "Tool logs" moved under a top-level "MCP access" menu (the migration moves them on snowflake-ID databases; on auto-increment databases they stay where they were and still work). Routes changed from `/ai/mcp-client` and `/ai/tool-log` to `/mcp/client` and `/mcp/tool-log`; the old addresses redirect. Permission codes `ai:mcp:*` → `mcp:client:*` and `ai:log:list` → `mcp:log:list`; the migration renames them by menu name and role grants follow. Menus carry both old and new codes until 2.0, and the backend checks only the new ones. The gateway moved from `/api/v1/ai/mcp` to `/api/v1/mcp` and the management endpoints from `/api/v1/ai/...` to `/api/v1/mcp/...`; the old paths stay until 2.0.
+The full-page chat under "AI assistant → Chat", the side drawer in the top bar and the "Model credentials" page were removed, along with the `/api/v1/ai/chat/stream`, `/api/v1/ai/conversations` and `/api/v1/ai/providers` endpoints. A migration drops the `ai_conversation`, `ai_message` and `ai_provider` tables and their menus and permission codes: **conversations and model keys in the database are gone after the upgrade**, so export anything you want to keep first. Downgrading doesn't bring them back; only the pre-upgrade backup does.
 
-The desktop app bundles its front end, so **a 1.2 or older desktop app talking to a 1.3.0 backend**:
+### MCP menus and credentials
 
-- still shows the AI drawer in the top bar, and sending a message there calls an endpoint that no longer exists
-- has no `/mcp/*` routes, so the sidebar is **missing "MCP credentials" and "Tool logs"**
-- works as before everywhere else
+- **Credentials moved into "Open platform → Applications".** Each external system is registered once: the same app can separately enable the **open API** (AK/SK signatures) and **MCP** (a token that acts for users), each switched on and off on its own. A migration turns every MCP credential that wasn't deleted into an app with only MCP enabled. **The token does not change and keeps working**; the credential ID (`mcp:<id>` in audit logs), the users it may act as, write permission, tool allowlist and rate limit move over as they are
+- **Disabling, expiring or deleting an app applies to MCP too**; the IP allowlist applies to the open API only
+- **Menus**: the "MCP credentials" page is gone; enabling, editing and revoking is under the "MCP" action on each row of "Applications". "Tool logs" is under the top-level "MCP access". The old addresses `/ai/mcp-client` and `/mcp/client` redirect to `/open/app`, and `/ai/tool-log` to `/mcp/tool-log`
+- **No grants to add by hand**: `ai:mcp:*` became `mcp:client:*` and `ai:log:list` became `mcp:log:list`, and role grants follow. Roles that had the "MCP credentials" page get "Applications" automatically (they can manage MCP-only apps; touching the open API still needs `open:app:*`)
+- **Addresses**: the gateway moved from `/api/v1/ai/mcp` to `/api/v1/mcp` and the management endpoints from `/api/v1/ai/...` to `/api/v1/mcp/...`; the old paths stay until 2.0. New code manages MCP on an app through `/api/v1/open-apps/{id}/mcp`
+- **Confirming a write no longer needs a permission code**: opening the confirm link only needs a sign-in, and only the represented person can open it. Execution still re-checks their permissions
 
-So after upgrading the server to 1.3.0, install the new desktop app too (on Windows and Linux the auto-updater installs it on the next quit). The web app ships with the backend and is not affected.
-
-**6. Confirming a write no longer needs a permission code.** Opening a confirm link sent over MCP used to need `ai:chat:use`; now it only needs a sign-in, and only the represented person can open it. Execution still re-checks their permissions. Any `ai:chat:use` you granted just so people could confirm can go (this release's migration removes it with the chat menus).
-
-**7. Three tool changes for systems that call MCP.**
+Systems that call MCP should also check three tool changes:
 
 - `user_list` takes `dept_id` as a **string** (snowflake IDs exceed JavaScript's safe integer range, so a number may point at another department). Numbers are still accepted from old callers, but a hub written in JavaScript has already changed the value by the time it sends one
-- Each `dept_list` node now returns only `id`, `code`, `name`, `parent_id`, `leader_id`, `leader_name`, `status`, `sort` and `children`; `menu_list` only `id`, `title`, `name`, `type`, `path`, `perms`, `status`, `parent_id` and `children`. Other columns (icon, component, internal ones such as `deleted`) are no longer returned
+- Each `dept_list` node now returns only `id`, `code`, `name`, `parent_id`, `leader_id`, `leader_name`, `status`, `sort` and `children`; `menu_list` only `id`, `title`, `name`, `type`, `path`, `perms`, `status`, `parent_id` and `children`
 - The `weather_query` tool is gone
 
-**8. This release has database migrations**: `ax000000mcpmenu` (permission-code rename, menu move, nullable conversation column in the tool audit), `ay000000mcppaths` (menu paths of the two MCP pages), and the one that drops the three chat tables and their menus. `bash prod.sh up` runs them automatically.
+### Desktop and phone
 
-**9. If you wrote your own plugins, check them for references to the chat code.** The following were removed together with the chat, **with no compatibility alias**, so a plugin that imports them fails with `ImportError` when it loads: the engine port `AgentRuntimePort`, the enums `MessageRole` / `ProviderType`, `AiConversation` / `AiMessage` / `AiProvider` in `backend.plugin.ai.model`, and all of `backend.plugin.ai.llm` (call models from business code through `backend.common.llm` instead; configuration is in item 2). Tool registration (`@ai_tool`), the dispatcher and the two MCP tables in `backend.plugin.ai.model` keep their import paths until 2.0.
+**Upgrade the server first, then the clients.** The desktop app bundles its front end, so mixing versions looks like this:
 
-**10. MCP credentials moved into "Open platform → Applications" (#515).** Each external system is registered once: the same app can separately enable the **open API** (AK/SK signatures) and **MCP** (a token that acts for users), each switched on and off on its own. Migration `ba000000mcpintoopen` turns every active MCP credential into an app with only MCP enabled. **The token does not change and keeps working.** The credential ID (`mcp:<id>` in audit logs), the users it may act as, write permission, tool allowlist and rate limit move over as they are; deleted credentials are not moved.
+| Combination | What happens |
+|---|---|
+| Desktop 1.2 or older with a 1.3.0 server | Sign-in and the other pages work as before; the AI drawer is still there but can't send messages; "MCP credentials" and "Tool logs" are missing from the sidebar |
+| Desktop 1.3.0 with a 1.2.0 server | **Not supported**: Applications, tool logs, clearing messages and others need endpoints the old server doesn't have |
 
-- The "MCP credentials" menu is gone. Enabling, editing and revoking MCP is under the "MCP" action on each row of "Applications". The permission codes are still `mcp:client:*`; roles that had the "MCP credentials" page get the "Applications" page during the upgrade (they can see and manage MCP-only apps; touching the open API still needs `open:app:*`)
-- `/mcp/client` and `/ai/mcp-client` redirect to `/open/app`. The endpoints `/api/v1/mcp/clients` and `/api/v1/ai/mcp-clients` keep working (reads and writes land on apps; removed in 2.0). New code should use `/api/v1/open-apps/{id}/mcp`
-- Disabling, expiring or deleting an app applies to MCP too; the IP allowlist applies to the open API only
-- Desktop app: older versions lose the "MCP credentials" item from the sidebar; upgrade the desktop app
+Desktop 1.2.0 on Windows and Linux checks for updates **by itself**: within a few hours of the release it downloads the new version and installs it on the next quit. If your server stays on the old version for now, set `"autoUpdate": false` in `config.json` on the client machines first.
+
+1.3.0 is the first release with an Android installer for the phone app. The installer in the Release connects to the demo site by default; with your own deployment, change the server address on the sign-in screen, and it must be `https://`. See [Desktop and mobile](/en/features/clients/). Apps you built yourself earlier never called the endpoints removed here.
+
+### Other changes
+
+- **File statistics**: `GET /api/v1/sys/files/statistics` needs the `sys:file:list` permission. The file manager page is unaffected; accounts that call the endpoint directly without it get a 403
+- **Data rules**: the metadata endpoints used while editing rules need `data:rule:list`, which roles with the data rules page already have
+- **Passwords**: in production a new password needs at least 8 characters (a smaller value in system config counts as 8), can't exceed 72 bytes in UTF-8 and can't equal the current one. Existing passwords keep working
+- **Port setting**: the old form with the address inside the port, `FBA_WEB_PORT=127.0.0.1:8080` in `.env`, still works, but `prod.sh` asks you to split it into `FBA_WEB_BIND=127.0.0.1` and `FBA_WEB_PORT=8080`; the next minor version drops it
+- **Image names**: the old `fba-api` / `fba-web` images are no longer updated. Deployments already on `fra-*` are unaffected; if your compose file still has the old names, `prod.sh` stops and asks you to run `sync` first
+- **No new containers, and the default port is the same**
+
+These are new and optional; leave them unset and nothing changes:
+
+| Feature | Settings |
+|---|---|
+| Passkey sign-in | `PASSKEY_RP_ID` and `PASSKEY_ORIGINS`, **both together**; in production the backend refuses to start with only one of them or with a non-https origin |
+| Company account (OIDC) sign-in | `OAUTH2_OIDC_ISSUER`, `OAUTH2_OIDC_CLIENT_ID`, `OAUTH2_OIDC_CLIENT_SECRET`, plus `OAUTH2_OIDC_REDIRECT_URI` (defaults to a local address; set your own in production) |
+| MCP delegation JWT | `MCP_DELEGATION_ISSUERS`, `MCP_DELEGATION_AUDIENCE`, `MCP_DELEGATION_MAX_TTL_SECONDS`. `sub` maps to a username in this system, so **reconcile the accounts on both sides by hand before turning it on**: two people with the same name means the wrong one is represented, and this side can't tell. See [two kinds of credential](/en/features/ai-assistant/#two-kinds-of-credential) |
+| External review engine | `WORKFLOW_AI_REVIEW_ENGINE` (default `llm`, the model configured in this system) |
+
+### Database migrations
+
+There are 7, run in order by `bash prod.sh up`; all three databases use the same files:
+
+| Migration | What it does | Downgrade |
+|---|---|---|
+| `aw000000m2mparentidx` | Adds an index to each of four link tables (user roles, role menus, role data scopes, data rules) | Clean |
+| `av000000userpasskey` | Creates the passkey table | Drops it; added passkeys are lost |
+| `ax000000mcpmenu` | Renames permission codes, moves menus; makes the conversation column of the tool audit nullable and updates existing rows | Restored |
+| `ay000000mcppaths` | Changes two menu paths | Restored |
+| `az000000dropaichat` | **Deletes data**: drops the three chat tables, their menus and grants | Recreates empty tables and menus only; data and role grants don't come back |
+| `ba000000mcpintoopen` | **Moves data**: MCP credentials into open apps, then drops `ai_mcp_client` | Credentials move back |
+| `bb000000mcpdirgrant` | Grants the "MCP access" directory to roles that have a page under it, such as "Tool logs" | Does nothing |
+
+Creating indexes and altering tables briefly blocks writes to those tables, and `ax000000mcpmenu` takes longer with a large tool audit, so upgrade at a quiet time. If the database has MCP credentials but the open platform plugin was uninstalled, `ba000000mcpintoopen` stops with an error; reinstall the plugin and run it again.
+
+The upgrade path was tested: on 2026-12-24, databases created by v1.2.0 on PostgreSQL and SQL Server 2019 (both with snowflake IDs) were upgraded to this version. All 7 migrations passed with zero structural differences from the models, and existing MCP tokens kept working. The upgrade from 1.2.0 has not been tested on MySQL, so try it on a test database first.
+
+### Upgrade steps
+
+For image deployments, on the server next to `docker-compose.prod.yml`:
+
+```bash
+# 1. Back up the database and keep a copy of .env.server; note the old commit shown by status for a rollback
+bash prod.sh status
+# 2. Update the deploy script and the compose file
+curl -fsSL https://raw.githubusercontent.com/yile2020/fastapi-react-admin/main/deploy/prod.sh -o prod.sh
+bash prod.sh sync
+# 3. Edit .env.server as described in "Do these first"
+# 4. Pull images, run migrations, start
+bash prod.sh pull
+bash prod.sh up
+```
+
+**Check**: `https://<your-domain>/api/health/status` returns 200 with `version` `1.3.0`; after signing in, "MCP access" and "Open platform → Applications" open; if you use AI in approvals, start one approval with AI pre-review. Forks merge `v1.3.0` as described in [Upgrading a fork](#upgrading-a-fork).
+
+### Back to 1.2.0
+
+Follow [Rolling back](#rolling-back) above. The migration head of 1.2.0 is `au000000aiproxydefault`; when you switch to the old image, put the pre-upgrade `.env.server` back too.
+
+:::danger
+**Only the database backup takes you fully back to where you were.** With a downgrade alone, 1.2.0 starts, sign-in works and MCP tokens still work (tested), but conversations, model keys and role grants on the "AI assistant" pages don't come back and have to be set up again. Passkeys added after the upgrade are lost too.
+:::
 
 ## Upgrading to 1.1.1+
 
@@ -238,8 +319,8 @@ In files both you and upstream changed — typically the menu and permission see
 
 ## Desktop and mobile apps
 
-- Desktop: download the new installer from [Releases](https://github.com/yile2020/fastapi-react-admin/releases) and install over the old one. In-app auto-update only runs when your pages call the update check — see [Desktop and mobile](/en/features/clients/)
-- Mobile: rebuild and redistribute the app
+- Desktop: download the new installer from [Releases](https://github.com/yile2020/fastapi-react-admin/releases) and install over the old one. From 1.2.0 the Windows and Linux builds check for updates on a schedule and install on the next quit; on macOS download by hand — see [Desktop and mobile](/en/features/clients/)
+- Mobile: from 1.3.0, download the Android installer from Releases and install over the old app, or check for updates in the app; if you distribute your own build, rebuild it
 
 Old clients call the new backend with their old frontend, which is why internal API removals keep a one-minor-version overlap.
 
@@ -247,7 +328,7 @@ Old clients call the new backend with their old frontend, which is why internal 
 
 - [ ] Read the "Upgrade" section of the target release (and of every release you skip)
 - [ ] Back up the database
-- [ ] Know whether this version has migrations or config changes; upgrading from 1.1.0, read [that section](#upgrading-to-111) above first; upgrading to 1.3.0, export any chat history you want to keep and note your model URLs and names first (see [that section](#upgrading-to-130))
+- [ ] Know whether this version has migrations or config changes; upgrading from 1.1.0, read [that section](#upgrading-to-111) above first; upgrading to 1.3.0, export any chat history you want to keep, note your model URLs and names and check your own plugins first (see [that section](#upgrading-to-130))
 - [ ] Upgrade a test environment first and smoke-test it (sign in, a few core pages, one approval)
 - [ ] Have the rollback image tag ready (`sha-<old commit>`)
 - [ ] After upgrading production, check that `/api/health/status` returns 200

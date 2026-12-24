@@ -110,7 +110,7 @@ if (isDesktop()) {
 - 移动端的自动化测试只有一条冒烟链：改到 App 或它依赖的包时，CI 在 Android 模拟器上用 Maestro 点一遍登录 → 用户列表翻页 → 详情 → 删除确认（`mobile-e2e.yml`）。其余屏幕靠 `pnpm build` 里的 `expo export --platform android`，只能挡住打包阶段的失败。
 - 没有实时推送：没接 socket.io，进入页面或下拉时刷新。系统推送、扫码、静默打印明确不在范围内。
 - 只有 Android 安装包。iOS 没有开发者账号就不能在应用商店外分发，所以不出包、App 里也不检查更新。
-- 还没打过带 APK 的正式 tag：发版流水线已经接好，第一次发版前要先在仓库 Secrets 里配好正式签名证书（见上一节）。
+- 1.3.0 是第一个带 Android 安装包的版本，只有 ARM 架构（`arm64-v8a` / `armeabi-v7a`），x86 设备装不了。「检查更新 → 覆盖安装」这一步还没在真机上走过。
 - 改邮箱要走邮件验证码，目前只有网页端有；App 里邮箱是只读的。手机号可以在 App 的个人中心用短信验证码绑定。
 
 本地跑起来：先 `pnpm --filter api dev:host`（后端绑 `0.0.0.0:8088`），再 `pnpm mobile:dev`，把打印出来的 `exp://…:8800` 地址填进 SDK 57 版的 Expo Go。
@@ -159,7 +159,7 @@ if (isDesktop()) {
 | 桌面 | 同上 | `autoLaunch` | `false` | 开机自启（只对打包后的正式包生效） |
 | 桌面 | 同上 | `updateUrl` | 空 | 自动更新源；空 = GitHub Releases |
 | 桌面 | 同上 | `autoUpdate` | `true` | 主进程定时自动检查更新（Windows / Linux，启动 30 秒后一次、之后每 4 小时）；`false` = 不定时检查，手动检查不受影响 |
-| 移动 | App 里的服务器地址设置，存在设备上 | —— | 构建时的 `EXPO_PUBLIC_API_BASE`，没设是 `http://127.0.0.1:8088` | 保存前先探一次 `/auth/captcha` 确认连得通。`EXPO_PUBLIC_*` 是构建时替换的，打成安装包后只能在 App 里改 |
+| 移动 | App 里的服务器地址设置，存在设备上 | —— | 构建时的 `EXPO_PUBLIC_API_BASE`，没设是 `http://127.0.0.1:8088`；Release 里的安装包是演示站 `https://fra.wubunan.com` | 保存前先探一次 `/auth/captcha` 确认连得通。`EXPO_PUBLIC_*` 是构建时替换的，打成安装包后只能在 App 里改 |
 
 ## 代码位置
 

@@ -11,7 +11,7 @@ sidebar:
 
 按 semver：破坏下面兼容约定里的任何一条升主版本号（1.x → 2.0），合进一个大功能升次版本号（1.0 → 1.1），只有修复升修订号（1.0.0 → 1.0.1）。1.0.0 起正式按这套约定执行。
 
-移动端 App 和 Web 分开编版本号。它调的是内部接口，旧版 App 连新后端的约定见下表「内部接口」那一行；有哪些功能、哪些留在 Web，见 README「移动端」。
+从 1.3.0 起，桌面端安装包和 Android 安装包随同一个 Release 发布，版本号和 Web 一致。旧版客户端连新后端的约定见下表「内部接口」那一行；手机 App 有哪些功能、哪些留在 Web，见 README「移动端」。
 
 ## 兼容承诺
 
@@ -87,13 +87,21 @@ TAG=<旧> bash prod.sh up
 
 ## 升级到 1.3.0 及以后
 
-1.3.0 起本系统**不再内置对话助手**，改为通过 MCP 把能力交给外部的 agent 中枢（见 [MCP 接入](/features/ai-assistant/)）。下面按「会不会影响你」排了序，镜像部署和 fork 都适用。
+1.3.0 起本系统**不再内置对话助手**，改为通过 MCP 把能力交给外部的 agent 中枢（见 [MCP 接入](/features/ai-assistant/)）。下面写的是从 1.2.0 升级要做的事，镜像部署和 fork 都适用；从更早的版本升上来，先看[升级到 1.1.1 及以后](#升级到-111-及以后)，以及跳过的每个版本的发版说明。
 
 对话功能是整块下线，没有可以并存的新接口，所以对话相关的内部接口这次**没有过渡期**，是上面兼容承诺「内部接口」一行的例外；MCP 的接口和配置键照常新旧并存到 2.0。
 
-**1. 网页对话和模型密钥管理下线，会话记录不迁移。** 「AI 助手 → 对话助手」整页对话、顶栏的侧滑抽屉和「模型密钥管理」页删掉了，接口 `/api/v1/ai/chat`、`/api/v1/ai/conversations`、`/api/v1/ai/providers` 一并删除。这一版的迁移会删掉 `ai_conversation`、`ai_message`、`ai_provider` 三张表和对应的菜单、权限码：**库里的对话记录和模型密钥升级后就没了**，要留的话升级前自己导出。降级不会把它们找回来，要恢复只能用升级前的备份。
+### 必须先处理
 
-**2.（破坏性变更）审批的 AI 功能改从 `.env` 读模型，不再回落到 AI 插件的模型供应商。** AI 预审、发起时填单、一句话生成流程原来用「模型密钥管理」里的默认模型，1.3.0 起改读三项配置，**没有任何回落**：升级后不配，原来能用的这三个功能会直接报「管理员还没有配置模型」。管理员要在升级时把设置抄进 `LLM_*` 这几个键（OpenAI 兼容接口，地址带 `/v1`；也可以直接指向 agent 中枢的模型网关）：
+这三件事不处理，升级后会有功能停用，或者服务起不来。先看你属于哪一种：
+
+| 谁受影响 | 不改会怎样 | 怎么改 |
+|---|---|---|
+| 用了审批里的 AI（预审、帮填表单、一句话生成流程） | 这三个功能停用，提示「管理员还没有配置模型」 | 配好 `LLM_BASE_URL`、`LLM_API_KEY`、`LLM_MODEL`，见第 1 条 |
+| `.env` 里写过 `AI_*` 配置 | 删掉的键不再起作用，启动不报错；改名的键到 2.0 失效 | 对照第 2 条的两张表改 |
+| 自己写的或第三方的插件引用了对话代码 | 启动加载插件时 `ImportError`，**后端起不来** | 按第 3 条换导入路径 |
+
+**1. 审批的 AI 功能改从 `.env` 读模型。** 原来用的是「模型密钥管理」里的默认模型，1.3.0 起只读下面三项，**没有任何回落**：
 
 ```bash
 LLM_BASE_URL='https://api.deepseek.com/v1'
@@ -101,11 +109,20 @@ LLM_API_KEY='<API Key>'
 LLM_MODEL='deepseek-chat'
 ```
 
-写进 `.env.server`（fork 的开发环境写进 `apps/api/backend/.env`），api 和 worker 挂的是同一份文件。没配时这几个功能会提示「管理员还没有配置模型」，其余功能不受影响。原来在「模型密钥管理」里配的值不会自动迁过来：**升级前先抄下地址和模型名**（第 1 条里那张表会被删掉）；API Key 在界面上只显示掩码，要到模型服务商的控制台重新取一份。
+写进 `.env.server`（fork 的开发环境写进 `apps/api/backend/.env`），api 和 worker 挂的是同一份文件。地址是 OpenAI 兼容接口、带 `/v1`，也可以直接指向 agent 中枢的模型网关。原来配的值不会自动迁过来，而且那张表会被删掉：**升级前先抄下地址和模型名**；API Key 在界面上只显示掩码，要到模型服务商的控制台重新取一份。没用审批 AI 的可以不配，其余功能不受影响。
 
-可选的 `LLM_TIMEOUT`（**单次**请求超时，默认 120 秒）和 `LLM_MAX_RETRIES`（还没吐出内容之前的重试次数，默认 1）：这三个功能外面那层等待按「(重试次数 + 1) × 单次超时」推出来，另受各自的硬顶约束 —— 填单 290 秒、一句话生成每轮 145 秒（两轮落在 nginx 的 300 秒里）、预审 240 秒（预审任务一共 300 秒）。配得超过硬顶的部分等不到。
+可选的 `LLM_TIMEOUT`（**单次**请求超时，默认 120 秒）和 `LLM_MAX_RETRIES`（还没吐出内容之前的重试次数，默认 1）：这三个功能外面那层等待按「(重试次数 + 1) × 单次超时」推出来，另受各自的硬顶约束：填单 290 秒、一句话生成每轮 145 秒（两轮落在 nginx 的 300 秒里）、预审 240 秒（预审任务一共 300 秒）。配得超过硬顶的部分等不到。`LLM_VERIFY_SSL`（默认 `True`）和 `LLM_USE_PROXY`（默认 `False`）一般不用动。
 
-**3. 配置键改名，旧键并存到 2.0。** MCP 相关的键从 `AI_*` 改成 `MCP_*`。没设新键时旧键照样生效，启动日志里会有一条告警指出用到了哪些旧键；建议趁这次升级改掉。
+**2. 配置键有删有改。** 下面这些键**直接删了**，没有新键，留在 `.env` 里不报错也不起作用：
+
+| 删掉的键 | 原来管什么 |
+|---|---|
+| `AI_AGENT_ENGINE` · `AI_MAX_TOOL_ROUNDS` · `AI_CHAT_RATE_PER_MINUTE` | 网页对话的引擎、工具轮数、限流 |
+| `AI_ENCRYPT_SECRET_KEY` | 模型密钥的落库加密。**回滚到 1.2.0 时还要用**，确认不回滚之前别丢 |
+| `AI_CONFIRM_MUTATING_TOOLS` | 网页对话里写操作要不要确认。MCP 发起的写操作一直都要本人确认，不受它影响 |
+| `AI_EXTERNAL_HTTP_TIMEOUT` · `AI_EXTERNAL_HTTP_USE_PROXY` | 天气工具的外部请求（天气工具已删） |
+
+MCP 相关的键从 `AI_*` 改成 `MCP_*`。没设新键时旧键照样生效，启动日志里会有一条告警指出用到了哪些旧键；建议趁这次升级改掉：
 
 | 旧键（2.0 删） | 新键 |
 |---|---|
@@ -116,45 +133,109 @@ LLM_MODEL='deepseek-chat'
 | `AI_CONFIRM_TOKEN_EXPIRE_SECONDS` | `MCP_CONFIRM_TOKEN_EXPIRE_SECONDS` |
 | `AI_CONFIRM_REDIS_PREFIX` | `MCP_CONFIRM_REDIS_PREFIX` |
 
-下面这些键**直接删了**，没有新键：留在 `.env` 里不会报错，但也不再起任何作用，可以删掉。
+**3. 插件引用的对话代码删了，没有兼容别名。** 在插件目录里搜 `backend.plugin.ai`，对照这张表改：
 
-| 删掉的键 | 原来管什么 |
+| 导入 | 1.3.0 |
 |---|---|
-| `AI_AGENT_ENGINE` · `AI_MAX_TOOL_ROUNDS` · `AI_CHAT_RATE_PER_MINUTE` | 网页对话的引擎、工具轮数、限流 |
-| `AI_ENCRYPT_SECRET_KEY` | 模型密钥的落库加密 |
-| `AI_CONFIRM_MUTATING_TOOLS` | 网页对话里写操作要不要确认。MCP 发起的写操作一直都要本人确认，不受它影响 |
-| `AI_EXTERNAL_HTTP_TIMEOUT` · `AI_EXTERNAL_HTTP_USE_PROXY` | 天气工具的外部请求（天气工具已删） |
+| `backend.plugin.ai.llm` | 删了。业务里调模型改用 `backend.common.llm`，配置见第 1 条 |
+| `backend.plugin.ai.model` 的 `AiConversation` / `AiMessage` / `AiProvider` | 删了，表也删了 |
+| `backend.plugin.ai.model` 的 `AiMcpClient` | 删了，凭据并进了开放应用（`backend.plugin.open.model` 的 `OpenApp`，`mcp_*` 列） |
+| `backend.plugin.ai.enums` 的 `MessageRole` / `ProviderType`、`backend.plugin.ai.core.ports` 的 `AgentRuntimePort` | 删了 |
+| `backend.plugin.ai.core` 里的工具注册（`ai_tool`）、dispatcher、`RunContext` 等，以及 `AiToolInvocation` | 照旧能用，2.0 删；新代码从 `backend.plugin.mcp` 导入 |
 
-**4. 新增委托 JWT，用户名要两边对齐。** 网关除了 M2M 凭据，还认 agent 中枢代表当前登录的人现场签的短时 JWT（`MCP_DELEGATION_ISSUERS` / `MCP_DELEGATION_AUDIENCE` / `MCP_DELEGATION_MAX_TTL_SECONDS`，默认不认任何签发方，不配就和以前一样）。JWT 里的 `sub` 按**本系统的用户名**对应，**两边的用户名靠人工对齐**：中枢里改了名，或者两边恰好有同名的不同人，就会代表错人，这边察觉不到。启用前把两边账号对一遍，见 [MCP 接入](/features/ai-assistant/#两种凭据)。
+### 对话功能下线
 
-**5. MCP 菜单、地址和权限码换了，桌面端要升级。** 「MCP 凭据」「调用日志」挪到顶层的「MCP 接入」菜单下（雪花主键的库由迁移挪；自增主键的库这两项留在原处，照样能用），路由从 `/ai/mcp-client`、`/ai/tool-log` 换成 `/mcp/client`、`/mcp/tool-log`，旧地址重定向。权限码 `ai:mcp:*` → `mcp:client:*`、`ai:log:list` → `mcp:log:list`，迁移按菜单名改，角色授权跟着走；菜单上新旧码并存到 2.0，后端只认新码。网关地址 `/api/v1/ai/mcp` → `/api/v1/mcp`，管理接口 `/api/v1/ai/...` → `/api/v1/mcp/...`，旧路径并存到 2.0。
+「AI 助手 → 对话助手」整页对话、顶栏的侧滑抽屉和「模型密钥管理」页删掉了，接口 `/api/v1/ai/chat/stream`、`/api/v1/ai/conversations`、`/api/v1/ai/providers` 一并删除。迁移会删掉 `ai_conversation`、`ai_message`、`ai_provider` 三张表和对应的菜单、权限码：**库里的对话记录和模型密钥升级后就没了**，要留的话升级前自己导出。降级不会把它们找回来，要恢复只能用升级前的备份。
 
-桌面端把前端打进了安装包，**1.2 及以前的桌面端连 1.3.0 的后端**会这样：
+### MCP 菜单与凭据
 
-- 顶栏的 AI 抽屉还在，点开对话会请求已经删掉的接口，发不出去
-- 它没有 `/mcp/*` 这几个路由，侧边栏里**少了「MCP 凭据」「调用日志」两项**
-- 其余页面照常
+- **凭据并进了「能力开放 → 应用管理」。** 一个外部系统只登记一次：同一个应用上分别开通**开放接口**（AK/SK 签名）和 **MCP**（令牌代表用户），各自启停。迁移把每一份没删除的 MCP 凭据变成一个只开了 MCP 的应用：**令牌不变、照样能用**，凭据标识（审计里的 `mcp:<标识>`）、可代表的用户、写权限、工具白名单、限流都原样搬过去
+- **应用的停用、过期、删除对 MCP 一起生效**；IP 白名单只管开放接口
+- **菜单**：「MCP 凭据」页没了，开通 / 修改 / 撤销在「应用管理」每一行的「MCP」里；「调用日志」在顶层的「MCP 接入」下。旧地址 `/ai/mcp-client`、`/mcp/client` 跳到 `/open/app`，`/ai/tool-log` 跳到 `/mcp/tool-log`
+- **权限不用手动补**：`ai:mcp:*` 改成 `mcp:client:*`，`ai:log:list` 改成 `mcp:log:list`，角色授权跟着走；原来有「MCP 凭据」页的角色自动补上「应用管理」（只管得了只开了 MCP 的应用，动开放接口照样要 `open:app:*`）
+- **地址**：网关 `/api/v1/ai/mcp` 改成 `/api/v1/mcp`，管理接口 `/api/v1/ai/...` 改成 `/api/v1/mcp/...`，旧路径并存到 2.0。新代码管理应用上的 MCP 用 `/api/v1/open-apps/{id}/mcp`
+- **写操作确认不再要权限码**：打开确认链接只要登录，而且只有被代表的那个人本人能打开；执行时照样按他的权限重新判
 
-所以服务端升到 1.3.0 后，桌面端也装新版（Windows / Linux 的自动更新会在下次退出时装上）。网页端和后端同一次发版，不受影响。
-
-**6. 写操作确认不再要权限码。** 打开 MCP 发来的确认链接，原来要有 `ai:chat:use`，现在只要登录，而且只有被代表的那个人本人能打开；执行时照样按他的权限重新判。原来为了让人能确认而授的 `ai:chat:use` 可以收回（这一版的迁移会把它和 AI 对话的菜单一起删掉）。
-
-**7. 对接 MCP 的外部系统看一下这三处工具变化。**
+对接 MCP 的外部系统还要看一下这三处工具变化：
 
 - `user_list` 的 `dept_id` 改收**字符串**（雪花 ID 超出 JS 安全整数，当数字传会变成别的部门）。老调用方照旧传数字也收，但经 JS 写的中枢传数字时值已经变了
-- `dept_list` 每个节点只返回 `id`、`code`、`name`、`parent_id`、`leader_id`、`leader_name`、`status`、`sort`、`children`；`menu_list` 只返回 `id`、`title`、`name`、`type`、`path`、`perms`、`status`、`parent_id`、`children`。原来带着的其他列（图标、组件、`deleted` 等内部列）不再返回
+- `dept_list` 每个节点只返回 `id`、`code`、`name`、`parent_id`、`leader_id`、`leader_name`、`status`、`sort`、`children`；`menu_list` 只返回 `id`、`title`、`name`、`type`、`path`、`perms`、`status`、`parent_id`、`children`
 - `weather_query` 工具删了
 
-**8. 这一版带数据库迁移**：`ax000000mcpmenu`（权限码改名、菜单挪位、调用审计的会话列可空）、`ay000000mcppaths`（MCP 两页的菜单路径），以及删除 AI 对话三张表和菜单的那一条。`bash prod.sh up` 会自动跑。
+### 桌面端与手机
 
-**9. 自己写了插件的，查一下有没有引用对话的代码。** 下面这些随对话一起删了，**没有留兼容别名**，引用了它们的插件在启动加载时会 `ImportError`：引擎端口 `AgentRuntimePort`、`MessageRole` / `ProviderType` 两个枚举、`backend.plugin.ai.model` 里的 `AiConversation` / `AiMessage` / `AiProvider`，以及整个 `backend.plugin.ai.llm`（业务里调模型改用 `backend.common.llm`，配置见第 2 条）。工具注册（`@ai_tool`）、dispatcher、`backend.plugin.ai.model` 里 MCP 的两张表这些导入路径照旧能用，到 2.0 才删。
+**先升服务端，再升客户端。** 桌面端把前端打进了安装包，新旧混用时：
 
-**10. MCP 凭据并进了「能力开放 → 应用管理」（#515）。** 一个外部系统只登记一次：同一个应用上分别开通**开放接口**（AK/SK 签名）和 **MCP**（令牌代表用户），各自启停。迁移 `ba000000mcpintoopen` 把每一份在用的 MCP 凭据变成一个只开了 MCP 的应用：**令牌不变、照样能用**，凭据标识（审计里的 `mcp:<标识>`）、可代表的用户、写权限、工具白名单、限流都原样搬过去；已删除的凭据不搬。
+| 组合 | 表现 |
+|---|---|
+| 1.2 及以前的桌面端连 1.3.0 服务端 | 登录和其余页面照常；顶栏的 AI 抽屉还在，但发不出消息；侧边栏少了「MCP 凭据」「调用日志」 |
+| 1.3.0 桌面端连 1.2.0 服务端 | **不支持**：应用管理、调用日志、清理消息等要用的接口旧服务端没有 |
 
-- 「MCP 凭据」菜单没了，开通 / 修改 / 撤销 MCP 在「应用管理」每一行的「MCP」里；权限码还是 `mcp:client:*`，原来有「MCP 凭据」页的角色升级时自动补上「应用管理」页（只看得到、管得了只开了 MCP 的应用；动开放接口照样要 `open:app:*`）
-- `/mcp/client`、`/ai/mcp-client` 跳到 `/open/app`；接口 `/api/v1/mcp/clients`、`/api/v1/ai/mcp-clients` 照样能用（读写都落到应用上，2.0 删）。新代码用 `/api/v1/open-apps/{id}/mcp`
-- 应用的停用、过期、删除对 MCP 一起生效；IP 白名单只管开放接口
-- 桌面端：旧版本侧边栏里「MCP 凭据」那一项会消失，升级桌面端即可
+Windows / Linux 的 1.2.0 桌面端会**自己**检查更新，新版发布后几个小时内就会下载、下次退出时装上。服务端暂时不升的，先在客户机的 `config.json` 里写 `"autoUpdate": false`。
+
+手机 App 从 1.3.0 起第一次提供 Android 安装包。Release 里的安装包默认连演示站，自己部署的要在登录页把服务器地址改成自己的，而且必须是 `https://`，见[桌面端与移动端](/features/clients/)。以前自己构建的 App 没有调用这次删掉的接口。
+
+### 其他变化
+
+- **文件统计**：`GET /api/v1/sys/files/statistics` 要有 `sys:file:list` 权限。文件管理页不受影响；直接调这个接口的账号没有这个权限会收到 403
+- **数据规则**：编辑规则用的几个元数据接口要有 `data:rule:list`，菜单里有数据规则页的角色本来就有
+- **密码**：生产环境新设的密码最短 8 位（参数配置里填得更小也按 8 算），UTF-8 超过 72 字节会被拒绝，不能和当前密码相同。已有的密码照常登录
+- **端口写法**：`.env` 里 `FBA_WEB_PORT=127.0.0.1:8080` 这种把地址写进端口的旧写法照样能用，`prod.sh` 会提示改成 `FBA_WEB_BIND=127.0.0.1` 加 `FBA_WEB_PORT=8080` 两行；下个次版本不再支持
+- **镜像名**：旧名字 `fba-api` / `fba-web` 不再更新。1.1.x 起就用 `fra-*` 的不受影响；compose 里还是旧名字的，`prod.sh` 会拦下来让你先 `sync`
+- **没有新增容器，默认端口不变**
+
+下面这些是新增的可选功能，不配就和以前一样：
+
+| 功能 | 配置 |
+|---|---|
+| 通行密钥登录 | `PASSKEY_RP_ID` 和 `PASSKEY_ORIGINS` **两项一起配**；生产环境只配一项，或者不是 https 域名，后端会拒绝启动 |
+| 企业账号（OIDC）登录 | `OAUTH2_OIDC_ISSUER`、`OAUTH2_OIDC_CLIENT_ID`、`OAUTH2_OIDC_CLIENT_SECRET`，以及 `OAUTH2_OIDC_REDIRECT_URI`（默认是本地地址，生产要改成自己的） |
+| MCP 委托 JWT | `MCP_DELEGATION_ISSUERS`、`MCP_DELEGATION_AUDIENCE`、`MCP_DELEGATION_MAX_TTL_SECONDS`。`sub` 按本系统的用户名对应，**启用前把两边账号人工对一遍**：同名不同人会代表错人，这边察觉不到，见[两种凭据](/features/ai-assistant/#两种凭据) |
+| 外部审核引擎 | `WORKFLOW_AI_REVIEW_ENGINE`（默认 `llm`，用本系统配的模型） |
+
+### 数据库迁移
+
+一共 7 条，`bash prod.sh up` 自动按顺序跑，三种数据库用的是同一份：
+
+| 迁移 | 做什么 | 降级 |
+|---|---|---|
+| `aw000000m2mparentidx` | 给四张关联表（用户角色、角色菜单、角色数据范围、数据规则）各加一个索引 | 干净还原 |
+| `av000000userpasskey` | 新建通行密钥表 | 删表，已添加的通行密钥丢失 |
+| `ax000000mcpmenu` | 权限码改名、菜单挪位；调用审计的会话列改成可空，并更新已有的行 | 还原 |
+| `ay000000mcppaths` | 改两个菜单地址 | 还原 |
+| `az000000dropaichat` | **删数据**：删对话的三张表、菜单和授权 | 只建回空表和菜单，数据和角色授权不恢复 |
+| `ba000000mcpintoopen` | **搬数据**：MCP 凭据搬进开放应用，删 `ai_mcp_client` 表 | 凭据搬回 |
+| `bb000000mcpdirgrant` | 给有「调用日志」等下级页面的角色补上「MCP 接入」目录 | 不做事 |
+
+建索引和改表时会短暂挡住对应表的写入，调用审计很多的库在 `ax000000mcpmenu` 上会慢一些，挑业务空闲时升级。有 MCP 凭据、又把「能力开放」插件卸掉了的库，`ba000000mcpintoopen` 会直接报错停下，装回插件再跑。
+
+升级路径实测过：2026-12-24 在 PostgreSQL 和 SQL Server 2019（都是雪花主键）上，用 v1.2.0 建的库升到这一版，7 条迁移全部通过、和模型的结构差异为 0，原有的 MCP 令牌照常能用。MySQL 没有做过从 1.2.0 升级的实测，建议先在测试库上升一遍。
+
+### 升级步骤
+
+镜像部署，在服务器上和 `docker-compose.prod.yml` 同一层执行：
+
+```bash
+# 1. 备份数据库，另存一份 .env.server；记下 status 显示的旧提交，回滚要用
+bash prod.sh status
+# 2. 更新部署脚本和 compose
+curl -fsSL https://raw.githubusercontent.com/yile2020/fastapi-react-admin/main/deploy/prod.sh -o prod.sh
+bash prod.sh sync
+# 3. 按上面「必须先处理」改 .env.server
+# 4. 拉镜像、跑迁移、启动
+bash prod.sh pull
+bash prod.sh up
+```
+
+**验收**：`https://<你的域名>/api/health/status` 返回 200，`version` 是 `1.3.0`；登录后「MCP 接入」「能力开放 → 应用管理」打得开；用审批 AI 的，发起一条带 AI 预审的审批看一眼。fork 的按下面 [fork 项目升级](#fork-项目升级)合并 `v1.3.0`。
+
+### 回滚到 1.2.0
+
+按上面[回滚到旧版本](#回滚到旧版本)做，1.2.0 的迁移 head 是 `au000000aiproxydefault`，换回旧镜像时把升级前的 `.env.server` 一起换回来。
+
+:::danger
+**要完整回到升级前的样子，只能恢复数据库备份。** 只降级的话 1.2.0 能启动、能登录，MCP 令牌也能用（实测），但对话记录、模型密钥和角色对「AI 助手」各页的授权都不会回来，要重新配；升级后添加的通行密钥也会丢。
+:::
 
 ## 升级到 1.1.1 及以后
 
@@ -238,8 +319,8 @@ cd ../../.. && pnpm db:upgrade
 
 ## 桌面端与移动端
 
-- 桌面端：从 [Releases](https://github.com/yile2020/fastapi-react-admin/releases) 下载新安装包覆盖安装。应用内的自动更新要由你的页面主动调用检查，见[桌面端与移动端](/features/clients/)
-- 移动端：重新构建并分发 App
+- 桌面端：从 [Releases](https://github.com/yile2020/fastapi-react-admin/releases) 下载新安装包覆盖安装。1.2.0 起 Windows / Linux 版会定时检查更新、下次退出时装上，macOS 版要手动下载，见[桌面端与移动端](/features/clients/)
+- 移动端：1.3.0 起从 Releases 下载 Android 安装包覆盖安装，App 里也能检查更新；自己构建分发的，重新构建一次
 
 旧版客户端会拿旧前端调新后端，所以内部接口的删改会保留一个次版本的过渡期（见上面的兼容约定）。
 
@@ -247,7 +328,7 @@ cd ../../.. && pnpm db:upgrade
 
 - [ ] 读过目标版本（以及跳过的每个版本）发版说明里的「升级」一节
 - [ ] 备份了数据库
-- [ ] 确认这一版有没有迁移、要不要改配置；从 1.1.0 升级的，先看上面[那一段](#升级到-111-及以后)；升到 1.3.0 的，先导出要留的 AI 对话记录、抄下模型地址和模型名（见[那一段](#升级到-130-及以后)）
+- [ ] 确认这一版有没有迁移、要不要改配置；从 1.1.0 升级的，先看上面[那一段](#升级到-111-及以后)；升到 1.3.0 的，先导出要留的 AI 对话记录、抄下模型地址和模型名、查一遍自己的插件（见[那一段](#升级到-130-及以后)）
 - [ ] 测试环境先升一遍，跑过冒烟测试（登录、几个核心页面、一条审批）
 - [ ] 准备好回滚用的镜像标签（`sha-<旧提交>`）
 - [ ] 生产升级后检查 `/api/health/status` 返回 200
