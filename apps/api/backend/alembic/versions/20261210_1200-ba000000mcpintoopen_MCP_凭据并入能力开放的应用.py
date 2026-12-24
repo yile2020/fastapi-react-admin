@@ -83,10 +83,16 @@ _MCP_DIR = 'McpAccess'
 #: 「MCP 凭据」页在种子里的 ID（`plugin/mcp/sql/*`，#515 之前那份）
 _OLD_PAGE_SEED_ID = 2210000000000000011
 
+
+def _column(name: str) -> sa.ColumnClause:
+    """🔴 时间列必须带类型：不带的话 SQL Server 的驱动把时区丢掉，`17:00 +08:00` 存成 `17:00 +00:00`，不报错"""
+    return sa.column(name, backend.common.model.TimeZone(timezone=True)) if name.endswith('_time') else sa.column(name)
+
+
 _menu = sa.table(
     'sys_menu',
     *[
-        sa.column(c)
+        _column(c)
         for c in (
             'id', 'title', 'name', 'path', 'sort', 'icon', 'type', 'perms', 'status', 'display', 'link', 'remark',
             'parent_id', 'created_time',
@@ -100,14 +106,14 @@ _OLD_COLUMNS = (
     'rate_per_minute', 'status', 'last_used_time', 'remark', 'created_by', 'created_time', 'updated_time', 'deleted',
     'deleted_time',
 )  # fmt: skip
-_old = sa.table(_OLD, *[sa.column(c) for c in _OLD_COLUMNS])
+_old = sa.table(_OLD, *[_column(c) for c in _OLD_COLUMNS])
 _APP_COLUMNS = (
     'id', 'name', 'code', 'access_key', 'secret_cipher', 'secret_hint', 'scopes', 'ip_whitelist', 'rate_per_minute',
     'expire_time', 'status', 'last_used_time', 'remark', 'created_by', 'created_time', 'updated_time', 'deleted',
     'deleted_time', 'open_api_enabled', 'mcp_enabled', 'mcp_client_id', 'mcp_token_sha256', 'mcp_token_hint',
     'mcp_act_as', 'mcp_allow_superuser', 'mcp_allow_write', 'mcp_tools', 'mcp_last_used_time',
 )  # fmt: skip
-_app = sa.table(_APP, *[sa.column(c) for c in _APP_COLUMNS])
+_app = sa.table(_APP, *[_column(c) for c in _APP_COLUMNS])
 
 _CODE_UNSAFE = re.compile(r'[^A-Z0-9_]')
 
