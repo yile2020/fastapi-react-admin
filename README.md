@@ -10,7 +10,7 @@
 
 Row-level permissions · multi-tab that keeps state · approval workflow · MCP access for AI agents that can't overreach · S3 storage with resumable uploads · web, desktop and mobile
 
-[Live demo](https://fra.wubunan.com/sign-in) · [Docs](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki project guide](https://deepwiki.com/yile2020/fastapi-react-admin) · [Quick start](#quick-start) · [Features](#features) · [Releases](https://github.com/yile2020/fastapi-react-admin/releases)
+[Live demo](https://fra.qihanglabs.com/sign-in) · [Docs](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki project guide](https://deepwiki.com/yile2020/fastapi-react-admin) · [Quick start](#quick-start) · [Features](#features) · [Releases](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)

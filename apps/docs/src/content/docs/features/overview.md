@@ -54,4 +54,4 @@ sidebar:
 
 ## 在线体验
 
-可以：登录[在线演示](https://fra.wubunan.com/sign-in)，账号 `admin` / `123456`。所有人共用这一个实例，数据可能随时被别人改掉，版本也可能比 `main` 落后一两个。
+可以：登录[在线演示](https://fra.qihanglabs.com/sign-in)，账号 `admin` / `123456`。所有人共用这一个实例，数据可能随时被别人改掉，版本也可能比 `main` 落后一两个。

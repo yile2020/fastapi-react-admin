@@ -14,7 +14,7 @@
  * 后端可以继续只绑 `127.0.0.1`（`pnpm --filter api dev` 就是这么绑的）。
  *
  * ⚠️ 这是**明文 HTTP**，只在 dev 下成立。生产必须是域名 + HTTPS
- * （Let's Encrypt 的证书签给 `fra.wubunan.com`，走 IP 会 TLS 失败，
+ * （Let's Encrypt 的证书签给 `fra.qihanglabs.com`，走 IP 会 TLS 失败，
  * 而 RN 报的是一个笼统的 `Network request failed`，不提「证书」两个字）。
  */
 /**

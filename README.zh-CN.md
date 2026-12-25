@@ -10,7 +10,7 @@
 
 权限细到数据行 · 多页签真保状态 · 飞书式审批 · 不越权的 MCP 接入 · S3 存储与断点续传 · Web / 桌面 / 移动三端
 
-[在线演示](https://fra.wubunan.com/sign-in) · [文档](https://yile2020.github.io/fastapi-react-admin/) · [DeepWiki 项目解析](https://deepwiki.com/yile2020/fastapi-react-admin) · [快速开始](#快速开始) · [功能一览](#功能一览) · [更新记录](https://github.com/yile2020/fastapi-react-admin/releases)
+[在线演示](https://fra.qihanglabs.com/sign-in) · [文档](https://yile2020.github.io/fastapi-react-admin/) · [DeepWiki 项目解析](https://deepwiki.com/yile2020/fastapi-react-admin) · [快速开始](#快速开始) · [功能一览](#功能一览) · [更新记录](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)
@@ -204,7 +204,7 @@ pnpm dev                                                # 打开 http://127.0.0.
 
 | 想做什么 | 看这里 |
 |---|---|
-| 从零上手：快速开始、部署、写第一个业务模块、常见问题、版本升级 | [文档站](https://yile2020.github.io/fastapi-react-admin/)（演示站上也有一份：[fra.wubunan.com/docs](https://fra.wubunan.com/docs/)） |
+| 从零上手：快速开始、部署、写第一个业务模块、常见问题、版本升级 | [文档站](https://yile2020.github.io/fastapi-react-admin/)（演示站上也有一份：[fra.qihanglabs.com/docs](https://fra.qihanglabs.com/docs/)） |
 | 借助 AI 理解项目结构和代码 | [DeepWiki](https://deepwiki.com/yile2020/fastapi-react-admin) · [Zread](https://zread.ai/yile2020/fastapi-react-admin) |
 | 本地开发、跑测试、提 PR、发版 | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | 了解工程约定和踩过的坑 | [CLAUDE.md](./CLAUDE.md) —— 按任务导航，40 多份模块分册，每条结论都带实测证据 |

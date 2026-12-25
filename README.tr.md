@@ -10,7 +10,7 @@
 
 Satır düzeyinde izinler · durumunu koruyan çoklu sekme · onay iş akışı · yapay zekâ ajanları için yetkisini aşamayan MCP erişimi · devam ettirilebilir yüklemelerle S3 depolama · web, masaüstü ve mobil
 
-[Canlı demo](https://fra.wubunan.com/sign-in) · [Belgeler](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki proje rehberi](https://deepwiki.com/yile2020/fastapi-react-admin) · [Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Sürümler](https://github.com/yile2020/fastapi-react-admin/releases)
+[Canlı demo](https://fra.qihanglabs.com/sign-in) · [Belgeler](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki proje rehberi](https://deepwiki.com/yile2020/fastapi-react-admin) · [Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Sürümler](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)

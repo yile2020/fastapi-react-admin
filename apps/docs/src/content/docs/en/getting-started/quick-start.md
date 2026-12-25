@@ -100,7 +100,7 @@ Your local environment is ready once all three work. Next time, check the contai
 <details>
 <summary>Why does admin / 123456 fail?</summary>
 
-Use the password chosen during initialization. `admin` / `123456` belongs to the [live demo](https://fra.wubunan.com/sign-in); initialization refuses to keep the seed password.
+Use the password chosen during initialization. `admin` / `123456` belongs to the [live demo](https://fra.qihanglabs.com/sign-in); initialization refuses to keep the seed password.
 
 </details>
 

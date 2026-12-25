@@ -100,7 +100,7 @@ pnpm dev
 <details>
 <summary>为什么 admin / 123456 登录失败？</summary>
 
-本地使用的是初始化时设置的密码。`admin` / `123456` 只用于[在线演示](https://fra.wubunan.com/sign-in)，初始化不允许保留种子数据里的默认密码。
+本地使用的是初始化时设置的密码。`admin` / `123456` 只用于[在线演示](https://fra.qihanglabs.com/sign-in)，初始化不允许保留种子数据里的默认密码。
 
 </details>
 

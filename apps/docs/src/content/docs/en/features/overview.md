@@ -54,4 +54,4 @@ The repository keeps its rules and pitfalls next to the code: a root [`CLAUDE.md
 
 ## Try the demo
 
-Yes: sign in to the [live demo](https://fra.wubunan.com/sign-in) as `admin` / `123456`. It is shared by everyone, so data may change under you, and it may lag a release or two behind `main`.
+Yes: sign in to the [live demo](https://fra.qihanglabs.com/sign-in) as `admin` / `123456`. It is shared by everyone, so data may change under you, and it may lag a release or two behind `main`.
