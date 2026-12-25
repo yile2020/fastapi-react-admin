@@ -85,6 +85,26 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Upgrading to 1.3.1
+
+Upgrading from 1.3.0 has **no database migrations, and no environment variables or settings to change**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.3.1` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.0+](#upgrading-to-130) first.
+
+The rules for managing permissions are stricter. **Superusers are not affected.** If you granted any of these permission codes to someone else, check what changes for them:
+
+| Who is affected | What changes |
+|---|---|
+| Non-superusers with `sys:role:*` | They can only manage roles whose permissions don't exceed their own. They can't add themselves to a role or remove themselves from one, or edit, disable or delete a role they hold. They can only add or remove users inside their own data scope, and can't change a superuser's roles. If their own data is filtered, they can't create a role that skips data filtering or turn filtering off on one |
+| Non-superusers with `sys:menu:add` / `sys:menu:edit` | They can't change a menu's permission code, status or parent, or create a menu with a permission code (that includes every button). Title, icon, order and the rest can still be edited |
+| Non-superusers with `data:rule:*` / `data:scope:*` | They can't add, edit or delete data rules and data scopes, only view them |
+
+The MCP tools that change roles and menus follow the same rules. When one of these changes is needed, ask a superuser to make it; for someone who manages certain roles regularly, a superuser can grant them the missing menus and data scopes. The full rules are in [Delegated administration](/en/features/rbac/#delegated-administration).
+
+**Don't narrow someone's data by adding another role**: data rules from several roles are combined, so change the role they already have. See [Data permissions](/en/features/data-permissions/).
+
+**Check**: `https://<your-domain>/api/health/status` returns 200 with `version` `1.3.1`.
+
+**Rolling back to 1.3.0**: there are no migrations between the two, so switching back to the old image is enough; see [Upgrading image deployments](#upgrading-image-deployments).
+
 ## Upgrading to 1.3.0+
 
 From 1.3.0 the system **no longer has a built-in chat assistant**; it exposes its capabilities over MCP to an external agent hub instead (see [MCP access](/en/features/ai-assistant/)). This section covers upgrading from 1.2.0 and applies to image deployments and forks alike. Coming from an older version, read [Upgrading to 1.1.1+](#upgrading-to-111) and the release notes of every version you skip first.
