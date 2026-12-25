@@ -21,6 +21,7 @@ import functools
 import uuid
 
 from collections.abc import AsyncIterator
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -39,6 +40,9 @@ from backend.app.admin.service.role_service import role_service
 from backend.core.conf import settings
 from backend.database.db import create_database_async_session, get_database_url, register_mssql_datetimeoffset
 from backend.tests.utils.db import async_test_db_session
+
+#: 锁顺序和谁来操作无关，用不受角色规则限制的超管
+SUPERUSER: Any = SimpleNamespace(id=1, is_superuser=True, roles=[])
 
 sqlserver_only = pytest.mark.skipif(
     settings.DATABASE_TYPE != 'sqlserver', reason='只有 SQL Server（RCSI 关）读加锁，别的库上恒绿'
@@ -158,7 +162,9 @@ def test_updating_a_role_does_not_hold_the_role_row_while_waiting_on_user_roles(
         client,
         _race,
         insert(user_role).values(user_id=ctx['user'], role_id=ctx['role']),
-        lambda db: role_service.update(db=db, background_tasks=BackgroundTasks(), pk=ctx['role'], obj=obj),
+        lambda db: role_service.update(
+            db=db, background_tasks=BackgroundTasks(), pk=ctx['role'], obj=obj, operator=SUPERUSER
+        ),
         select(Role.name).where(Role.id == ctx['role']),
     )
     assert seen.startswith(PREFIX), '读到的是 B 改之前的角色（B 还没写）'
@@ -188,7 +194,9 @@ def test_updating_a_menu_does_not_hold_the_menu_row_while_waiting_on_role_menus(
         client,
         _race,
         insert(role_menu).values(role_id=ctx['role'], menu_id=ctx['menu']),
-        lambda db: menu_service.update(db=db, background_tasks=BackgroundTasks(), pk=ctx['menu'], obj=obj),
+        lambda db: menu_service.update(
+            db=db, background_tasks=BackgroundTasks(), pk=ctx['menu'], obj=obj, operator=SUPERUSER
+        ),
         select(Menu.title).where(Menu.id == ctx['menu']),
     )
     assert seen.startswith(PREFIX) and seen != f'{PREFIX}改', '读到的是 B 改之前的菜单（B 还没写）'

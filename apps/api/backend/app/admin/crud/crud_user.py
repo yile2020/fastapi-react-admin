@@ -79,6 +79,16 @@ class CRUDUser(DataScopedCRUD[User]):
         with bypass_data_scope():
             return await self.select_model_by_column(db, username=username, deleted=0)
 
+    async def get_all_by_ids(self, db: AsyncSession, user_ids: list[int]) -> Sequence[User]:
+        """
+        通过 ID 列表批量获取用户（按当前用户的数据范围过滤）
+
+        :param db: 数据库会话
+        :param user_ids: 用户 ID 列表
+        :return:
+        """
+        return await self.select_models(db, id__in=user_ids, deleted=0)
+
     async def get_all_by_usernames(self, db: AsyncSession, usernames: list[str]) -> Sequence[User]:
         """
         通过用户名列表批量获取用户

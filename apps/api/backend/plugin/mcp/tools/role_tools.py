@@ -67,9 +67,9 @@ def _update_param(role: Role, **changes: Any) -> UpdateRoleParam:
     return UpdateRoleParam(**{'name': role.name, 'status': role.status, **changes})
 
 
-async def _preview_create(db: AsyncSession, name: str, code: str, remark: str | None = None) -> str:
+async def _preview_create(db: AsyncSession, ctx: RunContext, name: str, code: str, remark: str | None = None) -> str:
     obj = CreateRoleParam(name=name, code=code, status=StatusType.enable, remark=remark)
-    await role_service.check_create(db=db, obj=obj)
+    await role_service.check_create(db=db, obj=obj, operator=ctx.user)
     return f'将新建角色「{obj.name}」（编码 {obj.code}），建好后还没有任何菜单权限'
 
 
@@ -84,18 +84,20 @@ async def _preview_create(db: AsyncSession, name: str, code: str, remark: str | 
     mutating=True,
     preview=_preview_create,
 )
-async def role_create(db: AsyncSession, name: str, code: str, remark: str | None = None) -> dict[str, Any]:
+async def role_create(
+    db: AsyncSession, ctx: RunContext, name: str, code: str, remark: str | None = None
+) -> dict[str, Any]:
     obj = CreateRoleParam(name=name, code=code, status=StatusType.enable, remark=remark)
-    await role_service.create(db=db, obj=obj)
+    await role_service.create(db=db, obj=obj, operator=ctx.user)
     return {'name': obj.name, 'code': obj.code}
 
 
-async def _preview_rename(db: AsyncSession, role_id: str, new_name: str) -> str:
+async def _preview_rename(db: AsyncSession, ctx: RunContext, role_id: str, new_name: str) -> str:
     role = await role_service.get(db=db, pk=int(role_id))
     obj = _update_param(role, name=new_name)
     if role.name == obj.name:
         raise ValueError(f'角色已经叫「{role.name}」了，不需要改')
-    await role_service.check_update(db=db, pk=role.id, obj=obj)
+    await role_service.check_update(db=db, pk=role.id, obj=obj, operator=ctx.user)
     return f'将把角色{_label(role)}改名为「{obj.name}」'
 
 
@@ -111,7 +113,7 @@ async def role_rename(db: AsyncSession, ctx: RunContext, role_id: str, new_name:
     role = await role_service.get(db=db, pk=int(role_id))
     old_name = role.name
     obj = _update_param(role, name=new_name)
-    await role_service.update(db=db, background_tasks=ctx.background_tasks, pk=role.id, obj=obj)
+    await role_service.update(db=db, background_tasks=ctx.background_tasks, pk=role.id, obj=obj, operator=ctx.user)
     return {'role_id': role_id, 'old_name': old_name, 'new_name': obj.name}
 
 
@@ -121,12 +123,12 @@ async def _member_count(db: AsyncSession, role_id: int) -> int:
     return len(await user_dao.select_models(db, User.id.in_(members), User.deleted == 0))
 
 
-async def _preview_set_status(db: AsyncSession, role_id: str, *, enabled: bool) -> str:
+async def _preview_set_status(db: AsyncSession, ctx: RunContext, role_id: str, *, enabled: bool) -> str:
     role = await role_service.get(db=db, pk=int(role_id))
     obj = _update_param(role, status=StatusType.enable if enabled else StatusType.disable)
     if role.status == obj.status:
         raise ValueError(f'角色{_label(role)}已经是{"启用" if enabled else "停用"}状态，不需要改')
-    await role_service.check_update(db=db, pk=role.id, obj=obj)
+    await role_service.check_update(db=db, pk=role.id, obj=obj, operator=ctx.user)
     members = await _member_count(db, role.id)
     if enabled:
         return f'将启用角色{_label(role)}：拥有它的用户（你能看到的有 {members} 个）会重新获得它给的菜单和权限'
@@ -150,7 +152,7 @@ async def _preview_set_status(db: AsyncSession, role_id: str, *, enabled: bool) 
 async def role_set_status(db: AsyncSession, ctx: RunContext, role_id: str, *, enabled: bool) -> dict[str, Any]:
     role = await role_service.get(db=db, pk=int(role_id))
     obj = _update_param(role, status=StatusType.enable if enabled else StatusType.disable)
-    await role_service.update(db=db, background_tasks=ctx.background_tasks, pk=role.id, obj=obj)
+    await role_service.update(db=db, background_tasks=ctx.background_tasks, pk=role.id, obj=obj, operator=ctx.user)
     return {'role_id': role_id, 'name': role.name, 'status': 'enabled' if enabled else 'disabled'}
 
 
@@ -242,11 +244,17 @@ def _listing(ids: set[int], implied: set[int], menus: dict[int, Menu]) -> str:
 
 
 async def _preview_update_menus(
-    db: AsyncSession, role_id: str, grant_menu_ids: list[str] | None = None, revoke_menu_ids: list[str] | None = None
+    db: AsyncSession,
+    ctx: RunContext,
+    role_id: str,
+    grant_menu_ids: list[str] | None = None,
+    revoke_menu_ids: list[str] | None = None,
 ) -> str:
     plan = await _menu_plan(db, role_id, grant_menu_ids or [], revoke_menu_ids or [])
     role, new, added, removed, implied, menus = plan
-    await role_service.check_role_menu(db=db, pk=role.id, menu_ids=UpdateRoleMenuParam(menus=sorted(new)))
+    await role_service.check_role_menu(
+        db=db, pk=role.id, menu_ids=UpdateRoleMenuParam(menus=sorted(new)), operator=ctx.user
+    )
     lines = [f'将修改角色{_label(role)}的菜单权限：']
     if added:
         lines.append(f'新增 {len(added)} 项：{_listing(added, implied, menus)}')
@@ -283,7 +291,11 @@ async def role_update_menus(
     role, new, added, removed, _, menus = await _menu_plan(db, role_id, grant_menu_ids or [], revoke_menu_ids or [])
     # 改角色菜单会清掉这个角色下所有人的用户缓存（权限码和侧边栏都在里面）—— service 里挂在 background_tasks 上
     await role_service.update_role_menu(
-        db=db, background_tasks=ctx.background_tasks, pk=role.id, menu_ids=UpdateRoleMenuParam(menus=sorted(new))
+        db=db,
+        background_tasks=ctx.background_tasks,
+        pk=role.id,
+        menu_ids=UpdateRoleMenuParam(menus=sorted(new)),
+        operator=ctx.user,
     )
     return {
         'role_id': role_id,

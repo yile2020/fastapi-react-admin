@@ -95,21 +95,31 @@ def _enabled_roles(user: Any) -> list[Any]:
     return [role for role in (user.roles or []) if role.status == StatusType.enable]
 
 
+def collect_effective_menus(user: Any) -> dict[int, Any]:
+    """用户当前生效的菜单：启用角色下、启用的菜单（快照里的 `status` 已经按上级算过，见 `get_jwt_user`）"""
+    return {
+        int(menu.id): menu
+        for role in _enabled_roles(user)
+        for menu in role.menus
+        if menu and menu.status == StatusType.enable
+    }
+
+
 def collect_allowed_perms(user: Any) -> set[str]:
     """把用户所有启用角色下、启用菜单的权限码收集成一个集合
 
     和 `rbac_verify` 里那段「菜单去重 → allow_perms」完全同构。
     """
-    unique_menus: dict[Any, Any] = {}
-    for role in _enabled_roles(user):
-        for menu in role.menus:
-            unique_menus[menu.id] = menu
+    return {perm for menu in collect_effective_menus(user).values() for perm in split_perms(menu.perms)}
 
-    perms: set[str] = set()
-    for menu in unique_menus.values():
-        if menu.perms and menu.status == StatusType.enable:
-            perms.update(split_perms(menu.perms))
-    return perms
+
+def collect_held_menu_ids(user: Any) -> set[int]:
+    """用户启用的角色里挂着的全部菜单 ID，**含已停用的菜单**。
+
+    停用的菜单现在不给任何人权限，但重新启用后就给 —— 判断「一个角色现在和以后都不比他多」要用这一份；
+    判断「他现在有没有」用 `collect_effective_menus`
+    """
+    return {int(menu.id) for role in _enabled_roles(user) for menu in role.menus if menu}
 
 
 def user_has_perm(user: Any, perm: str | None) -> bool:

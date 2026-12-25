@@ -14,7 +14,7 @@ import {
 } from '@admin/ui/components/table'
 import { cn } from '@admin/ui/lib/utils'
 
-import { Can } from '../../auth/can'
+import { SuperOnly } from '../../auth/can'
 import { usePerm } from '../../auth/use-perm'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { RowActions } from '../_shared/cells'
@@ -36,8 +36,7 @@ import { DataRuleSheet } from './rule-form'
  */
 export function RulesPanel({ scope }: { scope: DataScope }) {
   const { t } = useTranslation()
-  const { can } = usePerm()
-  const canBind = can('data:scope:rule:edit')
+  const { isSuperuser } = usePerm()
 
   const rulesQuery = useQuery(scopeRulesQuery(scope.id))
   const { data: rules = [], isPending } = rulesQuery
@@ -68,17 +67,17 @@ export function RulesPanel({ scope }: { scope: DataScope }) {
   return (
     <div className="flex flex-col gap-3 content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="rules-panel">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Can perm="data:rule:add">
+        <SuperOnly>
           <Button size="sm" disabled={!ready} onClick={() => { setEditing(null); setFormOpen(true) }} data-testid="rule-add">
             <IconPlus className="size-4" />{t('新建规则')}
           </Button>
-        </Can>
-        <Can perm="data:scope:rule:edit">
+        </SuperOnly>
+        <SuperOnly>
           <Button variant="outline" size="sm" className="h-8" onClick={() => setPickerOpen(true)}
                   disabled={!ready} data-testid="rule-link">
             <IconLink className="size-4" />{t('引用已有规则')}
           </Button>
-        </Can>
+        </SuperOnly>
         <span className="text-sm text-muted-foreground" data-testid="rule-count">
           {t('共 {{n}} 条规则', { n: rules.length })}
         </span>
@@ -157,7 +156,7 @@ export function RulesPanel({ scope }: { scope: DataScope }) {
                       testId={`rule-actions-${r.id}`}
                       items={[
                         {
-                          key: 'edit', label: t('编辑'), icon: IconPencil, perm: 'data:rule:edit',
+                          key: 'edit', label: t('编辑'), icon: IconPencil, superOnly: true,
                           onClick: () => { setEditing(r); setFormOpen(true) }, testId: `rule-edit-${r.id}`,
                         },
                         {
@@ -166,11 +165,11 @@ export function RulesPanel({ scope }: { scope: DataScope }) {
                         },
                         {
                           key: 'unbind', label: t('从本范围移除（规则本身保留）'), icon: IconUnlink,
-                          perm: 'data:scope:rule:edit', onClick: () => setPendingUnbind(r), testId: `rule-unbind-${r.id}`,
+                          superOnly: true, onClick: () => setPendingUnbind(r), testId: `rule-unbind-${r.id}`,
                         },
                         {
                           key: 'delete', label: t('彻底删除规则（所有范围都会失去它）'), icon: IconTrash, danger: true,
-                          perm: 'data:rule:del', onClick: () => setPendingDelete(r), testId: `rule-delete-${r.id}`,
+                          superOnly: true, onClick: () => setPendingDelete(r), testId: `rule-delete-${r.id}`,
                         },
                       ]}
                     />
@@ -187,7 +186,7 @@ export function RulesPanel({ scope }: { scope: DataScope }) {
         onOpenChange={setFormOpen}
         editing={editing}
         // 新建即挂上 —— 不做这一步就是下一条孤儿规则
-        onCreated={canBind ? async (rule) => {
+        onCreated={isSuperuser ? async (rule) => {
           const current = await rulesQuery.refetch({ throwOnError: true })
           if (!current.isSuccess) throw new Error(t('数据加载失败'))
           await bind.mutateAsync({ id: scope.id, rules: [...new Set([...(current.data ?? []).map((r) => r.id), rule.id])] })

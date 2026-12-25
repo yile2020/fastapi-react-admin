@@ -6,7 +6,8 @@ import { IconDatabaseCog, IconHistory, IconPencil, IconPlus, IconTrash } from '@
 import { formatDateTime } from '@admin/i18n'
 import { Button } from '@admin/ui/components/button'
 
-import { Can } from '../../auth/can'
+import { SuperOnly } from '../../auth/can'
+import { usePerm } from '../../auth/use-perm'
 import { DataChangeSheet } from '../_shared/data-change/history-sheet'
 import { listState } from '../_shared/list-query'
 import { MasterList, type MasterListItem } from '../_shared/master-list'
@@ -31,6 +32,9 @@ import { PageShell } from '../_shared/page-shell'
  *
  * 表结构没动：`sys_data_rule` + `sys_data_scope_rule` 仍是 m2m。
  * 现在没人复用不代表以后不会，合并 UI 免费且可逆，改表不是。
+ *
+ * 范围和规则的增删改后端只许超管（一个范围挂在多个角色上），所以这一页的写操作按 `isSuperuser` 显示，
+ * 不按 `data:scope:*` / `data:rule:*` 权限码；查看照旧看权限码。
  */
 export type DataPermissionPageSearch = {
   // 左栏走滚动加载，所以**没有** page/size —— 加回来就必须同时加分页条
@@ -48,6 +52,7 @@ export function DataPermissionPage({
   onSearchChange?: (n: DataPermissionPageSearch) => void
 }) {
   const { t } = useTranslation()
+  const { isSuperuser } = usePerm()
 
   const patch = (n: Partial<DataPermissionPageSearch>) => onSearchChange?.({ ...search, ...n })
 
@@ -114,18 +119,17 @@ export function DataPermissionPage({
           loadingMore={isFetchingNextPage}
           {...list}
           onLoadMore={() => void fetchNextPage()}
-          onAdd={() => { setEditing(null); setSheetOpen(true) }}
+          onAdd={isSuperuser ? () => { setEditing(null); setSheetOpen(true) } : undefined}
           addLabel={t('新增数据范围')}
-          addPerm="data:scope:add"
           onRefresh={() => void qc.invalidateQueries({ queryKey: scopeKeys.all })}
           emptyText={t('没有匹配的数据范围')}
           rowActions={(item) => {
             const scope = scopes.find((x) => x.id === item.id)
             if (!scope) return []
             return [
-              { key: 'edit', label: t('编辑'), icon: IconPencil, perm: 'data:scope:edit', onClick: () => { setEditing(scope); setSheetOpen(true) } },
+              { key: 'edit', label: t('编辑'), icon: IconPencil, superOnly: true, onClick: () => { setEditing(scope); setSheetOpen(true) } },
               { key: 'history', label: t('变更记录'), icon: IconHistory, perm: 'log:change:list', testId: `scope-history-${scope.id}`, onClick: () => setHistoryOf(scope) },
-              { key: 'delete', label: t('删除'), icon: IconTrash, danger: true, perm: 'data:scope:del', onClick: () => setPendingDelete(scope) },
+              { key: 'delete', label: t('删除'), icon: IconTrash, danger: true, superOnly: true, onClick: () => setPendingDelete(scope) },
             ]
           }}
         />
@@ -146,14 +150,14 @@ export function DataPermissionPage({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Can perm="data:scope:edit">
+                  <SuperOnly>
                     <Button variant="outline" size="sm" className="h-8"
                             onClick={() => { setEditing(selected); setSheetOpen(true) }}
                             data-testid="scope-detail-edit">
                       <IconPencil className="size-4" />{t('编辑范围')}
                     </Button>
-                  </Can>
-                  <Can perm="data:scope:del">
+                  </SuperOnly>
+                  <SuperOnly>
                     <Button
                       variant="outline" size="sm"
                       className="h-8 text-destructive hover:text-destructive"
@@ -162,7 +166,7 @@ export function DataPermissionPage({
                     >
                       <IconTrash className="size-4" />{t('删除')}
                     </Button>
-                  </Can>
+                  </SuperOnly>
                 </div>
               </div>
 
@@ -218,11 +222,11 @@ function EmptyDetail({ loading, onAdd }: { loading: boolean; onAdd: () => void }
         {loading ? t('正在加载数据范围…') : t('左边还没有可选的数据范围')}
       </p>
       {!loading && (
-        <Can perm="data:scope:add">
+        <SuperOnly>
           <Button size="sm" onClick={onAdd} data-testid="scope-empty-add">
             <IconPlus className="size-4" />{t('新增数据范围')}
           </Button>
-        </Can>
+        </SuperOnly>
       )}
     </div>
   )

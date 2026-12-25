@@ -14,6 +14,7 @@ from backend.app.admin.schema.data_rule import (
     GetDataRuleTemplateVariableDetail,
     UpdateDataRuleParam,
 )
+from backend.app.admin.schema.user import GetUserInfoWithRelationDetail
 from backend.app.admin.utils.cache import user_cache_manager
 from backend.common.enums import RoleDataRuleExpressionType
 from backend.common.exception import errors
@@ -24,7 +25,16 @@ from backend.core.conf import settings
 
 
 class DataRuleService:
-    """数据规则服务类"""
+    """数据规则服务类
+
+    🔴 增、改、删**只有超管能做**，写方法必须传 `operator`（操作人的用户快照）：
+    规则直接决定挂着它的角色看得到哪些行，改条件和删规则都可能让人看到更多。
+    """
+
+    @staticmethod
+    def _check_operator(operator: GetUserInfoWithRelationDetail) -> None:
+        if not operator.is_superuser:
+            raise errors.ForbiddenError(msg=t('error.data_scope.definition_superuser_only'))
 
     @staticmethod
     async def get(*, db: AsyncSession, pk: int) -> DataRule:
@@ -184,14 +194,18 @@ class DataRuleService:
             raise errors.RequestError(msg=t('error.data_rule.column_matches_no_model'))
 
     @classmethod
-    async def create(cls, *, db: AsyncSession, obj: CreateDataRuleParam) -> DataRule:
+    async def create(
+        cls, *, db: AsyncSession, obj: CreateDataRuleParam, operator: GetUserInfoWithRelationDetail
+    ) -> DataRule:
         """
         创建数据规则
 
         :param db: 数据库会话
         :param obj: 规则创建参数
+        :param operator: 操作人
         :return: 新建的规则
         """
+        cls._check_operator(operator)
         cls._validate_rule(obj)
         data_rule = await data_rule_dao.get_by_name(db, obj.name)
         if data_rule:
@@ -200,7 +214,13 @@ class DataRuleService:
 
     @classmethod
     async def update(
-        cls, *, db: AsyncSession, background_tasks: BackgroundTasks, pk: int, obj: UpdateDataRuleParam
+        cls,
+        *,
+        db: AsyncSession,
+        background_tasks: BackgroundTasks,
+        pk: int,
+        obj: UpdateDataRuleParam,
+        operator: GetUserInfoWithRelationDetail,
     ) -> int:
         """
         更新数据规则
@@ -209,8 +229,10 @@ class DataRuleService:
         :param background_tasks: FastAPI 后台任务
         :param pk: 规则 ID
         :param obj: 规则更新参数
+        :param operator: 操作人
         :return:
         """
+        cls._check_operator(operator)
         cls._validate_rule(obj)
         data_rule = await data_rule_dao.get(db, pk)
         if not data_rule:
@@ -221,16 +243,25 @@ class DataRuleService:
         await user_cache_manager.clear_by_data_rule_id(db, background_tasks, [pk])
         return await data_rule_dao.update(db, pk, obj)
 
-    @staticmethod
-    async def delete(*, db: AsyncSession, background_tasks: BackgroundTasks, obj: DeleteDataRuleParam) -> int:
+    @classmethod
+    async def delete(
+        cls,
+        *,
+        db: AsyncSession,
+        background_tasks: BackgroundTasks,
+        obj: DeleteDataRuleParam,
+        operator: GetUserInfoWithRelationDetail,
+    ) -> int:
         """
         批量删除数据规则
 
         :param db: 数据库会话
         :param background_tasks: FastAPI 后台任务
         :param obj: 规则 ID 列表
+        :param operator: 操作人
         :return:
         """
+        cls._check_operator(operator)
         # 🔴 先查要清哪些人、再写（#472）：见 `user_cache_manager` 类注释「锁顺序」那段
         await user_cache_manager.clear_by_data_rule_id(db, background_tasks, obj.pks)
         return await data_rule_dao.delete(db, obj.pks)
