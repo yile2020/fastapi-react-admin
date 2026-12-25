@@ -317,7 +317,7 @@ jobs:
       # - 后端默认地址：装上之后能在「设置 → 服务器」里改，这只是默认值（同 apps/mobile/scripts/apk.mjs）
       # - 更新清单：默认指向**跑这条流水线的仓库**自己的 Release —— fork 出去的仓库不会去查上游的版本
       #   （App 源码里写死的默认值是本仓库的；这里按 github.repository 覆盖）
-      # 🔴 后端默认地址只有**本仓库**能回落到 fra.wubunan.com（#475）：fork 出去漏配 MOBILE_API_BASE 的话，
+      # 🔴 后端默认地址只有**本仓库**能回落到 fra.qihanglabs.com（#475）：fork 出去漏配 MOBILE_API_BASE 的话，
       # 发给员工的 App 会把账号密码发到上游的站点（域名哪天过期被抢注就更糟），所以 fork 没配就直接失败。
       # 两个地址都必须是 https://：正式包不放开明文流量，http 的地址装上就连不上，而 App 里只报一句「连不上」
       - name: 后端 / 更新清单地址
@@ -332,7 +332,7 @@ jobs:
               echo "::error::没配仓库变量 MOBILE_API_BASE —— fork 出去的仓库要在 Settings → Variables 里填自己后端的 https 地址"
               exit 1
             fi
-            API_BASE=https://fra.wubunan.com
+            API_BASE=https://fra.qihanglabs.com
           fi
           for url in "$API_BASE" "$MANIFEST_URL"; do
             case "$url" in

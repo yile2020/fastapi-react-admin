@@ -108,7 +108,7 @@ export function ServerForm({ onDone, signedIn = false }: { onDone?: () => void; 
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            placeholder="https://fra.wubunan.com"
+            placeholder="https://fra.qihanglabs.com"
             testID="server-input"
             className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none font-mono text-[13px]"
           />

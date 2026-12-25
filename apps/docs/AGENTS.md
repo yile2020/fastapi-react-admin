@@ -36,25 +36,23 @@ CI 的 `pages` job（只在 `main` 上跑）先构建本站，再把 E2E job 上
 CI 的 `pnpm build` **根本不会构建它**，pages job 的 `--filter @admin/docs` 也匹配不到。
 新加一个 app 时先确认 `pnpm -r ls --depth -1` 里有它。
 
-## 国内那一份：挂在 fra.wubunan.com/docs/
+## 国内那一份：挂在 fra.qihanglabs.com/docs/
 
-GitHub Pages 在国内访问慢、百度基本收录不到，所以同一份文档还挂在自己的服务器上。
+GitHub Pages 在国内访问慢、百度基本收录不到，所以同一份文档还挂在演示站上。
 `base` 是构建期写死的（`DOCS_SITE` / `DOCS_BASE` 两个环境变量），CI 的 pages job 先按
 `/docs` 构建一份打成 `docs-site.tar.gz`，再按 Pages 的路径构建正式那份，包放进 Pages 一起发。
-服务器上（宝塔站点 `fra.wubunan.com`，主配置把 `/` 整个反代到 web 容器）：
 
-- nginx 规则放在站点的扩展目录 `/www/server/panel/vhost/nginx/extension/fra.wubunan.com/docs.conf`，
-  **不改主配置**：`location ^~ /docs/` 指向站点目录下的 `docs/`（`^~` 压过主配置里那几条按扩展名的正则），
-  再给一个 `location = /robots.txt`：只放行 `/docs/`、其余（后台本身）一律不收录，并指向 sitemap
-- 更新就是拉包解压：
-  ```bash
-  cd /www/wwwroot/fra.wubunan.com && rm -rf docs.new && mkdir docs.new \
-    && curl -fsSL https://yile2020.github.io/fastapi-react-admin/docs-site.tar.gz | tar xz -C docs.new \
-    && rm -rf docs.old && { [ -d docs ] && mv docs docs.old || true; } && mv docs.new docs
-  ```
+演示站上由 Caddy 直接发这些静态文件（布局见 [`deploy/DEMO.md`](../../deploy/DEMO.md)）：
+
+- `/docs` 301 到 `/docs/`；`/docs/*` 读部署目录里的静态文件（只读挂进 Caddy 容器），`.md` 单独设成
+  `text/markdown; charset=utf-8`；其余请求反代到 web 容器
+- `/robots.txt` 也由 Caddy 回：只放行 `/docs/`、其余（后台本身）一律不收录，并指向 sitemap
+- 🔴 **文档不会自动上线。** 合并到 main 只会重新打包，要有人在服务器上跑部署目录里的更新脚本
+  （不在本仓库：拉 `docs-site.tar.gz`、确认里面有 `index.html`，再换掉目录里的内容）
+- 改域名要同时改 `.github/workflows/ci.yml` 的 `DOCS_SITE`。只换解析不重新构建、拉包，canonical 和 `llms.txt` 里还是旧域名
 
 ⚠️ 两份站点内容相同、canonical 各指各的域名。主推国内，所以提交百度站长平台的是
-https://fra.wubunan.com/docs/ ；Google / Bing 两份都可能收录，算重复内容但不算作弊。
+https://fra.qihanglabs.com/docs/ ；Google / Bing 两份都可能收录，算重复内容但不算作弊。
 
 ## 写内容
 
@@ -333,9 +331,9 @@ README、文档站首页和分享卡片（`og.png`）用的是同一批图，界
   对方的服务器要自己去抓，本地预览的 `localhost` 它够不着。所以**新页面没发布之前，这两个入口在本地点了是抓不到的** —— 不是坏了
 - ⚠️ `llms.txt` 按约定该在域名根上，而两份站点都挂在子路径下（`/fastapi-react-admin/`、`/docs/`），
   自动发现它的工具找不到。现在靠侧边栏「给 AI 读：llms.txt」那条链接和页面上的按钮把人和 AI 引过去；换成自己的域名根之后才算真正符合约定
-- ⚠️ 国内那份站点（宝塔 nginx）默认的 `mime.types` 里**没有 `.md`**，会按 `application/octet-stream` 发 ——
-  「查看 Markdown 原文」变成下载，「复制 Markdown」不受影响（脚本 `fetch` 后按文本读）。**没在那台服务器上实测过**；
-  要在 `docs.conf` 的 `location ^~ /docs/` 里加 `types { text/markdown md; } charset utf-8;`（`types` 会整块替换，记得把 html / css / js 等也带上，或改用 `location ~ \.md$` 单独一段）
+- 国内那份站点靠 Caddyfile 给 `*.md` 单独设 `Content-Type`。换一个静态服务器时要确认它的 `.md` 类型，
+  按 `application/octet-stream` 发的话「查看 Markdown 原文」会变成下载。实测（2026-12-25）：`/docs/getting-started/introduction.md`
+  返回 `text/markdown; charset=utf-8`
 - 实测（本地 dev，2026-11-11）：`/guides/first-module.md` 返回 `text/markdown; charset=utf-8`、53 KB；`/llms-full.txt` 242 KB；
   点「复制 Markdown」后按钮变成「已复制」。复制失败（取不到原文 / 浏览器不给剪贴板）时按钮显示「复制失败」——根 `CLAUDE.md` 硬纪律 9
 

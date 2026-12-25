@@ -117,7 +117,7 @@ base64 -w0 fra-release.jks > fra-release.jks.b64     # macOS：base64 -i fra-rel
 🔴 **`fra-release.jks` 和两个密码另外备份**（密码管理器 + 离线一份）：丢了就再也发不出能覆盖安装的升级包，
 所有用户都得卸载重装；也别提交进仓库。
 
-两个仓库变量（Settings → Variables）：`MOBILE_API_BASE`（App 的默认后端；只有本仓库没配时回落 `https://fra.wubunan.com`，**fork 必须配**，见下面 #475 那节）·
+两个仓库变量（Settings → Variables）：`MOBILE_API_BASE`（App 的默认后端；只有本仓库没配时回落 `https://fra.qihanglabs.com`，**fork 必须配**，见下面 #475 那节）·
 `MOBILE_UPDATE_MANIFEST_URL`（清单地址，默认是**跑流水线的那个仓库**的 `releases/latest/download/latest-android.json`，fork 不会去查上游）。
 国内 / 内网要自己托管时：把 Release 里的 APK 和 `latest-android.json` **两个文件原样**放到同一个目录，变量指向那个清单 ——
 清单里 `apk` 写的是文件名，App 按清单所在目录解析。
