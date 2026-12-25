@@ -6,8 +6,8 @@
 
 > **GitHub**：<https://github.com/yile2020/fastapi-react-admin>
 > **国内镜像**：[Gitee](https://gitee.com/iskr/fastapi-react-admin) · [GitCode](https://gitcode.com/ita201125/fastapi-react-admin)（国内访问快，内容和 GitHub 一致）
-> **在线演示**：<https://fra.wubunan.com>（`admin` / `123456`，公开实例，数据可能被其他访客改动；演示站没配大模型密钥，AI 助手要自己部署后填 key 才能对话）
-> **文档**：<https://yile2020.github.io/fastapi-react-admin/>（[国内访问](https://fra.wubunan.com/docs/)）
+> **在线演示**：<https://fra.qihanglabs.com>（`admin` / `123456`，公开实例，数据可能被其他访客改动；演示站没配大模型密钥，AI 助手要自己部署后填 key 才能对话）
+> **文档**：<https://yile2020.github.io/fastapi-react-admin/>（[国内访问](https://fra.qihanglabs.com/docs/)）
 >
 > 2026-11-20 更新，按主分支 v1.1.3 核对。MIT 协议；从 1.0 起，开放接口 / SDK、Webhook 事件、迁移链、插件接口、配置键有兼容承诺，正式版本以 [Releases](https://github.com/yile2020/fastapi-react-admin/releases) 为准。
 

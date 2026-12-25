@@ -48,7 +48,7 @@
 做后台项目总要从头搭一遍用户、角色、菜单、审批，干脆整理成一个底座开源出来，今天发了 1.0。
 
 GitHub：https://github.com/yile2020/fastapi-react-admin
-在线演示：https://fra.wubunan.com （admin / 123456，公开实例，数据随时可能被别人改）
+在线演示：https://fra.qihanglabs.com （admin / 123456，公开实例，数据随时可能被别人改）
 
 和常见模板不太一样的几个地方：
 
@@ -109,7 +109,7 @@ GitHub：https://github.com/yile2020/fastapi-react-admin
 再附上在线演示地址：
 
 ```
-在线演示：https://fra.wubunan.com （admin / 123456）
+在线演示：https://fra.qihanglabs.com （admin / 123456）
 ```
 
 ## OSChina 软件收录
@@ -123,7 +123,7 @@ GitHub：https://github.com/yile2020/fastapi-react-admin
 - **开发语言**：Python、TypeScript
 - **授权协议**：MIT
 - **操作系统**：跨平台
-- **官网 / 文档**：https://fra.wubunan.com/docs/
+- **官网 / 文档**：https://fra.qihanglabs.com/docs/
 - **源码**：https://github.com/yile2020/fastapi-react-admin ，Gitee 镜像 https://gitee.com/iskr/fastapi-react-admin
-- **介绍**：用 HelloGitHub 那份「项目描述」+「亮点」，末尾附在线演示 https://fra.wubunan.com （admin / 123456）
+- **介绍**：用 HelloGitHub 那份「项目描述」+「亮点」，末尾附在线演示 https://fra.qihanglabs.com （admin / 123456）
 - 每次发新版，在 OSChina 软件页发一条更新

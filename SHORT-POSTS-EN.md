@@ -21,7 +21,7 @@ I kept rebuilding users / roles / menus / approvals for every internal tool, so 
 
 - GitHub: https://github.com/yile2020/fastapi-react-admin
 - Docs: https://yile2020.github.io/fastapi-react-admin/en/
-- Live demo: https://fra.wubunan.com (admin / 123456, public instance). The seed data is in Chinese; switch the UI to English from the language menu on the sign-in page.
+- Live demo: https://fra.qihanglabs.com (admin / 123456, public instance). The seed data is in Chinese; switch the UI to English from the language menu on the sign-in page.
 
 **Backend side, since this is r/FastAPI:**
 
@@ -67,7 +67,7 @@ What might be interesting:
 - The AI assistant can only call the endpoints the signed-in user can call, with the same checks. Writes are previewed and need the user's confirmation, and every call is audited.
 - Tests hit a real database and browser: 1400+ backend, 150+ Playwright. CI runs the backend suite on PostgreSQL and SQL Server.
 
-Demo: https://fra.wubunan.com (admin / 123456). It's a public instance with Chinese seed data; the UI switches to English from the language menu. The demo has no LLM key, so the AI assistant won't answer there.
+Demo: https://fra.qihanglabs.com (admin / 123456). It's a public instance with Chinese seed data; the UI switches to English from the language menu. The demo has no LLM key, so the AI assistant won't answer there.
 
 It's 1.0 and MIT. I'd appreciate criticism of the permission model and the tab approach.
 ```

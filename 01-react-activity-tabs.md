@@ -249,6 +249,6 @@ function TabFrame({ … }) {
 | 全局 DOM 查询限定在 `[data-visible="true"]` 或 `[data-tab]` 内 | 命中后台页签，或测出 0 宽 |
 | URL 驱动的浮层挂进本页签根节点 | 后台抽屉挡住前台点击 |
 
-文中代码摘自我的开源项目 [fastapi-react-admin](https://github.com/yile2020/fastapi-react-admin)，示例省略了业务细节。完整实现在 [tab-outlet.tsx](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/shell/tab-outlet.tsx)，浮层离开与保活的回归测试见 `overlay-leave.spec.ts`、`workflow.spec.ts` 和 `notice-reach.spec.ts`。项目的[系统介绍](https://juejin.cn/post/7703586144182321186)已发布，也可以在[在线演示](https://fra.wubunan.com)（`admin` / `123456`）里多开几个页签试试。
+文中代码摘自我的开源项目 [fastapi-react-admin](https://github.com/yile2020/fastapi-react-admin)，示例省略了业务细节。完整实现在 [tab-outlet.tsx](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/shell/tab-outlet.tsx)，浮层离开与保活的回归测试见 `overlay-leave.spec.ts`、`workflow.spec.ts` 和 `notice-reach.spec.ts`。项目的[系统介绍](https://juejin.cn/post/7703586144182321186)已发布，也可以在[在线演示](https://fra.qihanglabs.com)（`admin` / `123456`）里多开几个页签试试。
 
 你们的 React 项目里，多页签是怎么做的？有没有踩过别的坑？欢迎评论区聊聊。

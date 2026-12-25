@@ -4,7 +4,7 @@
 
 | 站点 | 地址 | 给谁 | sitemap |
 |---|---|---|---|
-| 国内 | https://fra.wubunan.com/docs/ | 百度（主推） | `https://fra.wubunan.com/docs/sitemap-0.xml` |
+| 国内 | https://fra.qihanglabs.com/docs/ | 百度（主推） | `https://fra.qihanglabs.com/docs/sitemap-0.xml` |
 | 海外 | https://yile2020.github.io/fastapi-react-admin/ | Google、Bing | `https://yile2020.github.io/fastapi-react-admin/sitemap-index.xml` |
 
 两份都是中文在根路径、英文在 `/en/`。每页的 canonical 指向自己那份，不会被当成重复内容。
@@ -33,12 +33,15 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
 
 ### 百度搜索资源平台 https://ziyuan.baidu.com
 
+> 2026-12-25：演示站和国内文档站换到 `fra.qihanglabs.com`，旧站已停。下面带 `wubunan.com` 的是当时在旧域名上做过的记录，保留原样；
+> 新域名还没有在百度做过添加站点和验证。
+
 - [x] 添加站点 `https://fra.wubunan.com`，HTML 标签验证（2026-11-02）
 - [x] （2026-12-03 更正：**主体备案号早已填好** —— 百度「站点属性」里显示「主体备案号：已填写」，工信部查 `wubunan.com` 也有个人备案；11/19 那次只是在普通收录页上没找到入口，就误记成了没填。备案号是公开信息，但它关联到个人，不写进这个公开仓库，要用去工信部查）「资源提交 → 普通收录 → sitemap」下面点「去填写」，填 `wubunan.com` 的**主体备案号**（`X ICP备xxxxxxxx号`，不带 `-1`）。
       备案号在腾讯云控制台 https://console.cloud.tencent.com/beian 「我的备案」里，或者 https://beian.miit.gov.cn 查 `wubunan.com`
 - [ ] 隔几天回来看「今日提交上限」（2026-11-21 复看：上限、存量上限仍是 0）。不是 0 了就提交：
       ```
-      https://fra.wubunan.com/docs/sitemap-0.xml
+      https://fra.qihanglabs.com/docs/sitemap-0.xml
       ```
       ⚠️ **不要提交 `sitemap-index.xml`**：百度不再支持索引型 sitemap，提交了也不抓
       （[百度搜索学堂：普通收录](https://ziyuan.baidu.com/college/courseinfo?id=267&page=2)）
@@ -133,7 +136,7 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
   搜索资源平台、小程序、百家号是统一账号，注册的主体会通到百家号。关联后回普通收录页看额度有没有放开（页面说明是「有机会」，不保证）
 - **GitHub Pages 那个地址加不进百度（12/03 实测）**：在资源平台「添加网站」填 `https://yile2020.github.io`，提示
   「该主域可添加站点数量超过限制，无法添加更多站点」—— 百度把 `github.io` 当成一个主域，别人加满了，跟验证文件无关。
-  所以百度只能走国内那份 `fra.wubunan.com/docs/`，不用再为 GitHub 那份建 `yile2020.github.io` 仓库
+  所以百度只能走国内那份 `fra.qihanglabs.com/docs/`，不用再为 GitHub 那份建 `yile2020.github.io` 仓库
 - **服务器上的国内文档站 12/03 已更新**：原来停在 11/19（60 个网址），重新拉了 `docs-site.tar.gz`，现在线上 sitemap 是 **64 个网址**，和 GitHub Pages 那份一致；旧版本在 `docs.old`。服务器出境单连接很慢（单连接十几分钟只下了 2.8M），改成 16 段并发 + 重试才下完，脚本在服务器 `/root/docs-fetch.sh`
 - **Bing 比 Google 先动**：sitemap 在 Bing 是 Success，已经收了至少 5 页
 - Google 搜 `fastapi react admin`，第 1 名是一个同名的别人的仓库（`googlb/fastapi-react-admin`，1 星）；第 2 名是我们的系统介绍文章（标题「一个FastAPI + React 19 的中后台底座是怎么搭起来的」，是哪个平台的那份没核对）；GitHub 仓库和文档站都不在第一页，第一页上还有 zread（还是旧名 `yilecoding`）和几个聚合站
@@ -142,10 +145,10 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
 
 | 东西 | 位置 | 删了会怎样 |
 |---|---|---|
-| 百度验证 meta | 服务器 `/www/server/panel/vhost/nginx/extension/fra.wubunan.com/baidu-verify.conf`（只给首页 `/` 插一行 meta，不进仓库：别人 fork 不该带着我们的验证码） | 百度定期复查，验证失效 |
+| 百度验证 meta | 原来加在旧服务器的 nginx 里（不进仓库：别人 fork 不该带着我们的验证码），随旧站停用失效 | 新域名要上百度得重新验证 |
 | Google 验证文件 | 仓库 `main` 的 `apps/docs/public/google354ce5fed9937af4.html`（#208） | 同上 |
-| 文档站的 nginx 配置 | 同目录的 `docs.conf`：`/docs/` 静态文件 + 只放行 `/docs/` 的 robots.txt | 国内文档站 404 |
-| 文档站文件 | 服务器 `/www/wwwroot/fra.wubunan.com/docs/`（上一版在 `docs.old`，回滚就换回来） | —— |
+| 文档站的服务器配置 | 演示站部署目录里的 Caddyfile：`/docs/` 静态文件 + 只放行 `/docs/` 的 robots.txt | 国内文档站 404 |
+| 文档站文件 | 演示站部署目录 `/srv/fra-demo/infra/docs/`（布局见 `main` 的 `deploy/DEMO.md`） | 同上，重新拉包即可 |
 
-**文档更新后**：GitHub Pages 那份合进 `main` 自动更新；服务器那份要重新拉包，命令在 `main` 的 `apps/docs/AGENTS.md`，或者直接让 Claude 拉。
-想自动化可以在宝塔加一个每天跑一次的计划任务（还没加）。
+**文档更新后**：GitHub Pages 那份合进 `main` 自动更新；服务器那份要重新拉包，做法见 `main` 的 `apps/docs/AGENTS.md`，或者直接让 Claude 拉。
+还没有定时任务。
