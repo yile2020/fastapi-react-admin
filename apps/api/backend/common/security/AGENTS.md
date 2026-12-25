@@ -408,3 +408,19 @@ HTTP 接口 403、前端按钮隐藏（`can()` 的码表里是 `' sys:b'`），�
 **实测证据**（2026-12-25，PostgreSQL 私有库）：`security/test_role_grant_rules.py`（真实登录 + HTTP）、`plugin/mcp/tests/test_ai_role_grant_rules.py`（预演 / 执行各一遍）、
 `security/test_data_scopes_exceed.py`。变异：「且」规则不比 / 不管的表当没事 / 停用的菜单也算自己有，各自当场红。
 比较函数另外拿真实过滤器穷举过一次：8 条规则的 65536 种「操作人 × 角色」组合，判「不宽」的没有一例多看到行。
+
+### 权限本身的定义只许超管改（`menu_service` · `data_rule_service` · `data_scope_service`）
+
+菜单上的权限码、数据规则、数据范围被很多角色共用，改一处所有挂着它的角色一起变，按「操作人自己有没有」判不出来，所以一律只许超管：
+
+- **菜单只管三个字段：`perms` / `status` / `parent_id`**（`_changes_permissions`）。权限判定只读 `perms` 和生效状态，生效状态由自己和每一级上级的
+  `status` 算出来；`type` / `display` / `path` 都不参与。🔴 **给判定加新的依据字段时，这里要跟着加**
+- **比值有没有变，不比请求里带没带**：表单总是整张提交。权限码按集合比，否则库里带空格的老数据谁都存不了
+- **停用、删除也会放宽**：数据范围或规则没了，剩下的规则不管那张表，那张表就不过滤
+- **删菜单不收**：有下级时删不掉（409），没有下级的删掉只会少权限码
+
+系统自己写菜单的流程（迁移 `utils/data_migration.py`、种子 SQL、插件自带的 SQL）直接写表，不经过这些 service；插件安装接口本来就是 `DependsSuperUser`。
+
+**实测证据**（2026-12-25，PostgreSQL 私有库）：上面列出的每一种改动，非超管都返回 403，权限码、看得见的用户数和库里的定义都不变；
+超管照常能改；改 `type`、删菜单不会让权限码变多。
+用例 `app/admin/tests/security/test_permission_definition_rules.py`、`plugin/mcp/tests/test_ai_menu_definition_rules.py`。

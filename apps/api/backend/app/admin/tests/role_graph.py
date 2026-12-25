@@ -13,6 +13,7 @@ import bcrypt
 from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
+from backend.app.admin.crud.crud_menu import menu_dataset
 from backend.app.admin.model import (
     DataRule,
     DataScope,
@@ -26,6 +27,7 @@ from backend.app.admin.model import (
     user_role,
 )
 from backend.app.admin.utils.password_security import get_hash_password
+from backend.common.enums import MenuType
 from backend.common.enums import RoleDataRuleExpressionType as Expr
 from backend.common.enums import RoleDataRuleOperatorType as Op
 from backend.database.db import create_database_async_engine, get_database_url
@@ -46,6 +48,22 @@ OPERATOR_PERMS = (
 )
 #: 分级管理员没有的权限码
 EXTRA_PERM = 'sys:user:del'
+#: 改「权限本身怎么定义」的权限码（菜单、数据规则、数据范围）。默认谁都没有，用例里用 `grant` 授给角色
+DEFINITION_PERMS = (
+    'sys:menu:list',
+    'sys:menu:add',
+    'sys:menu:edit',
+    'sys:menu:del',
+    'data:rule:list',
+    'data:rule:add',
+    'data:rule:edit',
+    'data:rule:del',
+    'data:scope:list',
+    'data:scope:add',
+    'data:scope:edit',
+    'data:scope:del',
+    'data:scope:rule:edit',
+)
 
 
 class RoleGraph:
@@ -58,7 +76,10 @@ class RoleGraph:
         self.scope: dict[str, int] = {}
         self.role: dict[str, int] = {}
         self.user: dict[str, int] = {}
+        #: 权限码 → 种子菜单里的按钮
         self.menu: dict[str, int] = {}
+        #: `add_menu` 建的菜单，名字 → ID
+        self.own_menu: dict[str, int] = {}
         #: `OPERATOR_PERMS` 那些按钮的全部上级菜单
         self.ancestors: set[int] = set()
 
@@ -212,6 +233,51 @@ class RoleGraph:
             await self.link(conn, user_role, user_id=pk, role_id=self.role[role])
         return pk
 
+    async def grant(self, conn: AsyncConnection, role: str, perms: Any) -> None:
+        """把种子菜单里带这些权限码的按钮授给角色"""
+        for perm in perms:
+            pk = (await conn.execute(select(Menu.id).where(Menu.perms == perm, Menu.deleted == 0))).scalars().first()
+            assert pk is not None, f'前置：种子菜单里要有 {perm}'
+            await self.link(conn, role_menu, role_id=self.role[role], menu_id=pk)
+
+    async def add_menu(
+        self,
+        conn: AsyncConnection,
+        key: str,
+        *,
+        type: MenuType,
+        perms: str | None = None,
+        parent: str | None = None,
+        status: int = 1,
+        role: str | None = None,
+    ) -> int:
+        """新建一个只属于这次用例的菜单，可以顺手授给一个角色；种子菜单别的用例也在读，不改它们"""
+        pk = self.own_menu[key] = snowflake.generate()
+        await conn.execute(
+            insert(Menu).values(
+                id=pk,
+                title=self.role_name(key),
+                name=f'RG{self.run}{key}',
+                path=None if type == MenuType.button else f'/rg/{self.run}/{key}'.lower(),
+                sort=0,
+                icon=None,
+                type=int(type),
+                perms=perms,
+                status=status,
+                display=0 if type == MenuType.button else 1,
+                link=None,
+                remark=None,
+                parent_id=self.own_menu[parent] if parent else None,
+                deleted=0,
+                deleted_time=None,
+                created_time=timezone.now(),
+                updated_time=None,
+            )
+        )
+        if role:
+            await self.link(conn, role_menu, role_id=self.role[role], menu_id=pk)
+        return pk
+
     @staticmethod
     async def link(conn: AsyncConnection, table: Any, **values: int) -> None:
         await conn.execute(insert(table).values(id=snowflake.generate(), **values))
@@ -220,21 +286,23 @@ class RoleGraph:
         engine = create_database_async_engine(get_database_url(unittest=True))
         try:
             async with engine.begin() as conn:
-                # 用例里经接口新建的角色也带同一个前缀
+                # 用例里经接口新建的角色 / 菜单 / 数据规则 / 数据范围也带同一个前缀
                 role_ids = select(Role.id).where(Role.name.like(f'RG{self.run}%'))
                 for table, column in ((user_role, 'role_id'), (role_menu, 'role_id'), (role_data_scope, 'role_id')):
                     await conn.execute(delete(table).where(table.c[column].in_(role_ids)))
                 await conn.execute(delete(user_role).where(user_role.c.user_id.in_(self.user.values())))
                 await conn.execute(delete(Role).where(Role.name.like(f'RG{self.run}%')))
-                await conn.execute(
-                    delete(data_scope_rule).where(data_scope_rule.c.data_scope_id.in_(self.scope.values()))
-                )
-                await conn.execute(delete(DataScope).where(DataScope.id.in_(self.scope.values())))
-                await conn.execute(delete(DataRule).where(DataRule.id.in_(self.rule.values())))
+                await conn.execute(delete(Menu).where(Menu.title.like(f'RG{self.run}%')))
+                scope_ids = select(DataScope.id).where(DataScope.name.like(f'RG{self.run}%'))
+                await conn.execute(delete(data_scope_rule).where(data_scope_rule.c.data_scope_id.in_(scope_ids)))
+                await conn.execute(delete(DataScope).where(DataScope.name.like(f'RG{self.run}%')))
+                await conn.execute(delete(DataRule).where(DataRule.name.like(f'RG{self.run}%')))
                 await conn.execute(delete(User).where(User.id.in_(self.user.values())))
                 await conn.execute(delete(Dept).where(Dept.id.in_(self.dept.values())))
         finally:
             await engine.dispose()
+            # 菜单是直接写库删的，进程内的菜单缓存不知道
+            menu_dataset.invalidate_now()
 
     # ── 读库核对（期望值从库里取，不从别的接口取）──
 
@@ -255,6 +323,27 @@ class RoleGraph:
 
     async def scopes_of(self, role: str) -> set[int]:
         stmt = select(role_data_scope.c.data_scope_id).where(role_data_scope.c.role_id == self.role[role])
+        return await self._scalars(stmt)
+
+    async def row(self, model: Any, pk: int, *columns: str) -> tuple[Any, ...]:
+        """一行里的几列；这一行已经不在了就是空元组"""
+        engine = create_database_async_engine(get_database_url(unittest=True))
+        try:
+            async with engine.connect() as conn:
+                stmt = select(*(getattr(model, c) for c in columns)).where(model.id == pk)
+                return tuple((await conn.execute(stmt)).one_or_none() or ())
+        finally:
+            await engine.dispose()
+
+    async def definition_names(self) -> set[str]:
+        """这次用例名下的菜单、数据规则、数据范围（看有没有多建出来）"""
+        names: set[str] = set()
+        for column in (Menu.title, DataRule.name, DataScope.name):
+            names |= await self._scalars(select(column).where(column.like(f'RG{self.run}%')))
+        return names
+
+    async def rules_of(self, scope: str) -> set[int]:
+        stmt = select(data_scope_rule.c.data_rule_id).where(data_scope_rule.c.data_scope_id == self.scope[scope])
         return await self._scalars(stmt)
 
     async def role_row(self, role: str) -> tuple[Any, ...]:

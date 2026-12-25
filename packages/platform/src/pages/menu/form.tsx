@@ -21,6 +21,7 @@ import { Switch } from '@admin/ui/components/switch'
 
 import { ApiError } from '../../api-client/errors'
 import { embeddedUrl, httpUrl } from '../../desktop/http-url'
+import { usePerm } from '../../auth/use-perm'
 import { usePlatform } from '../../shell/platform-context'
 import { useFieldError } from '../_shared/form-error'
 import { FormField, FormSection } from '../_shared/form-fields'
@@ -88,6 +89,10 @@ export function MenuFormSheet({
   const { t } = useTranslation()
   const fe = useFieldError()
   const isEdit = editing !== null
+  // 权限标识、状态、上级菜单决定谁有什么权限码，后端只许超管改；新建时只有「带权限标识」这一项要超管。
+  // 按钮必须有权限标识，所以不是超管就不列这个类型（正在编辑的就是按钮时除外）
+  const { isSuperuser } = usePerm()
+  const superHint = isSuperuser ? undefined : t('只有超级管理员能设置')
   const create = useCreateMenu()
   const update = useUpdateMenu()
   const [err, setErr] = React.useState<string | null>(null)
@@ -209,7 +214,9 @@ export function MenuFormSheet({
                       onValueChange={(v) => form.setValue('type', Number(v), { shouldValidate: true })}>
                 <SelectTrigger className="w-full" data-testid="m-type"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(MENU_TYPE_ITEMS).map(([v, l]) => <SelectItem key={v} value={v}>{t(l)}</SelectItem>)}
+                  {Object.entries(MENU_TYPE_ITEMS)
+                    .filter(([v]) => isSuperuser || Number(v) !== MENU_TYPE.BUTTON || editing?.type === MENU_TYPE.BUTTON)
+                    .map(([v, l]) => <SelectItem key={v} value={v}>{t(l)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </FormField>
@@ -232,8 +239,9 @@ export function MenuFormSheet({
             </div>
 
             {/* 菜单可以有几十上百个 —— 用 Combobox 而不是 Select，否则只能瞎滚 */}
-            <FormField label={t("上级菜单")}>
+            <FormField label={t("上级菜单")} hint={isEdit ? superHint : undefined}>
               <Combobox
+                disabled={isEdit && !isSuperuser}
                 value={form.watch('parent_id') || ROOT}
                 onValueChange={(v) => form.setValue('parent_id', v ?? undefined, { shouldValidate: true })}
                 options={parentOptions}
@@ -301,8 +309,9 @@ export function MenuFormSheet({
               label={t("权限标识")}
               error={fe(errs.perms?.message)}
               required={isButton}
+              hint={superHint}
             >
-              <Input {...form.register('perms')} data-testid="m-perms" autoComplete="off"
+              <Input {...form.register('perms')} data-testid="m-perms" autoComplete="off" disabled={!isSuperuser}
                      placeholder={t("如 order:record:add")} />
               <p className="text-xs text-muted-foreground">
                 <Trans
@@ -332,9 +341,9 @@ export function MenuFormSheet({
               {/* 停用目录 / 页面 = 整棵关掉（后端按上级算，#143），和下面「在侧边栏显示」不是一回事 */}
               <FormField
                 label={t("状态")} required
-                hint={isButton ? t('停用后这个权限码对所有角色失效') : t('停用会连同全部下级一起关掉：不再显示，下级的权限一并失效')}
+                hint={isEdit && superHint ? superHint : isButton ? t('停用后这个权限码对所有角色失效') : t('停用会连同全部下级一起关掉：不再显示，下级的权限一并失效')}
               >
-                <Select value={String(form.watch('status'))} items={statusItems}
+                <Select value={String(form.watch('status'))} items={statusItems} disabled={isEdit && !isSuperuser}
                         onValueChange={(v) => form.setValue('status', Number(v), { shouldValidate: true })}>
                   <SelectTrigger className="w-full" data-testid="m-status"><SelectValue /></SelectTrigger>
                   <SelectContent>

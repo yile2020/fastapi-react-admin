@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Path, Query, Request
 
 from backend.app.admin.schema.data_scope import (
     CreateDataScopeParam,
@@ -91,8 +91,10 @@ async def get_data_scopes_paginated(
         DependsRBAC,
     ],
 )
-async def create_data_scope(db: CurrentSessionTransaction, obj: CreateDataScopeParam) -> ResponseModel:
-    await data_scope_service.create(db=db, obj=obj)
+async def create_data_scope(
+    request: Request, db: CurrentSessionTransaction, obj: CreateDataScopeParam
+) -> ResponseModel:
+    await data_scope_service.create(db=db, obj=obj, operator=request.user)
     return response_base.success()
 
 
@@ -105,12 +107,15 @@ async def create_data_scope(db: CurrentSessionTransaction, obj: CreateDataScopeP
     ],
 )
 async def update_data_scope(
+    request: Request,
     db: CurrentSessionTransaction,
     background_tasks: BackgroundTasks,
     pk: Annotated[int, Path(description='数据范围 ID')],
     obj: UpdateDataScopeParam,
 ) -> ResponseModel:
-    count = await data_scope_service.update(db=db, background_tasks=background_tasks, pk=pk, obj=obj)
+    count = await data_scope_service.update(
+        db=db, background_tasks=background_tasks, pk=pk, obj=obj, operator=request.user
+    )
     if count > 0:
         return response_base.success()
     return response_base.fail()
@@ -125,13 +130,16 @@ async def update_data_scope(
     ],
 )
 async def update_data_scope_rules(
+    request: Request,
     db: CurrentSessionTransaction,
     background_tasks: BackgroundTasks,
     pk: Annotated[int, Path(description='数据范围 ID')],
     rule_ids: UpdateDataScopeRuleParam,
 ) -> ResponseModel:
     # 返回值是「写了几条关联」，不是成败 —— 把规则清空（rules=[]）时它就是 0，那是合法保存
-    await data_scope_service.update_data_scope_rule(db=db, background_tasks=background_tasks, pk=pk, rule_ids=rule_ids)
+    await data_scope_service.update_data_scope_rule(
+        db=db, background_tasks=background_tasks, pk=pk, rule_ids=rule_ids, operator=request.user
+    )
     return response_base.success()
 
 
@@ -144,9 +152,9 @@ async def update_data_scope_rules(
     ],
 )
 async def delete_data_scopes(
-    db: CurrentSessionTransaction, background_tasks: BackgroundTasks, obj: DeleteDataScopeParam
+    request: Request, db: CurrentSessionTransaction, background_tasks: BackgroundTasks, obj: DeleteDataScopeParam
 ) -> ResponseModel:
-    count = await data_scope_service.delete(db=db, background_tasks=background_tasks, obj=obj)
+    count = await data_scope_service.delete(db=db, background_tasks=background_tasks, obj=obj, operator=request.user)
     if count > 0:
         return response_base.success()
     return response_base.fail()

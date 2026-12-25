@@ -46,6 +46,7 @@ error:
     value_type_mismatch: Value does not match the column type
   data_scope:
     already_exists: Data scope already exists
+    definition_superuser_only: Only a superuser can add, change or delete data rules and data scopes
     not_found: Data scope does not exist
   demo:
     forbidden: This operation is disabled in the demo environment
@@ -133,6 +134,7 @@ error:
     has_children: This menu has sub-menus and cannot be deleted
     not_found: Menu does not exist
     parent_not_found: Parent menu does not exist
+    permission_fields_superuser_only: Only a superuser can change the permission code, status or parent of a menu, or create a menu with a permission code
     title_exists: Menu title already exists
   mfa:
     already_enabled: Two-factor authentication is already on

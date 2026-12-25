@@ -194,7 +194,9 @@ def test_updating_a_menu_does_not_hold_the_menu_row_while_waiting_on_role_menus(
         client,
         _race,
         insert(role_menu).values(role_id=ctx['role'], menu_id=ctx['menu']),
-        lambda db: menu_service.update(db=db, background_tasks=BackgroundTasks(), pk=ctx['menu'], obj=obj),
+        lambda db: menu_service.update(
+            db=db, background_tasks=BackgroundTasks(), pk=ctx['menu'], obj=obj, operator=SUPERUSER
+        ),
         select(Menu.title).where(Menu.id == ctx['menu']),
     )
     assert seen.startswith(PREFIX) and seen != f'{PREFIX}改', '读到的是 B 改之前的菜单（B 还没写）'

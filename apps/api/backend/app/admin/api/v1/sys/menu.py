@@ -59,8 +59,8 @@ async def get_menu_tree(
         DependsRBAC,
     ],
 )
-async def create_menu(db: CurrentSessionTransaction, obj: CreateMenuParam) -> ResponseModel:
-    await menu_service.create(db=db, obj=obj)
+async def create_menu(request: Request, db: CurrentSessionTransaction, obj: CreateMenuParam) -> ResponseModel:
+    await menu_service.create(db=db, obj=obj, operator=request.user)
     return response_base.success()
 
 
@@ -73,12 +73,13 @@ async def create_menu(db: CurrentSessionTransaction, obj: CreateMenuParam) -> Re
     ],
 )
 async def update_menu(
+    request: Request,
     db: CurrentSessionTransaction,
     background_tasks: BackgroundTasks,
     pk: Annotated[int, Path(description='菜单 ID')],
     obj: UpdateMenuParam,
 ) -> ResponseModel:
-    count = await menu_service.update(db=db, background_tasks=background_tasks, pk=pk, obj=obj)
+    count = await menu_service.update(db=db, background_tasks=background_tasks, pk=pk, obj=obj, operator=request.user)
     if count > 0:
         return response_base.success()
     return response_base.fail()

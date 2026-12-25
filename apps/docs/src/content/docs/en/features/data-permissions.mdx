@@ -25,10 +25,10 @@ This page first walks through "own department only" with the seed data, then cov
 
 | Screen | Path | Permission code | What it does |
 |---|---|---|---|
-| **System → Data permissions** | `/system/data-permission` | Scopes: `data:scope:list` · `add` · `edit` · `del`, changing which rules a scope holds `data:scope:rule:edit`; rules: `data:rule:list` · `add` · `edit` · `del` | Data scopes on the left, the rules of the selected scope on the right |
+| **System → Data permissions** | `/system/data-permission` | View scopes `data:scope:list`, view rules `data:rule:list`. Adding, editing and deleting scopes and rules, and changing which rules a scope holds, are **superuser only** | Data scopes on the left, the rules of the selected scope on the right |
 | **System → Roles → Data scopes** | `/system/role` | View `sys:role:list`, change `sys:role:scope:edit` | Bind data scopes to a role; the role form also has an **Enable data-scope filtering** switch, and off means the role is not limited by data scopes (for a head-office role, say) |
 
-Opening the Data permissions page requires `data:scope:list`.
+Opening the Data permissions page requires `data:scope:list`. One scope can be bound to several roles, so changing it or its rules changes what all of those roles can see. That is why writes on this page are not granted by permission code.
 
 ## Quick start
 

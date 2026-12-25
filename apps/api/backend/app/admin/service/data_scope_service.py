@@ -13,6 +13,7 @@ from backend.app.admin.schema.data_scope import (
     UpdateDataScopeParam,
     UpdateDataScopeRuleParam,
 )
+from backend.app.admin.schema.user import GetUserInfoWithRelationDetail
 from backend.app.admin.utils.cache import user_cache_manager
 from backend.common.exception import errors
 from backend.common.i18n import t
@@ -20,7 +21,17 @@ from backend.common.pagination import paging_data
 
 
 class DataScopeService:
-    """数据范围服务类"""
+    """数据范围服务类
+
+    🔴 增、改、删、换规则**只有超管能做**，写方法必须传 `operator`（操作人的用户快照）：
+    一个范围挂在多个角色上，改它就是同时改这些角色看得到什么；停用或删掉一个范围也可能让人看到更多
+    （剩下的规则不管那张表，那张表就不过滤）。
+    """
+
+    @staticmethod
+    def _check_operator(operator: GetUserInfoWithRelationDetail) -> None:
+        if not operator.is_superuser:
+            raise errors.ForbiddenError(msg=t('error.data_scope.definition_superuser_only'))
 
     @staticmethod
     async def get(*, db: AsyncSession, pk: int) -> DataScope:
@@ -77,22 +88,32 @@ class DataScopeService:
         data_scope_select = await data_scope_dao.get_select(name, status)
         return await paging_data(db, data_scope_select)
 
-    @staticmethod
-    async def create(*, db: AsyncSession, obj: CreateDataScopeParam) -> None:
+    async def create(
+        self, *, db: AsyncSession, obj: CreateDataScopeParam, operator: GetUserInfoWithRelationDetail
+    ) -> None:
         """
         创建数据范围
 
         :param db: 数据库会话
         :param obj: 数据范围参数
+        :param operator: 操作人
         :return:
         """
+        self._check_operator(operator)
         data_scope = await data_scope_dao.get_by_name(db, obj.name)
         if data_scope:
             raise errors.ConflictError(msg=t('error.data_scope.already_exists'))
         await data_scope_dao.create(db, obj)
 
-    @staticmethod
-    async def update(*, db: AsyncSession, background_tasks: BackgroundTasks, pk: int, obj: UpdateDataScopeParam) -> int:
+    async def update(
+        self,
+        *,
+        db: AsyncSession,
+        background_tasks: BackgroundTasks,
+        pk: int,
+        obj: UpdateDataScopeParam,
+        operator: GetUserInfoWithRelationDetail,
+    ) -> int:
         """
         更新数据范围
 
@@ -100,8 +121,10 @@ class DataScopeService:
         :param background_tasks: FastAPI 后台任务
         :param pk: 范围 ID
         :param obj: 数据范围更新参数
+        :param operator: 操作人
         :return:
         """
+        self._check_operator(operator)
         data_scope = await data_scope_dao.get(db, pk)
         if not data_scope:
             raise errors.NotFoundError(msg=t('error.data_scope.not_found'))
@@ -111,9 +134,14 @@ class DataScopeService:
         await user_cache_manager.clear_by_data_scope_id(db, background_tasks, [pk])
         return await data_scope_dao.update(db, pk, obj)
 
-    @staticmethod
     async def update_data_scope_rule(
-        *, db: AsyncSession, background_tasks: BackgroundTasks, pk: int, rule_ids: UpdateDataScopeRuleParam
+        self,
+        *,
+        db: AsyncSession,
+        background_tasks: BackgroundTasks,
+        pk: int,
+        rule_ids: UpdateDataScopeRuleParam,
+        operator: GetUserInfoWithRelationDetail,
     ) -> int:
         """
         更新数据范围规则
@@ -122,8 +150,10 @@ class DataScopeService:
         :param background_tasks: FastAPI 后台任务
         :param pk: 范围 ID
         :param rule_ids: 规则 ID 列表
+        :param operator: 操作人
         :return:
         """
+        self._check_operator(operator)
         data_scope = await data_scope_dao.get(db, pk)
         if not data_scope:
             raise errors.NotFoundError(msg=t('error.data_scope.not_found'))
@@ -135,16 +165,24 @@ class DataScopeService:
         await user_cache_manager.clear_by_data_scope_id(db, background_tasks, [pk])
         return await data_scope_dao.update_rules(db, pk, rule_ids)
 
-    @staticmethod
-    async def delete(*, db: AsyncSession, background_tasks: BackgroundTasks, obj: DeleteDataScopeParam) -> int:
+    async def delete(
+        self,
+        *,
+        db: AsyncSession,
+        background_tasks: BackgroundTasks,
+        obj: DeleteDataScopeParam,
+        operator: GetUserInfoWithRelationDetail,
+    ) -> int:
         """
         批量删除数据范围
 
         :param db: 数据库会话
         :param background_tasks: FastAPI 后台任务
         :param obj: 范围 ID 列表
+        :param operator: 操作人
         :return:
         """
+        self._check_operator(operator)
         # 🔴 先查要清哪些人、再写（#472）：见 `user_cache_manager` 类注释「锁顺序」那段
         await user_cache_manager.clear_by_data_scope_id(db, background_tasks, obj.pks)
         return await data_scope_dao.delete(db, obj.pks)

@@ -28,7 +28,7 @@ This page first builds a working account from scratch, then shows how a request 
 | **System → Users** | `/system/user` | `sys:user:list` | View `sys:user:list` · export `sys:user:export`. Create, edit, change permissions, reset password, reset two-factor and import are **superuser only** |
 | **System → Roles** | `/system/role` | `sys:role:list` | View `sys:role:list` · edit and add / remove members `sys:role:edit` · change permissions `sys:role:menu:edit` · change data scopes `sys:role:scope:edit` · delete `sys:role:del` |
 | **System → Departments** | `/system/dept` | `sys:dept:list` | View `sys:dept:list` · edit `edit` · delete `del` · import `sys:dept:import` · export `sys:dept:export` |
-| **System → Menus** | `/system/menu` | `sys:menu:list` | View `sys:menu:list` · edit `edit` · delete `del` |
+| **System → Menus** | `/system/menu` | `sys:menu:list` | View `sys:menu:list` · add `add` · edit `edit` · delete `del`. **Only a superuser** can change the permission code, status or parent of a menu, or create a menu with a permission code (that includes every button) |
 
 The "needed to open the page" column is the code the frontend route guard checks — each page's **query** code. A role with the menu ticked but not its query button is redirected to 403. Superusers skip route guards.
 
@@ -100,8 +100,9 @@ Grant `sys:role:*` to someone who is not a superuser and they can manage part of
 - **Themselves**: they cannot add themselves to a role or remove themselves from one, and cannot edit, disable or delete a role they hold, or change its permissions or data scopes. They can add other people to a role they hold.
 - **Members**: only users inside their own data scope can be added or removed; anyone outside it gives the same "User does not exist" as an account that is not there. The roles of a superuser cannot be changed.
 - **Batches**: when several users or roles are selected and one of them does not qualify, nothing is changed.
+- **What a permission means**: only a superuser can change the permission code, status and parent of a menu, and the data rules and data scopes themselves. The title, icon and order of a menu still follow `sys:menu:edit`, and deleting a menu follows `sys:menu:del`.
 
-The role tools in [MCP access](/en/features/ai-assistant/) follow the same rules and refuse at the preview step.
+The role and menu tools in [MCP access](/en/features/ai-assistant/) follow the same rules and refuse at the preview step.
 
 ## Applying permission changes
 
@@ -214,7 +215,7 @@ Fix: move its people elsewhere and delete or move its sub-departments first.
 ## Source code
 
 - Endpoints: [`api/v1/sys/user.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/user.py) · [`role.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/role.py) · [`dept.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/dept.py) · [`menu.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/menu.py)
-- Delegated administration checks: the `check_*` methods in [`role_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/role_service.py)
+- Delegated administration checks: the `check_*` methods in [`role_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/role_service.py) and [`menu_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/menu_service.py)
 - Permission checks: [`common/security/rbac.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/common/security/rbac.py) · permission cache invalidation [`app/admin/utils/cache.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/utils/cache.py)
 - Frontend: [`pages/user/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/user) · [`pages/role/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/role) (matrix in `perm-matrix.tsx` / `perm-tree.ts`) · [`pages/dept/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/dept) · [`pages/menu/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/menu) (dead-link rule in `dead-link.ts`, explained in [`AGENTS.md`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/pages/menu/AGENTS.md)) · sidebar [`shell/sidebar/use-sidebar.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/shell/sidebar/use-sidebar.ts) · route guards [`auth/guards.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/auth/guards.ts)
 

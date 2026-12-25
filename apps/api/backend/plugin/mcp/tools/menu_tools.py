@@ -105,6 +105,7 @@ def _create_param(
 
 async def _preview_create(
     db: AsyncSession,
+    ctx: RunContext,
     title: str,
     type: str,
     parent_id: str | None = None,
@@ -116,7 +117,7 @@ async def _preview_create(
     name: str | None = None,
 ) -> str:
     obj = _create_param(title, type, parent_id, path, perms, link, icon, sort, name)
-    parent = await menu_service.check_create(db=db, obj=obj)
+    parent = await menu_service.check_create(db=db, obj=obj, operator=ctx.user)
     where = f'「{parent.title}」下' if parent else '顶级'
     kind = _TYPE_NAMES[obj.type]
     if obj.type == MenuType.button:
@@ -137,6 +138,7 @@ async def _preview_create(
         'button 按钮（只提供权限标识 perms，如 sys:user:export）/ link 外链（link 填完整网址）。'
         '目录、菜单、外链要填 path（路由地址，以 / 开头）；按钮要填 perms。'
         f'parent_id 不传表示顶级。{_MENU_ID_HINT}。建好后要授给角色才有人看得到（role_update_menus）。'
+        '带权限标识的菜单（包括所有按钮）只有超级管理员能建。'
     ),
     domain='menu',
     perm='sys:menu:add',
@@ -145,6 +147,7 @@ async def _preview_create(
 )
 async def menu_create(
     db: AsyncSession,
+    ctx: RunContext,
     title: str,
     type: Literal['directory', 'menu', 'button', 'link'],
     parent_id: str | None = None,
@@ -156,7 +159,7 @@ async def menu_create(
     name: str | None = None,
 ) -> dict[str, Any]:
     obj = _create_param(title, type, parent_id, path, perms, link, icon, sort, name)
-    await menu_service.create(db=db, obj=obj)
+    await menu_service.create(db=db, obj=obj, operator=ctx.user)
     return {'title': obj.title, 'type': type, 'name': obj.name, 'path': obj.path, 'perms': obj.perms}
 
 
@@ -197,11 +200,11 @@ async def _affected(db: AsyncSession, menu: Menu) -> list[Menu]:
     return affected
 
 
-async def _preview_set_status(db: AsyncSession, menu_id: str, *, enabled: bool) -> str:
+async def _preview_set_status(db: AsyncSession, ctx: RunContext, menu_id: str, *, enabled: bool) -> str:
     menu, obj = await _status_param(db, menu_id, enabled=enabled)
     if menu.status == obj.status:
         raise ValueError(f'「{menu.title}」已经是{"启用" if enabled else "停用"}状态，不需要改')
-    await menu_service.check_update(db=db, pk=menu.id, obj=obj)
+    await menu_service.check_update(db=db, pk=menu.id, obj=obj, operator=ctx.user)
     affected = await _affected(db, menu)
     scope = f'「{menu.title}」' + (f'和它下面的 {len(affected) - 1} 项' if len(affected) > 1 else '')
     perms = sorted({p for m in affected for p in split_perms(m.perms)})
@@ -219,7 +222,7 @@ async def _preview_set_status(db: AsyncSession, menu_id: str, *, enabled: bool) 
     name='menu_set_status',
     description=(
         '启用或停用一个菜单项。停用按钮：它的权限码对所有角色失效；停用目录 / 页面：连同全部下级一起关掉 —— '
-        '侧边栏不再显示，下级按钮的权限码一并失效。上级停用着的菜单不能单独启停，工具会说明原因。'
+        '侧边栏不再显示，下级按钮的权限码一并失效。上级停用着的菜单不能单独启停，工具会说明原因。只有超级管理员能用。'
         f'enabled=true 启用，false 停用。{_MENU_ID_HINT}。'
     ),
     domain='menu',
@@ -230,6 +233,6 @@ async def _preview_set_status(db: AsyncSession, menu_id: str, *, enabled: bool) 
 async def menu_set_status(db: AsyncSession, ctx: RunContext, menu_id: str, *, enabled: bool) -> dict[str, Any]:
     menu, obj = await _status_param(db, menu_id, enabled=enabled)
     # 改菜单会清掉拥有它（和它的下级）的角色下所有人的用户缓存 —— service 里挂在 background_tasks 上
-    await menu_service.update(db=db, background_tasks=ctx.background_tasks, pk=menu.id, obj=obj)
+    await menu_service.update(db=db, background_tasks=ctx.background_tasks, pk=menu.id, obj=obj, operator=ctx.user)
     status = 'enabled' if enabled else 'disabled'
     return {'menu_id': menu_id, 'title': menu.title, 'perms': menu.perms, 'status': status}

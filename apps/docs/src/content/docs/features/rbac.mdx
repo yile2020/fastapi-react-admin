@@ -28,7 +28,7 @@ import { flows } from '../../../data/flows'
 | **系统管理 → 用户管理** | `/system/user` | `sys:user:list` | 查看 `sys:user:list` · 导出 `sys:user:export`。新建、编辑、改权限、重置密码、重置二次验证、导入**只给超级管理员** |
 | **系统管理 → 角色管理** | `/system/role` | `sys:role:list` | 查看 `sys:role:list` · 编辑与增删角色用户 `sys:role:edit` · 改功能权限 `sys:role:menu:edit` · 改数据范围 `sys:role:scope:edit` · 删除 `sys:role:del` |
 | **系统管理 → 部门管理** | `/system/dept` | `sys:dept:list` | 查看 `sys:dept:list` · 编辑 `edit` · 删除 `del` · 导入 `sys:dept:import` · 导出 `sys:dept:export` |
-| **系统管理 → 菜单管理** | `/system/menu` | `sys:menu:list` | 查看 `sys:menu:list` · 编辑 `edit` · 删除 `del` |
+| **系统管理 → 菜单管理** | `/system/menu` | `sys:menu:list` | 查看 `sys:menu:list` · 新增 `add` · 编辑 `edit` · 删除 `del`。权限标识、状态、上级菜单**只有超级管理员能改**，带权限标识的菜单（包括所有按钮）也只有超级管理员能建 |
 
 「打开页面要」那一列是前端路由守卫认的权限码，都是这一页的**查询**码：只勾菜单、没勾「查询」按钮的角色会被重定向到 403。超级管理员不受路由守卫限制。
 
@@ -100,8 +100,9 @@ import { flows } from '../../../data/flows'
 - **自己**：不能把自己加进或移出角色，不能编辑、停用、删除自己持有的角色，也不能改它的功能权限和数据范围。自己持有的角色可以加别人。
 - **角色用户**：只能加、移自己数据范围内的用户，范围外的人和不存在的人一样提示「用户不存在」；不能动超级管理员的角色。
 - **整批**：一次选了多个用户或多个角色，有一个不符合就全部不执行。
+- **权限的定义**：菜单的权限标识、状态、上级菜单，以及数据规则和数据范围本身，只有超级管理员能改。菜单的标题、图标、排序这些仍然按 `sys:menu:edit` 放行；删除菜单按 `sys:menu:del`。
 
-[MCP 接入](/features/ai-assistant/)里改角色的工具守的是同一套规则，预演时就会拒绝。
+[MCP 接入](/features/ai-assistant/)里改角色和改菜单的工具守的是同一套规则，预演时就会拒绝。
 
 ## 权限生效时机
 
@@ -214,7 +215,7 @@ import { flows } from '../../../data/flows'
 ## 代码位置
 
 - 接口：[`api/v1/sys/user.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/user.py) · [`role.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/role.py) · [`dept.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/dept.py) · [`menu.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/menu.py)
-- 分级管理的校验：[`role_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/role_service.py) 的 `check_*`
+- 分级管理的校验：[`role_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/role_service.py)、[`menu_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/menu_service.py) 的 `check_*`
 - 权限判定：[`common/security/rbac.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/common/security/rbac.py) · 权限缓存的清理 [`app/admin/utils/cache.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/utils/cache.py)
 - 前端：[`pages/user/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/user) · [`pages/role/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/role)（权限矩阵 `perm-matrix.tsx` / `perm-tree.ts`）· [`pages/dept/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/dept) · [`pages/menu/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/menu)（死链判定 `dead-link.ts`，规则见 [`AGENTS.md`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/pages/menu/AGENTS.md)）· 侧边栏 [`shell/sidebar/use-sidebar.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/shell/sidebar/use-sidebar.ts) · 路由守卫 [`auth/guards.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/auth/guards.ts)
 
