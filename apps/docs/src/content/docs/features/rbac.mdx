@@ -91,6 +91,18 @@ import { flows } from '../../../data/flows'
 
 删除角色是逻辑删除，删掉之后它不再给任何用户提供权限。
 
+## 分级管理
+
+把 `sys:role:*` 授给不是超级管理员的人，他就能管一部分角色。原则是**给不出自己没有的权限，也不能改自己**；超级管理员不受下面这些限制：
+
+- **能管的角色**：菜单权限都是他自己有的，数据范围不比他宽。加用户、移出用户、编辑、改功能权限、改数据范围、删除都按这一条判，改之前和改之后都要满足。停用的角色、停用的菜单不算他有的。
+- **数据范围**：只能绑他自己有的数据范围；「启用数据权限过滤」只有自己也不受过滤的人才能关。他有多个范围时，只绑其中一部分可能反而看得更多（少了一条 AND 规则，或者有的表没有规则管），这种也会被拒。
+- **自己**：不能把自己加进或移出角色，不能编辑、停用、删除自己持有的角色，也不能改它的功能权限和数据范围。自己持有的角色可以加别人。
+- **角色用户**：只能加、移自己数据范围内的用户，范围外的人和不存在的人一样提示「用户不存在」；不能动超级管理员的角色。
+- **整批**：一次选了多个用户或多个角色，有一个不符合就全部不执行。
+
+[MCP 接入](/features/ai-assistant/)里改角色的工具守的是同一套规则，预演时就会拒绝。
+
 ## 权限生效时机
 
 不用。角色的功能权限、数据范围、角色用户一改，受影响的人的权限缓存在事务提交后就清掉，**后端从他的下一个请求起**按新权限判。但浏览器里缓存的权限码和侧边栏不会自动刷新（没有实时推送），所以他要**刷新一下页面**才能看到新菜单、新按钮。E2E 实测过：解绑数据范围后，目标账号不重新登录、刷新即变。细节见[数据权限](/features/data-permissions/#权限生效)。
@@ -167,6 +179,14 @@ import { flows } from '../../../data/flows'
 
 处理：在角色的「功能权限」里把这个菜单下的「查询」一起勾上。
 
+### 角色改不了
+
+现象：`角色的菜单权限超过了你自己拥有的，不能操作；请联系超级管理员`、`角色的数据范围比你自己的更宽，不能操作；请联系超级管理员` 或 `不能修改、停用或删除自己持有的角色，请联系超级管理员`
+
+原因：你不是超级管理员，这个角色超出了你能管的范围，见[分级管理](#分级管理)。
+
+处理：请超级管理员来改；经常要管的，请超级管理员把缺的菜单和数据范围也授给你。
+
 ### 菜单在侧边栏里消失了
 
 按顺序查：菜单本身或**它的任一上级目录**被停用了（停用目录整枝失效）；菜单设成了「隐藏」；路径在前端找不到对应的路由（菜单管理页会标成死链）；他的角色没勾这个菜单。
@@ -194,6 +214,7 @@ import { flows } from '../../../data/flows'
 ## 代码位置
 
 - 接口：[`api/v1/sys/user.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/user.py) · [`role.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/role.py) · [`dept.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/dept.py) · [`menu.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/api/v1/sys/menu.py)
+- 分级管理的校验：[`role_service.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/service/role_service.py) 的 `check_*`
 - 权限判定：[`common/security/rbac.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/common/security/rbac.py) · 权限缓存的清理 [`app/admin/utils/cache.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/app/admin/utils/cache.py)
 - 前端：[`pages/user/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/user) · [`pages/role/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/role)（权限矩阵 `perm-matrix.tsx` / `perm-tree.ts`）· [`pages/dept/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/dept) · [`pages/menu/`](https://github.com/yile2020/fastapi-react-admin/tree/main/packages/platform/src/pages/menu)（死链判定 `dead-link.ts`，规则见 [`AGENTS.md`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/pages/menu/AGENTS.md)）· 侧边栏 [`shell/sidebar/use-sidebar.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/shell/sidebar/use-sidebar.ts) · 路由守卫 [`auth/guards.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/auth/guards.ts)
 

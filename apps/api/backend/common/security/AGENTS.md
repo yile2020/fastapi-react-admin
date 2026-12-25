@@ -392,3 +392,19 @@ HTTP 接口 403、前端按钮隐藏（`can()` 的码表里是 `' sys:b'`），�
 
 **实测证据**：`app/admin/tests/security/test_perms_split.py` 12 条，修之前 9 条红（每个切分点各一条 + schema 三条），
 「`collect_allowed_perms`」和「不在里面的码照样拒」两条对照组修前就绿。变异：`get_codes` 改回 `split(',')` → 红；schema 不规范化 → 3 条红。
+
+## 🔴 谁能给出什么权限：分级管理员的边界（`role_service` 的 `check_*`）
+
+权限码 `sys:role:*` 只说明「能不能管角色」；**管得到哪些角色**由 `role_service` 判：给不出自己没有的、不能改自己、目标用户要在自己数据范围内。
+规则全文在那个类的 docstring 和用户文档 `rbac.mdx`「分级管理」。动这块时违反了会静默放宽的几条：
+
+- **`operator` 必传、没有默认值**，HTTP 传 `request.user`、AI 工具传 `ctx.user`（预演和执行都传）。新写入口别绕过 service 直接调 `role_dao`
+- **「不比自己宽」要用 `permission.py: data_scopes_exceed`，不能只比范围 ID 是不是子集。** 「且」规则少一条是变宽；规则不管的表等于不过滤，
+  所以「自己有 A、B 两个范围，只把 B 给出去」可能看得更多。规则落到表上的解释只有 `_compile_data_rules` 一份，过滤和比较共用
+- **空集合两头含义相反**：角色没有生效的规则 = 什么都看不到（可以给）；操作人自己没有 = 什么都给不出去，不是「没有限制」
+- **「自己有的菜单」有两个口径**：新授出去的要在 `collect_effective_menus`（停用着的不算）；角色里原来就有的只要在 `collect_held_menu_ids`
+  （停用着的也认）。后者也用前一个的话，超管停用任意一个菜单，挂着它的角色分级管理员就全改不了了
+
+**实测证据**（2026-12-25，PostgreSQL 私有库）：`security/test_role_grant_rules.py`（真实登录 + HTTP）、`plugin/mcp/tests/test_ai_role_grant_rules.py`（预演 / 执行各一遍）、
+`security/test_data_scopes_exceed.py`。变异：「且」规则不比 / 不管的表当没事 / 停用的菜单也算自己有，各自当场红。
+比较函数另外拿真实过滤器穷举过一次：8 条规则的 65536 种「操作人 × 角色」组合，判「不宽」的没有一例多看到行。

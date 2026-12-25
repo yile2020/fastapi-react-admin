@@ -282,8 +282,13 @@ error:
   role:
     already_exists: Role already exists
     code_exists: Role code already exists
+    exceeds_own_data_scope: This role can see more data than you can, so you cannot manage it. Ask a superuser
+    exceeds_own_menus: This role has menu permissions that you do not have, so you cannot manage it. Ask a superuser
     none_available: No available role found, please contact the administrator
     not_found: Role does not exist
+    own_role_forbidden: You cannot edit, disable or delete a role that you hold yourself. Ask a superuser
+    self_membership_forbidden: You cannot add yourself to a role or remove yourself from one. Ask a superuser
+    superuser_membership_forbidden: Only a superuser can change the roles of a superuser
   session:
     disabled: Your account has been disabled, please contact the administrator
     expired: Your session has expired, please sign in again

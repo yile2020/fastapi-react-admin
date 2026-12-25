@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING, Any
+from collections.abc import Collection, Iterable
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from fastapi import Request
 from sqlalchemy import Alias, ColumnElement, Table, and_, false, or_
@@ -115,7 +116,24 @@ def filter_data_permission(
     return filter_data_permission_for_user(request.user, *models)
 
 
-def filter_data_permission_for_user(  # ruff:ignore[complex-structure]
+def is_data_scope_unrestricted(user: Any) -> bool:
+    """这个用户的数据完全不过滤：超管，或任一启用的角色没开「过滤数据权限」"""
+    return user.is_superuser or any(role.status and not role.is_filter_scopes for role in user.roles)
+
+
+def _effective_data_rules(user: Any) -> set[Any]:
+    """用户所有启用角色下、启用范围里的规则"""
+    data_rules: set[DataRule] = set()
+    for role in user.roles:
+        if not role.status:
+            continue
+        for scope in role.scopes:
+            if scope.status:
+                data_rules.update(rule for rule in scope.rules if rule is not None)
+    return data_rules
+
+
+def filter_data_permission_for_user(
     current_user: Any, *models: type[Model] | AliasedClass | Alias | Table
 ) -> ColumnElement[bool]:
     """
@@ -128,29 +146,104 @@ def filter_data_permission_for_user(  # ruff:ignore[complex-structure]
     :param models: 需要应用数据权限的模型类
     :return:
     """
-    request = _UserOnly(current_user)
-
-    # 超级管理员不过滤
-    if request.user.is_superuser:
+    # 超级管理员 / 角色未启用数据权限过滤
+    if is_data_scope_unrestricted(current_user):
         return or_(1 == 1)
 
-    # 角色未启用数据权限过滤
-    for role in request.user.roles:
-        if role.status and not role.is_filter_scopes:
-            return or_(1 == 1)
-
-    # 获取数据规则
-    data_rules: set[DataRule] = set()
-    for role in request.user.roles:
-        if not role.status:
-            continue
-        for scope in role.scopes:
-            if scope.status:
-                data_rules.update(rule for rule in scope.rules if rule is not None)
-
     # 启用数据权限过滤，但没有已启用的数据权限
+    data_rules = _effective_data_rules(current_user)
     if not data_rules:
         return or_(1 != 1)
+
+    compiled = _compile_data_rules(current_user, data_rules, *models)
+
+    # 🔴 有读不懂的规则 → 一行都不给。见 `_compile_data_rules` 里 has_broken_rule 的说明
+    if compiled.broken:
+        return false()
+
+    # 组合所有条件
+    where_list = []
+    if compiled.and_rules:
+        where_list.append(and_(*(condition for _, condition in compiled.and_rules)))
+    if compiled.or_rules:
+        where_list.append(or_(*(condition for _, condition in compiled.or_rules)))
+
+    # 到这里 where_list 为空，只剩一种情况：规则都是好的，但没有一条适用于
+    # 本次查询的模型（例如规则配在 Dept 上，这次查的是 User）。
+    # 那属于「本模型不受限」，放行是对的 —— 上面几个分支已经把「配错」摘出去了
+    return or_(*where_list) if where_list else or_(1 == 1)
+
+
+def data_scopes_exceed(user: Any, scopes: Collection[Any], *, is_filter_scopes: bool) -> bool:
+    """一个挂着这些数据范围的角色，会不会让人看到 `user` 自己看不到的行
+
+    用处：分级管理员给出去的数据范围不能比自己宽（`role_service`）。规则怎么落到每张表上
+    由 `_compile_data_rules` 说了算，和真正过滤时是同一份。
+
+    🔴 **「范围是自己有的」不等于「不比自己宽」**，两条都要判：
+
+    - 「且」规则越少越宽：自己是「本部门 且 启用」，只把「本部门」给出去就比自己多看到停用的
+    - 规则不管的表 = 那张表不过滤：自己有「管用户表」「管部门表」两个范围，只给后一个，用户表就全放开了
+
+    一条生效的规则都没有的角色什么也看不到（同 `filter_data_permission_for_user`），不算宽。
+
+    :param user: 用户快照（含 roles → scopes → rules）
+    :param scopes: 角色挂的数据范围（含 rules）
+    :param is_filter_scopes: 角色的「过滤数据权限」开关
+    """
+    if is_data_scope_unrestricted(user):
+        return False
+    if not is_filter_scopes:
+        return True
+
+    held = {int(scope.id) for role in user.roles if role.status for scope in role.scopes if scope is not None}
+    if any(int(scope.id) not in held for scope in scopes):
+        return True
+
+    own = {int(rule.id): rule for rule in _effective_data_rules(user)}
+    given = {int(rule.id): rule for scope in scopes if scope.status for rule in scope.rules if rule is not None}
+    if not given:
+        return False
+    if given.keys() - own.keys():
+        return True
+    return given.keys() != own.keys() and any(
+        _exceeds_on(
+            _compile_data_rules(user, own.values(), model),
+            _compile_data_rules(user, given.values(), model),
+        )
+        for model in get_data_permission_models().values()
+    )
+
+
+def _exceeds_on(own: '_CompiledRules', given: '_CompiledRules') -> bool:
+    """在一张表上，`given` 是不是比 `own` 宽。前提：`given` 的规则是 `own` 的子集"""
+    if given.broken:
+        return False  # 一行都看不到
+    if own.broken:
+        return True
+    if not own.and_rules and not own.or_rules:
+        return False  # 自己在这张表上不受限
+    if not given.and_rules and not given.or_rules:
+        return True
+    # 「或」规则是子集，只会更窄；「且」规则要么一条都没有（那一支不存在），要么得和自己的一条不差
+    given_and = {int(rule.id) for rule, _ in given.and_rules}
+    return bool(given_and) and given_and != {int(rule.id) for rule, _ in own.and_rules}
+
+
+class _CompiledRules(NamedTuple):
+    """一组规则落到指定模型上的结果；两个列表都空 = 没有一条规则管这些模型"""
+
+    and_rules: list[tuple[Any, ColumnElement[bool]]]
+    or_rules: list[tuple[Any, ColumnElement[bool]]]
+    #: 有读不懂的规则，整个过滤器要收紧成「看不到任何行」
+    broken: bool
+
+
+def _compile_data_rules(  # ruff:ignore[complex-structure]
+    current_user: Any, data_rules: Iterable[Any], *models: type[Model] | AliasedClass | Alias | Table
+) -> _CompiledRules:
+    """把数据规则逐条翻译成 `models` 上的条件。规则的解释只有这一份"""
+    request = _UserOnly(current_user)
 
     # 目标模型
     target_model_map = (
@@ -173,8 +266,8 @@ def filter_data_permission_for_user(  # ruff:ignore[complex-structure]
         '${now}': timezone.now(),
     }
 
-    where_and_list = []
-    where_or_list = []
+    where_and_list: list[tuple[Any, ColumnElement[bool]]] = []
+    where_or_list: list[tuple[Any, ColumnElement[bool]]] = []
 
     # 🔴 只要有**一条规则无法解释**，整个过滤器就收紧成「看不到任何行」。
     #
@@ -285,25 +378,11 @@ def filter_data_permission_for_user(  # ruff:ignore[complex-structure]
             if condition is not None:
                 match data_rule.operator:
                     case RoleDataRuleOperatorType.AND:
-                        where_and_list.append(condition)
+                        where_and_list.append((data_rule, condition))
                     case RoleDataRuleOperatorType.OR:
-                        where_or_list.append(condition)
+                        where_or_list.append((data_rule, condition))
 
-    # 🔴 有读不懂的规则 → 一行都不给。见上面 has_broken_rule 的说明
-    if has_broken_rule:
-        return false()
-
-    # 组合所有条件
-    where_list = []
-    if where_and_list:
-        where_list.append(and_(*where_and_list))
-    if where_or_list:
-        where_list.append(or_(*where_or_list))
-
-    # 到这里 where_list 为空，只剩一种情况：规则都是好的，但没有一条适用于
-    # 本次查询的模型（例如规则配在 Dept 上，这次查的是 User）。
-    # 那属于「本模型不受限」，放行是对的 —— 上面几个分支已经把「配错」摘出去了
-    return or_(*where_list) if where_list else or_(1 == 1)
+    return _CompiledRules(where_and_list, where_or_list, has_broken_rule)
 
 
 # 此函数是为了简化调用方式，但目前无法正常工作: https://github.com/fastapi/fastapi/discussions/14438

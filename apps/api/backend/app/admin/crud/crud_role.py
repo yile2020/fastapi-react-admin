@@ -5,7 +5,7 @@ from sqlalchemy import Select, and_, delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_crud_plus import JoinConfig
 
-from backend.app.admin.model import DataScope, Menu, Role, User, role_data_scope, role_menu, user_role
+from backend.app.admin.model import DataScope, Menu, Role, role_data_scope, role_menu, user_role
 from backend.app.admin.schema.role import (
     CreateRoleMenuParam,
     CreateRoleParam,
@@ -48,6 +48,18 @@ class CRUDRole(DataScopedCRUD[Role]):
         )
         result = await db.execute(menu_stmt)
         return result.scalars().all()
+
+    @staticmethod
+    async def get_scope_ids(db: AsyncSession, role_id: int) -> list[int]:
+        """
+        获取角色挂着的数据范围 ID
+
+        :param db: 数据库会话
+        :param role_id: 角色 ID
+        :return:
+        """
+        stmt = select(role_data_scope.c.data_scope_id).where(role_data_scope.c.role_id == role_id)
+        return list((await db.execute(stmt)).scalars().all())
 
     async def get_join(self, db: AsyncSession, role_id: int) -> Any:
         """
@@ -220,20 +232,6 @@ class CRUDRole(DataScopedCRUD[Role]):
         stmt = select(user_role.c.user_id).where(user_role.c.role_id == role_id)
         result = await db.execute(stmt)
         return list(result.scalars().all())
-
-    @staticmethod
-    async def filter_existing_users(db: AsyncSession, user_ids: list[int]) -> set[int]:
-        """
-        过滤出真实存在（未软删）的用户 ID
-
-        :param db: 数据库会话
-        :param user_ids: 用户 ID 列表
-        :return:
-        """
-        if not user_ids:
-            return set()
-        stmt = select(User.id).where(User.id.in_(user_ids), User.deleted == 0)
-        return set((await db.execute(stmt)).scalars().all())
 
     @staticmethod
     async def add_users(db: AsyncSession, role_id: int, user_ids: list[int]) -> int:

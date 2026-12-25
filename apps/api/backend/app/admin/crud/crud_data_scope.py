@@ -1,7 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import Select, and_, delete, insert
+from sqlalchemy import Select, and_, delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_crud_plus import JoinConfig
 
@@ -15,6 +16,15 @@ from backend.app.admin.schema.data_scope import (
 from backend.common.security.data_scope import DataScopedCRUD
 from backend.utils.serializers import select_join_serialize
 from backend.utils.timezone import timezone
+
+
+@dataclass(slots=True)
+class ScopeWithRules:
+    """数据范围连同它的规则（形状同用户快照里的 `scopes[]`，给 `data_scopes_exceed` 用）"""
+
+    id: int
+    status: int
+    rules: list[DataRule] = field(default_factory=list)
 
 
 class CRUDDataScope(DataScopedCRUD[DataScope]):
@@ -66,6 +76,30 @@ class CRUDDataScope(DataScopedCRUD[DataScope]):
         )
 
         return select_join_serialize(result, relationships=['DataScope-m2m-DataRule:rules'])
+
+    @staticmethod
+    async def get_with_rules(db: AsyncSession, scope_ids: Collection[int]) -> list[ScopeWithRules]:
+        """
+        批量获取数据范围及其规则（一条查询）
+
+        :param db: 数据库会话
+        :param scope_ids: 范围 ID 列表
+        :return:
+        """
+        if not scope_ids:
+            return []
+        stmt = (
+            select(DataScope.id, DataScope.status, DataRule)
+            .outerjoin(data_scope_rule, data_scope_rule.c.data_scope_id == DataScope.id)
+            .outerjoin(DataRule, and_(DataRule.id == data_scope_rule.c.data_rule_id, DataRule.deleted == 0))
+            .where(DataScope.id.in_(scope_ids), DataScope.deleted == 0)
+        )
+        scopes: dict[int, ScopeWithRules] = {}
+        for scope_id, status, rule in (await db.execute(stmt)).all():
+            scope = scopes.setdefault(scope_id, ScopeWithRules(id=scope_id, status=status))
+            if rule is not None:
+                scope.rules.append(rule)
+        return list(scopes.values())
 
     async def get_all(self, db: AsyncSession) -> Sequence[DataScope]:
         """
