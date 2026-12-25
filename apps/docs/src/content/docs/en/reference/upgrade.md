@@ -85,6 +85,23 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Upgrading to 1.3.2
+
+Upgrading from 1.3.1 has **no database migrations, and no environment variables or settings to change**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.3.2` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.1](#upgrading-to-131) and [Upgrading to 1.3.0+](#upgrading-to-130) first.
+
+This release moves the demo site to [fra.qihanglabs.com](https://fra.qihanglabs.com/sign-in); the previous address is being retired. Your own deployment is not affected. For clients that connect to the demo:
+
+| Client | What to do |
+|---|---|
+| Phone app using the default address | Install the 1.3.2 package, whose default is the new address. Without it, change the address to `https://fra.qihanglabs.com` under **Server** at the bottom of the sign-in screen (or under **Server** in Settings if you are signed in) |
+| Phone or desktop app where you typed the old demo address yourself | Upgrading doesn't change an address you entered; set it to `https://fra.qihanglabs.com`. On desktop use **Change server** on the sign-in page; if you are signed in, quit the app completely, reopen it and change it on the "Can't reach the server right now" page |
+
+Clients check for new versions through GitHub Releases, not the demo site.
+
+**Check**: `https://<your-domain>/api/health/status` returns 200 with `version` `1.3.2`.
+
+**Rolling back to 1.3.1**: there are no migrations between the two, so switching back to the old image is enough; see [Upgrading image deployments](#upgrading-image-deployments).
+
 ## Upgrading to 1.3.1
 
 Upgrading from 1.3.0 has **no database migrations, and no environment variables or settings to change**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.3.1` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.0+](#upgrading-to-130) first.
