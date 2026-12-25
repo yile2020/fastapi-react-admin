@@ -123,6 +123,8 @@ Because of the shape above: `or_(and_(all ANDs), or_(all ORs))`. With `parent_id
 
 The widest role wins. One enabled role with filtering off makes every restrictive role irrelevant — granting a role adds capabilities *and* removes restrictions. Disabled roles and disabled scopes are ignored.
 
+When one person has several roles, their data rules are combined and evaluated together. **Do not narrow someone's data by adding another role**: once that role is removed, they see more again. To narrow it, change the role they already have.
+
 ## Automatic filtering
 
 No. The JWT middleware puts the authenticated user into a `ContextVar`, and the `DataScopedCRUD` base class appends the condition in `select()`, `select_model()` (fetch by primary key) and `count()`. Overriding only `select()` would miss detail endpoints: `GET /sys/depts/{pk}` for a department outside the scope now returns 404, not the row.
