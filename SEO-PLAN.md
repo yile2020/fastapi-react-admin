@@ -34,7 +34,20 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
 ### 百度搜索资源平台 https://ziyuan.baidu.com
 
 > 2026-12-25：演示站和国内文档站换到 `fra.qihanglabs.com`，旧站已停。下面带 `wubunan.com` 的是当时在旧域名上做过的记录，保留原样；
-> 新域名还没有在百度做过添加站点和验证。
+> 新域名当天已在三个平台重新登记，见下面「新域名登记」。
+
+#### 新域名登记（2026-12-25）
+
+- [x] 百度：添加站点 `https://fra.qihanglabs.com`，文件验证成功（主域已验证，子域仍要单独验证）
+- [x] 百度：手动提交 `/docs/`、`/docs/getting-started/quick-start/`、`/docs/guides/first-module/`。sitemap 提交上限是 0，没法交 `sitemap-0.xml`
+- [x] robots.txt 补上 `sitemap-0.xml` 一行（百度不认索引型 sitemap）
+- [x] Google：添加网址前缀资源 `https://fra.qihanglabs.com/docs/`，自动验证；`sitemap-0.xml` 状态「成功」，发现 64 页；`/docs/`、`/docs/en/` 已请求编入索引
+- [x] Bing：从 Google Search Console 导入；`sitemap-0.xml` 状态 Processing；「网址提交」交了全部 64 个网址
+- [ ] 百度「抓取诊断」：2026-12-26 做（要过滑块）
+- [ ] 旧域名 301 到新域名同一路径。生效后再看百度「网站改版」：它要求单级 301、跳转至少保持三个月，且只处理已被收录的旧链接
+- [ ] 2027-01-08 复查三家的收录
+
+同一天顺手看的 `yile2020.github.io/fastapi-react-admin/`：Google 已编入索引 12、未编入 1（12/21 更新）；Bing 已收录 41（整个 `yile2020.github.io`）。
 
 - [x] 添加站点 `https://fra.wubunan.com`，HTML 标签验证（2026-11-02）
 - [x] （2026-12-03 更正：**主体备案号早已填好** —— 百度「站点属性」里显示「主体备案号：已填写」，工信部查 `wubunan.com` 也有个人备案；11/19 那次只是在普通收录页上没找到入口，就误记成了没填。备案号是公开信息，但它关联到个人，不写进这个公开仓库，要用去工信部查）「资源提交 → 普通收录 → sitemap」下面点「去填写」，填 `wubunan.com` 的**主体备案号**（`X ICP备xxxxxxxx号`，不带 `-1`）。
@@ -146,6 +159,7 @@ Google 那边收录的、文章里链出去的旧地址全部失效。国内那�
 | 东西 | 位置 | 删了会怎样 |
 |---|---|---|
 | 百度验证 meta | 原来加在旧服务器的 nginx 里（不进仓库：别人 fork 不该带着我们的验证码），随旧站停用失效 | 新域名要上百度得重新验证 |
+| 百度验证文件（新域名） | 演示站反向代理的配置里，地址是域名根目录下的 `baidu_verify_codeva-*.html` | 百度的验证失效 |
 | Google 验证文件 | 仓库 `main` 的 `apps/docs/public/google354ce5fed9937af4.html`（#208） | 同上 |
 | 文档站的服务器配置 | 演示站部署目录里的 Caddyfile：`/docs/` 静态文件 + 只放行 `/docs/` 的 robots.txt | 国内文档站 404 |
 | 文档站文件 | 演示站部署目录 `/srv/fra-demo/infra/docs/`（布局见 `main` 的 `deploy/DEMO.md`） | 同上，重新拉包即可 |
