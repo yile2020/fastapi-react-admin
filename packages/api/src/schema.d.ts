@@ -1861,6 +1861,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sys/dashboard/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 当前已发布工作台（未发布时布局为空） */
+        get: operations["get_dashboard_default_api_v1_sys_dashboard_default_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sys/dashboard/personal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 移除本人的工作台覆盖，重新跟随默认 */
+        delete: operations["reset_dashboard_api_v1_sys_dashboard_personal_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sys/dashboard/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取或预览工作台草稿 */
+        get: operations["get_dashboard_draft_api_v1_sys_dashboard_draft_get"];
+        /** 保存工作台草稿 */
+        put: operations["save_dashboard_draft_api_v1_sys_dashboard_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sys/dashboard/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按版本发布已保存的工作台草稿 */
+        post: operations["publish_dashboard_api_v1_sys_dashboard_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sys/configs/all": {
         parameters: {
             query?: never;
@@ -5884,6 +5953,43 @@ export interface components {
              */
             app_id: number;
         };
+        /** DashboardCard */
+        DashboardCard: {
+            /** Id */
+            id: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "work" | "system";
+            /**
+             * Width
+             * @enum {string}
+             */
+            width: "third" | "half" | "two-thirds" | "full";
+            /** Visible */
+            visible: boolean;
+        };
+        /** DashboardDraft */
+        DashboardDraft: {
+            /** Version */
+            version: number;
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+            /** Revision */
+            revision: number;
+            /** Published By */
+            published_by: string | null;
+            /** Published Time */
+            published_time: string | null;
+        };
+        /** DashboardRevision */
+        DashboardRevision: {
+            /** Revision */
+            revision: number;
+        };
         /** DataChangeEntity */
         DataChangeEntity: {
             /**
@@ -5955,6 +6061,18 @@ export interface components {
              * @description 中文名
              */
             label: string;
+        };
+        /** DefaultLayout */
+        DefaultLayout: {
+            /**
+             * V
+             * @constant
+             */
+            v: 1;
+            /** Cards */
+            cards: components["schemas"]["DashboardCard"][];
+            /** Quicklinks */
+            quickLinks?: string[] | null;
         };
         /**
          * DeleteDataRuleParam
@@ -11629,6 +11747,15 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** PublishedDashboard */
+        PublishedDashboard: {
+            /** Version */
+            version: number;
+            /** Layout */
+            layout: {
+                [key: string]: unknown;
+            } | null;
+        };
         /**
          * PutUserPreferenceParam
          * @description 写一个偏好：整份覆盖，不做合并
@@ -11859,6 +11986,22 @@ export interface components {
              */
             msg: string;
             data: components["schemas"]["BotTestResult"];
+        };
+        /** ResponseSchemaModel[DashboardDraft] */
+        ResponseSchemaModel_DashboardDraft_: {
+            /**
+             * Code
+             * @description 返回状态码
+             * @default 200
+             */
+            code: number;
+            /**
+             * Msg
+             * @description 返回信息
+             * @default 请求成功
+             */
+            msg: string;
+            data: components["schemas"]["DashboardDraft"];
         };
         /** ResponseSchemaModel[GetAiMcpClientDetail] */
         ResponseSchemaModel_GetAiMcpClientDetail_: {
@@ -13156,6 +13299,22 @@ export interface components {
             msg: string;
             data: components["schemas"]["PingResult"];
         };
+        /** ResponseSchemaModel[PublishedDashboard] */
+        ResponseSchemaModel_PublishedDashboard_: {
+            /**
+             * Code
+             * @description 返回状态码
+             * @default 200
+             */
+            code: number;
+            /**
+             * Msg
+             * @description 返回信息
+             * @default 请求成功
+             */
+            msg: string;
+            data: components["schemas"]["PublishedDashboard"];
+        };
         /** ResponseSchemaModel[RedisMonitorInfo] */
         ResponseSchemaModel_RedisMonitorInfo_: {
             /**
@@ -13982,6 +14141,12 @@ export interface components {
          * @enum {integer}
          */
         RoleDataRuleOperatorType: 0 | 1;
+        /** SaveDashboardDraft */
+        SaveDashboardDraft: {
+            /** Revision */
+            revision: number;
+            layout: components["schemas"]["DefaultLayout"];
+        };
         /**
          * SendNotificationParam
          * @description 管理端手动发送站内通知参数
@@ -19841,6 +20006,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dashboard_default_api_v1_sys_dashboard_default_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PublishedDashboard_"];
+                };
+            };
+        };
+    };
+    reset_dashboard_api_v1_sys_dashboard_personal_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_PublishedDashboard_"];
+                };
+            };
+        };
+    };
+    get_dashboard_draft_api_v1_sys_dashboard_draft_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_DashboardDraft_"];
+                };
+            };
+        };
+    };
+    save_dashboard_draft_api_v1_sys_dashboard_draft_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDashboardDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_DashboardDraft_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_dashboard_api_v1_sys_dashboard_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardRevision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_DashboardDraft_"];
                 };
             };
             /** @description Validation Error */

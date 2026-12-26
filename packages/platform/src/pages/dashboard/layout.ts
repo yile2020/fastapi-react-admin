@@ -183,3 +183,34 @@ export function sameLayout(a: DashboardLayout, b: DashboardLayout): boolean {
   if (la === null || lb === null) return la === lb
   return la.length === lb.length && la.every((p, i) => p === lb[i])
 }
+
+/** 只在无个人记录或整份不可读时看发布版。旧快照缺项仍按注册表补，不混入管理员的排序或显隐。 */
+export function resolveDashboard(
+  personal: unknown,
+  published: unknown,
+  available: readonly CardDefault[]
+): ResolvedLayout {
+  const own = resolveLayout(personal, available)
+  if (personal != null && !own.unreadable) return own
+  return {
+    layout: resolveLayout(published, available).layout,
+    unreadable: own.unreadable,
+  }
+}
+
+/** 保存全局快照时保留编辑者看不见的行及其位置，去掉退役的 id，补齐代码新增的卡片。 */
+export function defaultSnapshot(
+  edited: DashboardLayout,
+  previous: unknown,
+  registry: readonly (CardDefault & { group: 'work' | 'system' })[]
+) {
+  const all = resolveLayout(previous, registry).layout
+  const groups = new Map(registry.map((c) => [c.id, c.group]))
+  const ids = new Set(edited.items.map((item) => item.id))
+  let next = 0
+  const cards = all.items.map((original) => {
+    const item = ids.has(original.id) ? edited.items[next++]! : original
+    return { ...item, group: groups.get(item.id)! }
+  })
+  return { v: 1, cards, quickLinks: edited.quickLinks ?? undefined }
+}

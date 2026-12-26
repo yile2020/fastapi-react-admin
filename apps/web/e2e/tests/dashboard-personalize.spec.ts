@@ -23,7 +23,7 @@ const STAFF_DEFAULT = ["todo", "initiated", "quick-start", "quick-links", "unrea
 /** 系统运行区的三张，员工一张都不该有 */
 const SYSTEM_CARDS = ["attention", "services", "visits"]
 
-const KEYS = ["default", "edit", "reset", "bogus", "unreadable", "broken", "savefail", "approver", "initiator"] as const
+const KEYS = ["default", "edit", "empty", "reset", "bogus", "unreadable", "broken", "savefail", "approver", "initiator"] as const
 type Key = (typeof KEYS)[number]
 
 test.describe("工作台个性化 · 普通员工", () => {
@@ -118,6 +118,10 @@ test.describe("工作台个性化 · 普通员工", () => {
   }
 
   test("🔴 默认布局按权限算：普通员工是「待我处理 · 我发起的 · 快速发起 · 常用入口 · 和我有关的消息」，没有系统运行区", async ({ page }) => {
+    const restricted: string[] = []
+    page.on("request", (req) => {
+      if (/\/sys\/dashboard\/(visits|attention|services|draft)/.test(req.url())) restricted.push(req.url())
+    })
     await open(page, "default")
     const dash = page.locator(DASH)
 
@@ -138,6 +142,8 @@ test.describe("工作台个性化 · 普通员工", () => {
     for (const id of [...SYSTEM_CARDS, "notices"]) {
       await expect(dash.getByTestId(`dash-card-${id}`)).toHaveCount(0)
     }
+    expect(restricted).toEqual([])
+    await expect(dash.getByTestId("dash-manage")).toHaveCount(0)
     await expect(dash.getByText("没有权限")).toHaveCount(0)
     await expect(dash.getByText("仅超级管理员可见")).toHaveCount(0)
     await expect(dash.locator('[role="alert"]')).toHaveCount(0)
@@ -193,7 +199,21 @@ test.describe("工作台个性化 · 普通员工", () => {
     }
   })
 
-  test("🔴 恢复默认：存过的布局 → 编辑里点「恢复默认」→ 保存 → 刷新是默认布局", async ({ page }) => {
+  test("全隐藏仍是个人设置，刷新保留空态且能重新编辑", async ({ page }) => {
+    await open(page, "empty")
+    const dash = page.locator(DASH)
+    await expectCards(page, STAFF_DEFAULT)
+    await dash.getByTestId("dash-edit").click()
+    for (const id of STAFF_DEFAULT) await dash.getByTestId(`dash-editor-visible-${id}`).click()
+    await dash.getByTestId("dash-editor-save").click()
+    await expect(dash.getByTestId("dash-editor")).toBeHidden()
+    await page.reload()
+    await expect(dash.getByTestId("dash-empty")).toBeVisible()
+    await dash.getByTestId("dash-edit").click()
+    await expect(dash.getByTestId("dash-editor-reset")).toBeEnabled()
+  })
+
+  test("恢复默认需要确认，另一浏览器读到的是无覆盖", async ({ page, browser }) => {
     await putLayoutAs("reset", {
       v: 1,
       cards: [
@@ -212,13 +232,29 @@ test.describe("工作台个性化 · 普通员工", () => {
 
     await dash.getByTestId("dash-edit").click()
     await dash.getByTestId("dash-editor-reset").click()
+    await expect(page.getByTestId("confirm-dialog")).toBeVisible()
+    await expectCards(page, ["unread", "notices", "todo"])
+    await page.getByTestId("confirm-dialog").getByText("取消", { exact: true }).click()
+    await expectCards(page, ["unread", "notices", "todo"])
+    await dash.getByTestId("dash-editor-reset").click()
+    await page.getByTestId("confirm-ok").click()
     await expectCards(page, STAFF_DEFAULT)
-    await dash.getByTestId("dash-editor-save").click()
     await expect(dash.getByTestId("dash-editor")).toBeHidden()
 
     await page.reload()
     await expectCards(page, STAFF_DEFAULT)
     await expect(dash.getByTestId("dash-card-todo")).toHaveAttribute("data-width", "two-thirds")
+
+    const ctx = await browser.newContext()
+    try {
+      const other = await ctx.newPage()
+      const read = other.waitForResponse((r) => r.url().endsWith(PREF) && r.request().method() === "GET")
+      await open(other, "reset")
+      expect((await (await read).json()).data.value).toBeNull()
+      await expectCards(other, STAFF_DEFAULT)
+    } finally {
+      await ctx.close()
+    }
   })
 
   test("🔴 存的布局里有不存在的卡片 id / 没权限的卡片：忽略它们，页面照常；新卡片按默认排到最后", async ({ page }) => {
@@ -485,4 +521,25 @@ test.describe("工作台 · 系统运行区（管理员）", () => {
     // 管理员的待办和员工是同一个组件
     await expect(dash.getByTestId("dash-todo")).toBeVisible()
   })
+})
+
+// 共享 E2E 库不能发布全局配置，版本切换和冲突由后端事务测试覆盖。
+test("管理默认布局复用编辑器，取消不写个人偏好或草稿", async ({ authedPage: page }) => {
+  test.slow()
+  const writes: string[] = []
+  page.on("request", (r) => {
+    if (["PUT", "POST", "DELETE"].includes(r.method()) && (r.url().endsWith(PREF) || r.url().includes("/sys/dashboard/"))) {
+      writes.push(r.url())
+    }
+  })
+  await page.goto("/dashboard")
+  const dash = page.locator(DASH)
+  await dash.getByTestId("dash-manage").click()
+  await expect(dash.getByTestId("dash-management")).toBeVisible()
+  await dash.getByTestId("dash-editor-visible-notices").click()
+  await expect(dash.getByTestId("dash-draft-grid").getByTestId("dash-card-notices")).toBeVisible()
+  await expect(dash.getByTestId("dash-publish")).toBeDisabled()
+  await dash.getByTestId("dash-editor-cancel").click()
+  await expect(dash.getByTestId("dash-manage")).toBeVisible()
+  expect(writes).toEqual([])
 })

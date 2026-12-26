@@ -2,6 +2,9 @@
 # 迁到了「稳定点分键」（`t()` 查表）。详情见 zh-CN.yml 顶部注释和
 # `apps/api/AGENTS.md`「后端国际化」一节。
 error:
+  dashboard:
+    conflict: The dashboard draft has changed. Refresh before editing again.
+    invalid: Invalid dashboard draft. Edit and save it again.
   db:
     value_too_long: The submitted content exceeds the maximum length for this field
   auth:
