@@ -10,7 +10,7 @@ from re import Pattern
 from typing import Any, Literal
 from urllib.parse import urlparse
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
 from backend.core.path_conf import ENV_EXAMPLE_FILE_PATH, ENV_FILE_PATH
@@ -167,6 +167,8 @@ class Settings(BaseSettings):
         f'{FASTAPI_API_V1_PATH}/sys/notices/public',
         # 登录页问「配没配企业账号登录」（#528），同通行密钥那条
         f'{FASTAPI_API_V1_PATH}/oauth2/oidc/enabled',
+        # 登录页问「要不要显示演示账号 / 联系链接」（#560），同上：带着过期 token 也要拿得到
+        f'{FASTAPI_API_V1_PATH}/auth/login-hints',
         # ⚠️ **不要**把 `/auth/logout` 加进来。曾经加过，为的是让「access token 已过期
         # 时点登出」不被中间件 401 挡住 —— 但代价是 `request.user` 在这条路由上变成
         # 未认证，`opera_log_middleware` 的 `request.user.username` 走 AttributeError
@@ -195,6 +197,14 @@ class Settings(BaseSettings):
     LOGIN_PHONE_GUARD_REDIS_PREFIX: str = 'fba:login:phone-guard'
     LOGIN_CAPTCHA_EXPIRE_SECONDS: int = 60 * 5  # 5 分钟
     LOGIN_FAILURE_PREFIX: str = 'fba:login:failure'
+
+    # 登录页上显示的演示账号和联系链接（#560），默认都不显示。
+    # 🔴 只从环境变量 / `.env` 读，**不要**加进 `utils/dynamic_config.py` 的任何 mapping：
+    # 公开演示站的超管账号人人都有，进了参数配置等于让陌生人改登录页上的链接
+    DEMO_LOGIN_USERNAME: str = ''  # 和密码都配了才显示
+    DEMO_LOGIN_PASSWORD: str = ''  # 会原样发给没登录的访客，只填公开的演示账号
+    LOGIN_CONTACT_URL: str = ''  # 「联系我们」指向哪，只收 http(s)
+    LOGIN_CONTACT_URL_EN: str = ''  # 界面不是中文时用它，空 = 用上一个
 
     # 🔴 按 **IP** 的跨账号登录失败计数 —— 上面那条按 user_id 计数挡不住密码喷洒。
     # 「200 个用户名各试 4 次」在阈值 5 之下，一次账号锁定都不会触发，
@@ -522,6 +532,8 @@ class Settings(BaseSettings):
         'old_password',
         'new_password',
         'confirm_password',
+        # 登录页的演示密码（`GetLoginHints`，#560）。本来是公开的，仍打码：有人误填了真密码时别再多落一份进库
+        'demo_password',
         # MCP 令牌开通 / 重新生成时的明文（`plugin/mcp/schema/mcp_client.py: IssuedAiMcpToken`；
         # #515 起应用上的 MCP 和旧凭据接口共用）。
         # 不进名单的话操作日志会把它原样落进 response_body —— 永久、且日志表有自己的查看权限
@@ -844,6 +856,15 @@ class Settings(BaseSettings):
     EMAIL_SSL: bool
     EMAIL_CAPTCHA_REDIS_PREFIX: str
     EMAIL_CAPTCHA_EXPIRE_SECONDS: int
+
+    @field_validator('LOGIN_CONTACT_URL', 'LOGIN_CONTACT_URL_EN')
+    @classmethod
+    def _check_contact_url(cls, value: str, info: ValidationInfo) -> str:
+        """这两个值原样进登录页的 `href`：`javascript:` 之类的协议在启动时就拒"""
+        value = value.strip()
+        if value and not value.lower().startswith(('http://', 'https://')):
+            raise ValueError(f'{info.field_name} 要以 http:// 或 https:// 开头：{value!r}')
+        return value
 
     @model_validator(mode='after')
     def _legacy_mcp_keys(self) -> 'Settings':

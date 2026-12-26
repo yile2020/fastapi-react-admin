@@ -70,6 +70,8 @@ Edit `apps/api/backend/.env` and restart the API.
 | `LOGIN_CAPTCHA_EXPIRE_SECONDS` | `300` | Image captcha lifetime |
 | `MFA_CHALLENGE_SECONDS` · `MFA_CHALLENGE_ATTEMPTS` | `300` · `5` | Time and attempts allowed for the second step |
 | `COOKIE_SECURE` | follows the request | Set `true` for HTTPS production sites (enabled in the production template) so refresh / OAuth2 state cookies always carry `Secure`. Production warns otherwise. Leave unset for local HTTP; HTTP-only deployments may set `false` |
+| `DEMO_LOGIN_USERNAME` · `DEMO_LOGIN_PASSWORD` | empty | A demo account shown on the sign-in page with a "Fill in" button; both must be set. **It is sent as-is to visitors who are not signed in**, so only use a public demo account |
+| `LOGIN_CONTACT_URL` · `LOGIN_CONTACT_URL_EN` | empty | Where the "Contact us" link on the sign-in page points. Must start with `http://` or `https://`, otherwise the app refuses to start. `_EN` is optional: used when the UI language is not Chinese, falling back to the first. Setting only `_EN` shows nothing |
 | `OAUTH2_GITHUB_*` · `OAUTH2_GOOGLE_*` | — | Client ID / Secret for third-party sign-in |
 | `OAUTH2_AUTO_REGISTER` · `OAUTH2_AUTO_REGISTER_ROLE` | `false` · — | Whether unknown third-party accounts get an account, and with which role (an unknown role code refuses the sign-in) |
 

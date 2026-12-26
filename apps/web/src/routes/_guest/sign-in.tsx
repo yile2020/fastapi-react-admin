@@ -44,6 +44,7 @@ import { LanguageMenu } from "@/components/language-menu"
 import { ThemeMenu } from "@/components/theme-menu"
 import { BRAND } from "@/lib/brand"
 import { DesktopServerForm, DesktopServerLine, needsDesktopServer } from "@/routes/_guest/-desktop-server"
+import { LoginHints } from "@/routes/_guest/-login-hints"
 import { MfaStep } from "@/routes/_guest/-mfa-step"
 import { OidcSignIn, useOidcVisible } from "@/routes/_guest/-oidc-sign-in"
 import { PasskeySignIn } from "@/routes/_guest/-passkey-sign-in"
@@ -228,6 +229,14 @@ function SignInPage() {
     await navigate({ to: search.redirect ?? "/dashboard" })
   }
 
+  /** 演示账号的「填入」（#560）：只填账号密码，图形验证码仍要自己输 */
+  function fillDemo(demoUsername: string, demoPassword: string) {
+    setMethod("password")
+    setUsername(demoUsername)
+    setPassword(demoPassword)
+    setError(null)
+  }
+
   function leaveMfa() {
     setMfa(null)
     setError(null)
@@ -386,6 +395,7 @@ function SignInPage() {
               <MfaStep challenge={mfa} onDone={enter} onBack={leaveMfa} />
             ) : (
             <>
+            <LoginHints onFill={fillDemo} />
             {/* 两个面板给同一个 min-h：切登录方式时「欢迎回来」不会上下跳 */}
             <Tabs value={method} onValueChange={(v) => setMethod(v as Method)} className="mt-7">
               {/* 下划线页签而不是胶囊组：胶囊是 shadcn 的默认长相，一眼就是模板 */}

@@ -284,6 +284,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login-hints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 获取登录页提示 */
+        get: operations["get_login_hints_api_v1_auth_login_hints_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sys/depts/import/template": {
         parameters: {
             query?: never;
@@ -7365,6 +7382,32 @@ export interface components {
             recycle_days: number;
         };
         /**
+         * GetLoginHints
+         * @description 登录页提示（#560）。没配的项是空串
+         */
+        GetLoginHints: {
+            /**
+             * Demo Username
+             * @description 演示账号
+             */
+            demo_username: string;
+            /**
+             * Demo Password
+             * @description 演示账号密码
+             */
+            demo_password: string;
+            /**
+             * Contact Url
+             * @description 联系链接
+             */
+            contact_url: string;
+            /**
+             * Contact Url En
+             * @description 非中文界面的联系链接
+             */
+            contact_url_en: string;
+        };
+        /**
          * GetLoginLogDetail
          * @description 登录日志详情
          */
@@ -12105,6 +12148,22 @@ export interface components {
             msg: string;
             data: components["schemas"]["GetFileStatisticsDetail"];
         };
+        /** ResponseSchemaModel[GetLoginHints] */
+        ResponseSchemaModel_GetLoginHints_: {
+            /**
+             * Code
+             * @description 返回状态码
+             * @default 200
+             */
+            code: number;
+            /**
+             * Msg
+             * @description 返回信息
+             * @default 请求成功
+             */
+            msg: string;
+            data: components["schemas"]["GetLoginHints"];
+        };
         /** ResponseSchemaModel[GetLoginToken] */
         ResponseSchemaModel_GetLoginToken_: {
             /**
@@ -15873,6 +15932,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseSchemaModel_GetCaptchaDetail_"];
+                };
+            };
+        };
+    };
+    get_login_hints_api_v1_auth_login_hints_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_GetLoginHints_"];
                 };
             };
         };

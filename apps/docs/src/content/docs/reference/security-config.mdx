@@ -70,6 +70,8 @@ description: 登录、密码与会话的配置键、默认值和生效顺序，�
 | `LOGIN_CAPTCHA_EXPIRE_SECONDS` | `300` | 图形验证码有效期 |
 | `MFA_CHALLENGE_SECONDS` · `MFA_CHALLENGE_ATTEMPTS` | `300` · `5` | 登录第二步的时限和次数 |
 | `COOKIE_SECURE` | 跟着请求走 | HTTPS 生产站点显式设 `true`（生产模板已开启），refresh / OAuth2 state cookie 始终带 `Secure`；生产未设为 `true` 会告警。本地 HTTP 保持不配置，纯 HTTP 部署可设 `false` |
+| `DEMO_LOGIN_USERNAME` · `DEMO_LOGIN_PASSWORD` | 空 | 登录页上显示的演示账号和「填入」按钮；两个都填才显示。**会原样发给没登录的访客**，只填公开的演示账号 |
+| `LOGIN_CONTACT_URL` · `LOGIN_CONTACT_URL_EN` | 空 | 登录页上「联系我们」指向的网址，只收 `http://` / `https://` 开头的，否则启动报错。`_EN` 选填：界面不是中文时用它，没填就用上一个。只填 `_EN` 不显示 |
 | `OAUTH2_GITHUB_*` · `OAUTH2_GOOGLE_*` | —— | 第三方登录的 Client ID / Secret |
 | `OAUTH2_AUTO_REGISTER` · `OAUTH2_AUTO_REGISTER_ROLE` | `false` · —— | 陌生第三方账号是否自动建号、挂哪个角色（角色编码找不到就拒绝登录） |
 

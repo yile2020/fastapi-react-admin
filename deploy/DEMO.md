@@ -17,3 +17,6 @@ backups/   每天一份数据库和上传文件；baseline/ 是重置演示数�
 - **换域名**：解析先指到这台机器（否则证书申请不下来），再跑 `bin/95-domain.sh <域名>`。它同时改 Caddy 的站点地址和
   `CORS_ALLOWED_ORIGINS`；后者要保留 `app://local`，漏了桌面端的请求全部被拦
 - **文档站**不跟着应用发版，单独跑 `bin/30-docs.sh`，见 [`apps/docs` 分册](../apps/docs/AGENTS.md)
+- **登录页的演示账号和「联系我们」**：`app/.env.server` 里的 `DEMO_LOGIN_USERNAME` · `DEMO_LOGIN_PASSWORD` ·
+  `LOGIN_CONTACT_URL` · `LOGIN_CONTACT_URL_EN`（说明见模板 `.env.server.example`），改完 `bash app/prod.sh up`。
+  账号要和基线数据里的那个一致 —— 改了基线里的密码而这里没跟着改，访客点「填入」会登不进去
