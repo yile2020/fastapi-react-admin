@@ -3,6 +3,9 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 
 import { cn } from "@admin/ui/lib/utils"
 
+// Portal 仍挂在 body，避免表格滚动容器裁切。只在提供局部预览时传递令牌作用域。
+const PopoverPreview = React.createContext<string | undefined>(undefined)
+
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />
 }
@@ -24,9 +27,11 @@ function PopoverContent({
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
   >) {
+  const preview = React.useContext(PopoverPreview)
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
+        data-preview={preview}
         anchor={anchor}
         align={align}
         alignOffset={alignOffset}
@@ -85,6 +90,7 @@ export {
   PopoverContent,
   PopoverDescription,
   PopoverHeader,
+  PopoverPreview,
   PopoverTitle,
   PopoverTrigger,
 }

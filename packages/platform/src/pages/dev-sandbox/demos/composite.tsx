@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PopoverPreview } from '@admin/ui/components/popover'
 import { THEME_PRESETS } from '../../../shell/preferences'
 import { QueryGrid } from './query-grid'
 import queryGridSource from './query-grid.tsx?raw'
@@ -269,7 +270,9 @@ function PresetPreview() {
         ))}
       </div>
       <div className="overflow-x-auto rounded-lg bg-card p-2 text-card-foreground">
-        <QueryGrid />
+        <PopoverPreview value={preset}>
+          <QueryGrid />
+        </PopoverPreview>
       </div>
     </div>
   )

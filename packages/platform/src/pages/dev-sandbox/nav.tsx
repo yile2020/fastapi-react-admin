@@ -168,7 +168,7 @@ export function SandboxNav({
                   <span className="text-2xs font-semibold tracking-[0.14em] text-foreground/80 uppercase">
                     {tier.label}
                   </span>
-                  <span className="ms-auto font-mono text-2xs tabular-nums text-muted-foreground/60">
+                  <span className="ms-auto font-mono text-2xs tabular-nums text-foreground/80">
                     {items.length}
                   </span>
                 </button>
@@ -179,7 +179,7 @@ export function SandboxNav({
                     if (!rows.length) return null
                     return (
                       <div key={group.id} className="flex flex-col pb-1">
-                        <span className="px-2 pt-2.5 pb-1 text-2xs text-muted-foreground/70">
+                        <span className="px-2 pt-2.5 pb-1 text-2xs text-foreground/80">
                           {group.label}
                         </span>
                         {rows.map((d) => {
@@ -202,7 +202,7 @@ export function SandboxNav({
                               )}
                             >
                               <span className="truncate text-sm">{d.name}</span>
-                              <span className="truncate text-2xs text-muted-foreground/70">
+                              <span className="truncate text-2xs text-foreground/80">
                                 {d.zh}
                               </span>
                             </button>

@@ -120,11 +120,15 @@
     --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* 局部预览只换配色与圆角，密度和字号始终从根节点继承。 */
+:root {
+    --font-size-scale: 1;
+    --density-row-height: 28px;
+}
+
 :root, [data-preview="default"] {
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
-    --font-size-scale: 1;
-    --density-row-height: 28px;
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
@@ -427,7 +431,7 @@ html[data-scroll-mode="page"] {
     --muted-foreground: #425f59;
     --accent: #c5e8dc;
     --border: #b5d1c7;
-    --input: #799f93;
+    --input: #668b80;
     --ring: #007366;
     --sidebar: #e1f0e9;
     --radius: 1rem;
@@ -463,7 +467,16 @@ html[data-scroll-mode="page"] {
     --muted-foreground: #aacdc3;
     --accent: #27544e;
     --border: #355a56;
-    --input: #618880;
+    --input: #82afa5;
     --ring: #63d5bb;
     --sidebar: #0d2628;
+}
+
+/* 沙箱输入框与卡片、深色填充都需保持可辨边界，不改全局默认主题。 */
+[data-preview="default"] {
+    --input: #818181;
+}
+
+.dark [data-preview="default"] {
+    --input: #ababab;
 }

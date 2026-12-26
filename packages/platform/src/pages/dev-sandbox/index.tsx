@@ -1,12 +1,13 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { IconAlertTriangle, IconCheck, IconCopy } from '@tabler/icons-react'
+import { IconAlertTriangle } from '@tabler/icons-react'
 
 import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { cn } from '@admin/ui/lib/utils'
 
 import { PageHeader } from '../../shell/page-header'
+import { CodeBlock } from '../_shared/code-block'
 import { devConfigQuery, readSandboxGate } from './api'
 import { DEMOS, FIRST_DEMO, demoById } from './demos'
 import { defaultsOf, type KnobValues } from './kit'
@@ -153,7 +154,7 @@ export function DevSandboxPage({
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <h2 className="font-mono text-lg font-semibold tracking-tight">{active.name}</h2>
               <span className="text-sm text-muted-foreground">{active.zh}</span>
-              <span className="ms-auto break-all font-mono text-xs text-muted-foreground/70">
+              <span className="ms-auto break-all font-mono text-xs text-foreground">
                 {active.source}
               </span>
             </div>
@@ -239,7 +240,7 @@ export function DevSandboxPage({
             </div>
           </div>
 
-          <CodeBlock code={code} />
+          <CodeBlock key={code} code={code} />
         </div>
 
         {!isQueryGrid && (
@@ -280,36 +281,5 @@ function UseLine({
       <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
       <span className="min-w-0">{text}</span>
     </p>
-  )
-}
-
-/** 代码块 + 复制。复制成功给 1.5 秒的对勾回执，不弹 toast（这里不值得打断） */
-function CodeBlock({ code }: { code: string }) {
-  const [copied, setCopied] = React.useState(false)
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      /* 非 https / 无权限时静默失败 —— 代码本身就在屏幕上，选中复制照样能拿到 */
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-2xs tracking-[0.2em] text-muted-foreground">CODE</span>
-        <Button variant="ghost" size="xs" onClick={() => void copy()} data-testid="sandbox-copy">
-          {copied ? <IconCheck /> : <IconCopy />}
-          {copied ? '已复制' : '复制'}
-        </Button>
-      </div>
-      {/* overflow-x-auto 而不是换行：JSX 折行会把缩进读乱 */}
-      <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
-        <code>{code}</code>
-      </pre>
-    </div>
   )
 }
