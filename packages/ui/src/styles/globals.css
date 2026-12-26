@@ -480,3 +480,8 @@ html[data-scroll-mode="page"] {
 .dark [data-preview="default"] {
     --input: #ababab;
 }
+
+/* 深色输入组会叠加 30% 的输入色。仅提亮局部标签和占位符，保留原有边界。 */
+.dark [data-preview="default"] [data-slot="input-group"] {
+    --muted-foreground: #bdbdbd;
+}

@@ -59,37 +59,60 @@ test("写入失败时可手动复制，重试写入完整示例源码", async ({
   expect(await page.evaluate("window.example")).toBe(await readFile(source, "utf8"))
 })
 
-test("海松浅色的源码路径和输入框边界可辨", async ({ authedPage: page }) => {
-  await page.goto("/profile?section=theme")
-  const settings = page.locator('[data-tab="/_auth/profile"]')
-  await settings.getByTestId("pref-theme-mode-light").click()
-  await settings.getByTestId("pref-theme-preset-pine").click()
-  await page.goto(grid)
-  await expect(page.locator(tab).getByTestId("sandbox-stage")).toBeVisible()
-  // Canvas 负责将 oklch、半透明文字和实际祖先背景合成到同一 sRGB 色域。
-  const ratios = await page.evaluate<number[]>(`(() => {
-    const root = document.querySelector('${tab}')
-    const ctx = document.createElement('canvas').getContext('2d')
-    function paint(color) {
-      ctx.fillStyle = color
-      ctx.fillRect(0, 0, 1, 1)
-      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).reduce((sum, x, i) => {
-        const v = x / 255
-        return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-      }, 0.05)
-    }
-    function contrast(node, prop) {
-      const colors = []
-      for (let e = node; e; e = e.parentElement) colors.unshift(getComputedStyle(e).backgroundColor)
-      const bg = colors.reduce((_, color) => paint(color), paint('white'))
-      const fg = paint(getComputedStyle(node)[prop])
-      return Math.max(bg / fg, fg / bg)
-    }
-    return [
-      contrast([...root.querySelectorAll('span')].find(el => el.textContent.endsWith('query-grid.tsx')), 'color'),
-      contrast(root.querySelector('[data-preview] [data-slot="input-group"]'), 'borderColor')
-    ]
-  })()`)
-  expect(ratios[0]).toBeGreaterThanOrEqual(4.5)
-  expect(ratios[1]).toBeGreaterThanOrEqual(3)
-})
+// 从根向内叠加实际背景，包含深色输入组的 bg-input/30。占位符是伪元素，
+// 不能用输入值的文字颜色代替。返回 sRGB 色值，失败时能直接看出是哪一层。
+const measureContrast = `(() => {
+  const root = document.querySelector('${tab}')
+  const group = root.querySelector('[data-preview] [data-slot="input-group"]')
+  const ctx = document.createElement('canvas').getContext('2d')
+  function paint(color, opacity = 1) {
+    ctx.globalAlpha = opacity
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  function luminance(rgb) {
+    return rgb.reduce((sum, x, i) => {
+      const v = x / 255
+      return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0.05)
+  }
+  function contrast(node, prop = 'color', pseudo = null, background = node) {
+    const colors = []
+    for (let e = background; e; e = e.parentElement) colors.unshift(getComputedStyle(e).backgroundColor)
+    const bg = colors.reduce((_, color) => paint(color), paint('white'))
+    const style = getComputedStyle(node, pseudo)
+    const fg = paint(style[prop], Number(style.opacity))
+    const ratio = luminance(bg) / luminance(fg)
+    return { fg, bg, ratio: Math.max(ratio, 1 / ratio) }
+  }
+  return {
+    path: contrast([...root.querySelectorAll('span')].find(el => el.textContent.endsWith('query-grid.tsx'))),
+    label: contrast(group.querySelector('[data-slot="input-group-addon"] span')),
+    placeholder: contrast(group.querySelector('input:placeholder-shown'), 'color', '::placeholder'),
+    borderInside: contrast(group, 'borderColor'),
+    borderOutside: contrast(group, 'borderColor', null, group.parentElement)
+  }
+})()`
+
+for (const mode of ["light", "dark"]) {
+  for (const preset of ["default", "pine"]) {
+    test(`客户筛选对比度：${mode} / ${preset}，全局使用另一套主题`, async ({ authedPage: page }) => {
+      await page.goto("/profile?section=theme")
+      const settings = page.locator('[data-tab="/_auth/profile"]')
+      await settings.getByTestId(`pref-theme-mode-${mode}`).click()
+      const globalPreset = preset === "pine" ? "default" : "pine"
+      await settings.getByTestId(`pref-theme-preset-${globalPreset}`).click()
+      await page.goto(grid)
+      const stage = page.locator(tab).getByTestId("sandbox-stage")
+      await stage.getByRole("button", { name: preset === "pine" ? "海松" : "默认", exact: true }).click()
+      await expect(stage.locator("[data-preview]")).toHaveAttribute("data-preview", preset)
+      await expect(page.locator("html")).toHaveAttribute("data-preset", globalPreset)
+      await expect(page.locator("html")).toHaveCSS("color-scheme", mode)
+      const samples = await page.evaluate<Record<string, { ratio: number }>>(measureContrast)
+      for (const [key, sample] of Object.entries(samples)) {
+        expect.soft(sample.ratio, `${key} ${JSON.stringify(sample)}`).toBeGreaterThanOrEqual(key.startsWith("border") ? 3 : 4.5)
+      }
+    })
+  }
+}
