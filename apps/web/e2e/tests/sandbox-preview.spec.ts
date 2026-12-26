@@ -22,14 +22,18 @@ test("客户筛选预览继承密度，列设置跟随预览且不改全局偏�
     const preview = stage.locator("[data-preview]")
     await expect(preview).toHaveAttribute("data-preview", preset)
     await expect(preview).toHaveCSS("--density-row-height", "26px")
-    await expect(preview).toHaveCSS("--font-size-scale", "0.928571429")
+    // 生产构建会压缩 CSS 小数，按实际比例校验密度。
+    await expect(preview).toHaveCSS("--font-size-scale", /^0?\.928571(?:429)?$/)
     await stage.getByTestId("grid-column-settings").click()
-    const checkbox = page.getByTestId("grid-column-check-name")
+    const columnSettings = page.locator('[data-slot="popover-content"]').filter({
+      has: page.getByTestId("grid-column-check-name"),
+    })
+    const checkbox = columnSettings.getByTestId("grid-column-check-name")
     await expect(checkbox).toBeVisible()
-    const accent = await page.evaluate(
-      `getComputedStyle(document.querySelector('${tab} [data-testid="sandbox-stage"] button[aria-pressed="true"]')).backgroundColor`
+    const accent = await page.evaluate<string>(
+      `getComputedStyle(document.querySelector('[data-tab="/_auth/sandbox/components"] [data-testid="sandbox-stage"] button[aria-pressed="true"]')).backgroundColor`
     )
-    await expect(checkbox).toHaveCSS("background-color", String(accent))
+    await expect(checkbox).toHaveCSS("background-color", accent)
     await page.keyboard.press("Escape")
     await expect(checkbox).toBeHidden()
     expect(await page.evaluate("localStorage.getItem('admin:prefs')")).toBe(original)
@@ -62,8 +66,8 @@ test("写入失败时可手动复制，重试写入完整示例源码", async ({
 // 从根向内叠加实际背景，包含深色输入组的 bg-input/30。占位符是伪元素，
 // 不能用输入值的文字颜色代替。返回 sRGB 色值，失败时能直接看出是哪一层。
 const measureContrast = `(() => {
-  const root = document.querySelector('${tab}')
-  const group = root.querySelector('[data-preview] [data-slot="input-group"]')
+  const root = document.querySelector('[data-tab="/_auth/sandbox/components"]')
+  const group = root.querySelector('[data-testid="sandbox-stage"] [data-preview] [data-slot="input-group"]')
   const ctx = document.createElement('canvas').getContext('2d')
   function paint(color, opacity = 1) {
     ctx.globalAlpha = opacity
