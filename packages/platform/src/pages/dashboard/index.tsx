@@ -11,7 +11,6 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
-import { codesQuery, meQuery, sidebarQuery } from '../../auth/queries'
 import { usePerm } from '../../auth/use-perm'
 import { useSaveUserPreference, userPreferenceQuery } from '../../auth/user-preferences'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
@@ -23,7 +22,8 @@ import { invalidateInbox } from '../notification/api'
 import { NoticeReaderSheet } from '../notice/reader-sheet'
 import { InstanceSheet } from '../workflow/instance-sheet'
 import { workflowKeys } from '../workflow/api'
-import { attentionQuery, dashKeys, deskTodoQuery, servicesQuery, visitsQuery } from './api'
+import { useDashboardAccess } from './access'
+import { attentionQuery, deskTodoQuery, servicesQuery, visitsQuery } from './api'
 import { todoCounts } from './card-rules'
 import { flattenPages } from './cards/quick-links'
 import { DASHBOARD_CARDS } from './cards/registry'
@@ -88,9 +88,7 @@ export function DashboardPage({
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const me = useQuery(meQuery)
-  const codes = useQuery(codesQuery)
-  const sidebarQ = useQuery(sidebarQuery)
+  const { me, ready: ctxReady, checking, refresh, error: contextError, denied } = useDashboardAccess()
   const { can, canAny, isSuperuser } = usePerm()
   const { isValidPath } = usePlatform()
   const sidebarOpts = React.useMemo(() => ({ isValidPath }), [isValidPath])
@@ -98,13 +96,13 @@ export function DashboardPage({
   const canEditDefault = Boolean(isSuperuser || (me.data?.is_staff && can('sys:dashboard:edit')))
   const canPublish = Boolean(isSuperuser || (me.data?.is_staff && can('sys:dashboard:publish')))
   const canManage = canEditDefault || canPublish
-  const managing = Boolean(search.manage && canManage && me.data && codes.data && sidebarQ.data)
+  const managing = Boolean(search.manage && canManage && ctxReady)
   const pref = useQuery({
     ...userPreferenceQuery(LAYOUT_PREF_KEY),
     enabled: !managing,
     staleTime: 0,
   })
-  const published = useQuery({ ...publishedQuery, enabled: !managing })
+  const published = useQuery({ ...publishedQuery, enabled: ctxReady && !managing })
   const reset = useResetDashboard()
   const [confirmReset, setConfirmReset] = React.useState(false)
   const save = useSaveUserPreference(LAYOUT_PREF_KEY)
@@ -113,12 +111,7 @@ export function DashboardPage({
   const systemTitleId = React.useId()
 
   // ── 这个人能用哪些卡片 ──
-  // 🔴 权限码 / 「我是谁」/ 侧边栏**有数据**之前不算：`usePerm().can` 在 codes 还没回来时恒为 false，
-  // 那时算出来的「默认布局」只有人人都有的那几张，等 codes 回来又多出系统运行区 —— 页面先画一版再跳一版。
-  // 三者一律只看 `.data`，不看 `.error`：后台重取失败时 React Query 保留上一次的数据、同时置上 error ——
-  // 看 error 的话，侧边栏一次重取失败，整个工作台（连同正在编辑的编辑器）就没了
   const pages = React.useMemo(() => flattenPages(sidebar.nav), [sidebar.nav])
-  const ctxReady = Boolean(me.data && codes.data && sidebarQ.data)
   const available = React.useMemo<DashboardCardDef[]>(() => {
     if (!ctxReady) return []
     const inSidebar = new Set(pages.map((p) => p.path))
@@ -129,8 +122,8 @@ export function DashboardPage({
       isSuperuser,
       inSidebar: (path) => inSidebar.has(path),
     }
-    return DASHBOARD_CARDS.filter((c) => c.available(ctx))
-  }, [ctxReady, can, canAny, isSuperuser, pages])
+    return DASHBOARD_CARDS.filter((c) => !denied.has(c.id) && c.available(ctx))
+  }, [ctxReady, can, canAny, isSuperuser, pages, denied])
   const byId = React.useMemo(() => new Map(available.map((c) => [c.id, c])), [available])
   const titleOf = React.useCallback((id: string) => byId.get(id)?.title(t) ?? id, [byId, t])
   const groupOf = React.useCallback((id: string) => byId.get(id)?.group ?? 'work', [byId])
@@ -179,26 +172,14 @@ export function DashboardPage({
     })
   }
 
-  // 先重取权限和布局，再刷新当前可用的卡片。
-  // 收件箱 + 公告读者列表那一组用铃铛同一个 `invalidateInbox`，别在这里抄一份 key 清单
-  const [refreshing, setRefreshing] = React.useState(false)
+  // 先卸载受限卡片，重新授权后由查询启用和挂载触发取数。
   const refreshAll = () => {
-    if (refreshing) return
-    setRefreshing(true)
-    void Promise.all([me.refetch(), codes.refetch(), sidebarQ.refetch(), pref.refetch()])
-      .then(() =>
-        Promise.all([
-          invalidateInbox(qc),
-          qc.invalidateQueries({ queryKey: dashKeys.all }),
-          qc.invalidateQueries({ queryKey: workflowKeys.all }),
-        ])
-      )
-      .finally(() => setRefreshing(false))
+    refresh()
+    void pref.refetch()
+    void invalidateInbox(qc)
+    void qc.invalidateQueries({ queryKey: workflowKeys.all, refetchType: 'none' })
   }
 
-  // 只在「还没有数据」时算失败（有上一次的数据就照常用，同上面 `ctxReady` 的判据）
-  const contextError =
-    (!me.data && me.error) || (!codes.data && codes.error) || (!sidebarQ.data && sidebarQ.error) || null
   const renderCards = (layout: DashboardLayout) => {
     const cardProps: CardProps = {
       openNotice: (id) => patch({ notice: id }),
@@ -288,7 +269,7 @@ export function DashboardPage({
         </div>
         {!editing && (
           <div className="flex items-center gap-2">
-            <RefreshButton onClick={refreshAll} busy={refreshing} testId="dash-refresh" />
+            <RefreshButton onClick={refreshAll} busy={checking || published.isFetching || pref.isFetching} testId="dash-refresh" />
             {ctxReady && canManage && (
               <Button
                 variant="outline"
@@ -313,15 +294,7 @@ export function DashboardPage({
       </div>
 
       {Boolean(contextError) && (
-        <QueryError
-          error={contextError}
-          onRetry={() => {
-            void me.refetch()
-            void codes.refetch()
-            void sidebarQ.refetch()
-          }}
-          testId="dash-context-error"
-        />
+        <QueryError error={contextError} onRetry={refresh} testId="dash-context-error" />
       )}
 
       {/* 只在「一份都没读到」时说「先按默认布局显示」：读到过之后一次后台重取失败，显示上一次的数据，暂停编辑直到重试成功 */}
