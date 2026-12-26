@@ -75,6 +75,21 @@ bash prod.sh up
 - [ ] 日志留存符合你们的合规要求。登录日志、操作日志默认保留 180 天，因为《网络安全法》要求网络日志留存不少于六个月。要改天数，去「定时任务 → 任务调度 → 清理历史日志」改 `days` 参数；数据变更记录的保留天数在「参数配置 → 日志」里单独设。操作日志一条平均约 2 KB，每天记 1 万条的话，180 天大约 4 GB，按这个量预留磁盘
 - [ ] 记下当前镜像标签（`sha-<提交>`），出问题时知道回滚到哪
 
+## 登录页提示
+
+演示账号和「联系我们」链接默认都不显示。要显示的话在 `.env.server` 里加，然后 `bash prod.sh up` 让 api 容器重建：
+
+```bash
+# 两个都填才显示。会原样发给没登录的访客，只填公开的演示账号
+DEMO_LOGIN_USERNAME='demo'
+DEMO_LOGIN_PASSWORD='<演示账号的密码>'
+# 只收 http(s)；_EN 选填，界面不是中文时用它
+LOGIN_CONTACT_URL='https://example.com/contact'
+LOGIN_CONTACT_URL_EN='https://example.com/en/contact'
+```
+
+这几项只从环境变量 / `.env` 读，「参数配置」里改不了。账号要先在系统里建好，这里只负责显示。
+
 ## 更新与回滚
 
 ```bash

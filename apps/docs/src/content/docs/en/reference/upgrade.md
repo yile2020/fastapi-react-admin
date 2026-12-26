@@ -85,6 +85,24 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Upgrading to 1.4.0
+
+Upgrading from 1.3.2 has **no database migrations and nothing you need to do**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.4.0` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.2](#upgrading-to-132), [Upgrading to 1.3.1](#upgrading-to-131) and [Upgrading to 1.3.0+](#upgrading-to-130) first.
+
+This release lets the sign-in page show a demo account and a "Contact us" link; **neither is shown by default**. There are four new optional settings, in `.env.server` (`backend/.env` in development):
+
+| Setting | What it does |
+|---|---|
+| `DEMO_LOGIN_USERNAME` · `DEMO_LOGIN_PASSWORD` | The demo account is shown only when both are set. It is sent as-is to visitors who are not signed in, so use a public demo account only |
+| `LOGIN_CONTACT_URL` | Where "Contact us" points. Must start with `http://` or `https://`, otherwise the app refuses to start |
+| `LOGIN_CONTACT_URL_EN` | Optional; used when the UI language is not Chinese |
+
+See [Deployment](/en/getting-started/deployment/#sign-in-page-extras).
+
+**Check**: `https://<your-domain>/api/health/status` returns 200 with `version` `1.4.0`.
+
+**Rolling back to 1.3.2**: there are no migrations between the two, so switching back to the old image is enough; see [Upgrading image deployments](#upgrading-image-deployments).
+
 ## Upgrading to 1.3.2
 
 Upgrading from 1.3.1 has **no database migrations, and no environment variables or settings to change**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.3.2` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.1](#upgrading-to-131) and [Upgrading to 1.3.0+](#upgrading-to-130) first.

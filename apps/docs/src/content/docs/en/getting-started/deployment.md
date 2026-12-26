@@ -73,6 +73,21 @@ Back up the database before the first deployment against an existing one.
 - [ ] Log retention meets your compliance requirements. Login and operation logs are kept for 180 days by default, because China's Cybersecurity Law requires network logs to be kept for at least six months. To change it, edit the `days` argument of 清理历史日志 (prune old logs) under Scheduler → Task scheduling; data change records have their own retention setting under System config → Logs. An operation log row averages about 2 KB, so 10,000 rows a day for 180 days is roughly 4 GB; plan disk space accordingly
 - [ ] You noted the current image tag (`sha-<commit>`) so you know what to roll back to
 
+## Sign-in page extras
+
+This is optional: a demo account and a "Contact us" link, neither shown by default. To show them, add these to `.env.server`, then run `bash prod.sh up`:
+
+```bash
+# Shown only when both are set. Sent as-is to visitors who are not signed in: use a public demo account only
+DEMO_LOGIN_USERNAME='demo'
+DEMO_LOGIN_PASSWORD='<demo account password>'
+# http(s) only; _EN is optional and used when the UI language is not Chinese
+LOGIN_CONTACT_URL='https://example.com/contact'
+LOGIN_CONTACT_URL_EN='https://example.com/en/contact'
+```
+
+They are read from environment variables / `.env` only and cannot be changed on the Parameters page. Create the account in the system first; these settings only display it.
+
 ## Updates and rollback
 
 ```bash
