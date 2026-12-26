@@ -1,6 +1,7 @@
 ---
 files:
   - "apps/api/backend/plugin/open/api/router.py"
+  - "apps/api/backend/plugin/open/plugin.toml"
   - "apps/api/backend/plugin/open/api/open_v1/**"
   - "apps/api/backend/plugin/open/schema/open_v1.py"
   - "apps/api/backend/plugin/open/gateway/**"
@@ -29,7 +30,7 @@ files:
 
 | 面 | 破坏（要报） | 允许 |
 |---|---|---|
-| `/api/open/v1/*`（`api/router.py` 里 `open_v1` 的前缀与挂载、`api/open_v1/`、`schema/open_v1.py`、`sync_service.py`） | 改 `open_v1 = APIRouter(prefix='/api/open/v1')` 的前缀，或摘掉 / 改挂它下面的子路由（子路由只声明 `/users`、`/depts` 这类相对路径，改前缀等于整组 v1 路径改名）；删 / 改名路径、参数、响应字段；改字段类型或含义（例如 ID 从 `str` 改成 `int`，时间不再带时区）；收紧参数取值范围；删除或改名 `OpenApiError` 的 `error_code` | 加可选参数、加响应字段、加新路径；真要破坏开 `/api/open/v2/*`，v1 留着 |
+| `/api/open/v1/*`（`api/router.py` 里 `open_v1` 的前缀与挂载、`plugin.toml` 里 `[app] router` 列出的 `"open_v1"`、`api/open_v1/`、`schema/open_v1.py`、`sync_service.py`） | 改 `open_v1 = APIRouter(prefix='/api/open/v1')` 的前缀，或摘掉 / 改挂它下面的子路由（子路由只声明 `/users`、`/depts` 这类相对路径，改前缀等于整组 v1 路径改名）；从 `plugin.toml` 的 `router = [...]` 里删掉或改名 `"open_v1"`（`plugin/router.py` 只挂列表里有的路由：只剩 `"v1"` 照样启动、管理接口照常，整组开放接口却没了）；删 / 改名路径、参数、响应字段；改字段类型或含义（例如 ID 从 `str` 改成 `int`，时间不再带时区）；收紧参数取值范围；删除或改名 `OpenApiError` 的 `error_code` | 加可选参数、加响应字段、加新路径；真要破坏开 `/api/open/v2/*`，v1 留着 |
 | 签名算法（`gateway/signature.py`、`service/webhook_sign.py`、`sdk/` 三语言 + `test_vectors.json`） | StringToSign 的组成或顺序、哈希算法、头名改变；改 `test_vectors.json` 已有向量的期望值 | 新增向量；三语言 SDK 和服务端同步加可选能力 |
 | Webhook 事件（`events.py`、各插件 `webhook_events.py`、`emit(...)` 的 `data`） | 事件名改名或删除；`data` 里删字段、改字段名、改类型；改投递头或签名方式 | 加新事件、往 `data` 里加字段 |
 | 配置键（`core/conf.py`、`.env*.example`） | `.env` 键名改名或删除而不接旧键；改默认值导致已部署环境行为改变 | 加新键；改名时新旧并存至少一个 minor |
@@ -63,3 +64,5 @@ AI_MCP_ENABLED: bool | None = None
 - 如果是有意的破坏：要求 PR 同时开新版本路径（或新旧并存），并更新升级文档（`apps/docs/src/content/docs/reference/upgrade.md` 和 `en/reference/upgrade.md` 两份）和对接文档 `plugin/open/README.md`
 - 内部接口 `/api/v1/*`、页面、`packages/*` 的内部导出**不在**本检查范围内。`api/router.py` 里同时挂着内部管理接口
   （`v1 = APIRouter(prefix=settings.FASTAPI_API_V1_PATH)` 下的 `/open-apps` 等）：只动那一段就没有问题要报，只看 `open_v1` 那一段
+- `plugin.toml` 只看 `[app] router` 里还有没有 `"open_v1"`。改 `summary` / `version` / `description` / `tags`、调整列表顺序、动 `"v1"` 都不用报；
+  `[settings]` 里的键和默认值按上表「配置键」那一行判断

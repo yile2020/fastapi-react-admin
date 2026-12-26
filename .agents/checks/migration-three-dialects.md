@@ -16,9 +16,12 @@ files:
    判断：`git tag --contains <最早引入该文件的提交>` 非空，或 `git cat-file -e <最近的 release tag>:<文件路径>` 成功，就是已发布。
    只有**能证明**还没进过任何 tag 的迁移可以直接改（#557 就是这样，PR 描述里写明了）。要有正面证据，查不到 tag 不等于没发布：
    - 本 PR 新增的迁移文件（基准分支上还不存在）一定没发布，可以随便改。
-   - 基准分支上已有的迁移：先 `git tag -l 'v*'` 看本地有没有 release tag，没有就 `git fetch --tags` 再看；
-     拿到 tag 后按上面两条命令判断，两条都不成立才算未发布。
-   - 仍然拿不到任何 tag（浅克隆、fetch 失败）时**按已发布处理**：照样报这一条，并写明「拿不到 release tag，无法确认该迁移是否已发布」，
+   - 基准分支上已有的迁移：**不管本地有没有 tag，都先 `git fetch --tags --force origin`**。本地 tag 可能不全（只有 `v1.2.0`、缺了真正带上
+     `ba000000mcpintoopen` 的 `v1.3.0`），拿不全的 tag 做否定判断会把已发布的迁移当成未发布。
+     fetch 成功后用 `git tag -l 'v*' --sort=-v:refname | head -1` 取最新 release tag，按上面两条命令判断，两条都不成立才算未发布。
+   - 本地已有的 tag 只能用来**证明已发布**（上面任一条成立就是已发布，不用等 fetch）；不能用来证明未发布。
+   - fetch 失败、仓库是浅克隆（`git rev-parse --is-shallow-repository` 为 `true`，`git tag --contains` 看不到完整历史），
+     或者 fetch 后仍拿不到任何 tag 时，tag 列表是否完整无法确认，**按已发布处理**：照样报这一条，并写明「无法确认 release tag 是否完整，无法确认该迁移是否已发布」，
      请作者给出未发布的依据（例如引入该文件的提交晚于最新 release tag），不要因为查不到就放行。
 
 2. **手拼的 `sa.table(..., sa.column(...))` 里，时间列要带类型。** 没类型时 SQL Server 驱动把带时区的 datetime 按 `datetime2` 绑定，时区被丢掉，东八区快 8 小时，不报错（#557）。
