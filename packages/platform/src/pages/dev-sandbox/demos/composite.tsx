@@ -1,3 +1,7 @@
+import { useState } from 'react'
+import { THEME_PRESETS } from '../../../shell/preferences'
+import { QueryGrid } from './query-grid'
+import queryGridSource from './query-grid.tsx?raw'
 import { b, jsx, lines, preview, s, type Demo } from '../kit'
 import { DataGridDemo } from './data-grid-demo'
 import { QueryBarDemo } from './query-bar-demo'
@@ -10,6 +14,20 @@ import { RichTextDemo } from './rich-text-demo'
  * （`*-demo.tsx`）—— 那三个文件里是真实的受控状态和真实的交互。
  */
 export const COMPOSITE_DEMOS: Demo[] = [
+  {
+    id: 'query-grid',
+    name: 'QueryBar + DataGrid',
+    zh: '客户筛选',
+    group: 'composite',
+    summary: '输入「海」后搜索，四位样例客户中会留下两位。预设只在此区域生效，跟随当前明暗模式，不修改个人偏好。',
+    source: 'packages/platform/src/pages/dev-sandbox/demos/query-grid.tsx',
+    use: '在本项目中复制下方 TSX 即可使用。依赖 React 19、@tanstack/react-table v9 和 @admin/ui（入口引入 @admin/ui/globals.css）。',
+    avoid: '样例只筛选内存数据。接入分页接口时，请在服务端筛选并校验权限。',
+    stage: 'stretch',
+    knobs: {},
+    render: () => <PresetPreview />,
+    code: () => queryGridSource,
+  },
   {
     id: 'query-bar',
     name: 'QueryBar',
@@ -237,3 +255,22 @@ export const COMPOSITE_DEMOS: Demo[] = [
       ),
   },
 ]
+
+function PresetPreview() {
+  const [preset, setPreset] = useState('pine')
+  return (
+    <div data-preview={preset} className="w-full min-w-0 rounded-xl border border-border bg-background p-3 text-foreground">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="me-auto text-sm font-medium">客户列表</span>
+        {THEME_PRESETS.map(({ value, label }) => (
+          <button key={value} type="button" aria-pressed={preset === value}
+            className="rounded-lg border border-border bg-card px-3 py-1 text-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            onClick={() => setPreset(value)}>{label}</button>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-lg bg-card p-2 text-card-foreground">
+        <QueryGrid />
+      </div>
+    </div>
+  )
+}

@@ -22,6 +22,8 @@ import {
   SIDEBAR_SUBMENU_LABELS,
   TAB_STYLE_LABELS,
   THEME_COLORS,
+  THEME_PRESETS,
+  type ThemePreset,
   THEME_MODE_LABELS,
   usePreferences,
   type DensityPreset,
@@ -165,20 +167,34 @@ export function usePreferencePanels(): SettingsPanel[] {
             </SettingRow>
 
             <SettingRow
-              label={t("主题色")}
-              description={t("只换主色，语义色（成功/警告/危险）保持不变")}
+              label={t("主题预设")}
+              description={t("海松使用专属主色和圆角，切回默认即可恢复自选值。")}
             >
-              <ColorSwatches<ThemeColor>
-                value={prefs.themeColor}
-                testId="pref-theme-color"
-                onChange={(v) => patch({ themeColor: v })}
-                options={Object.entries(THEME_COLORS).map(([key, c]) => ({
-                  value: key as ThemeColor,
-                  label: t(c.label),
-                  color: c.primary,
-                }))}
+              <SegmentedControl<ThemePreset>
+                value={prefs.themePreset}
+                testId="pref-theme-preset"
+                onChange={(themePreset) => patch({ themePreset })}
+                options={THEME_PRESETS.map(({ value, label }) => ({ value, label: t(label) }))}
               />
             </SettingRow>
+
+            {prefs.themePreset === "default" && (
+              <SettingRow
+                label={t("主题色")}
+                description={t("只换主色，语义色（成功/警告/危险）保持不变")}
+              >
+                <ColorSwatches<ThemeColor>
+                  value={prefs.themeColor}
+                  testId="pref-theme-color"
+                  onChange={(v) => patch({ themeColor: v })}
+                  options={Object.entries(THEME_COLORS).map(([key, c]) => ({
+                    value: key as ThemeColor,
+                    label: t(c.label),
+                    color: c.primary,
+                  }))}
+                />
+              </SettingRow>
+            )}
 
             <SettingRow label={t("界面密度")}>
               <SegmentedControl<DensityPreset>
@@ -195,26 +211,28 @@ export function usePreferencePanels(): SettingsPanel[] {
               />
             </SettingRow>
 
-            <SettingRow label={t("圆角大小")}>
-              <div className="flex flex-col gap-3">
-                <SegmentedControl<RadiusPreset>
-                  value={prefs.radius}
-                  testId="pref-radius"
-                  onChange={(v) => patch({ radius: v })}
-                  className="w-full max-w-2xl"
-                  optionClassName="min-w-0 flex-1 px-2 py-2"
-                  iconPlacement="above"
-                  // 形状图标只作为快速识别，真正的差异仍由下面三张卡片预览表达。
-                  options={RADIUS_PRESETS_ORDER.map((key) => ({
-                    value: key,
-                    icon: <RadiusShape radius={key} />,
-                    label: t(RADIUS_PRESETS[key].label),
-                  }))}
-                />
-                {/* 三张真实卡片给出从利落到圆润的参照，避免小图标在小尺寸下难以比较。 */}
-                <RadiusPreview />
-              </div>
-            </SettingRow>
+            {prefs.themePreset === "default" && (
+              <SettingRow label={t("圆角大小")}>
+                <div className="flex flex-col gap-3">
+                  <SegmentedControl<RadiusPreset>
+                    value={prefs.radius}
+                    testId="pref-radius"
+                    onChange={(v) => patch({ radius: v })}
+                    className="w-full max-w-2xl"
+                    optionClassName="min-w-0 flex-1 px-2 py-2"
+                    iconPlacement="above"
+                    // 形状图标只作为快速识别，真正的差异仍由下面三张卡片预览表达。
+                    options={RADIUS_PRESETS_ORDER.map((key) => ({
+                      value: key,
+                      icon: <RadiusShape radius={key} />,
+                      label: t(RADIUS_PRESETS[key].label),
+                    }))}
+                  />
+                  {/* 三张真实卡片给出从利落到圆润的参照，避免小图标在小尺寸下难以比较。 */}
+                  <RadiusPreview />
+                </div>
+              </SettingRow>
+            )}
 
           </div>
         ),

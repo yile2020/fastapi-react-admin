@@ -46,6 +46,7 @@ export function DevSandboxPage({
   const gate = readSandboxGate(devRows, import.meta.env?.DEV ?? false)
 
   const active = demoById(search.c) ?? FIRST_DEMO
+  const isQueryGrid = active.id === 'query-grid'
   const query = search.q ?? ''
 
   // 草稿两层：`draft[id] ?? 默认值`。不用 effect 把默认值 setState 进去 ——
@@ -129,7 +130,10 @@ export function DevSandboxPage({
         控件的 id 全部重复 —— 重复 id 直接破坏 label ↔ 控件的关联，
         而隐藏的那一份还在文档树里，选择器会先命中它。
       */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)] xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]">
+      <div className={cn(
+        'grid gap-6 lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)]',
+        !isQueryGrid && 'xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]'
+      )}>
         <SandboxNav
           demos={DEMOS}
           active={active.id}
@@ -141,7 +145,7 @@ export function DevSandboxPage({
             窄屏是堆叠布局，限 60svh 免得 49 个条目把正文全顶下去；
             lg 起减掉外壳的顶栏（3rem）+ 标签条（约 2.5rem）+ 呼吸。
           */
-          className="max-h-[60svh] lg:col-start-1 lg:row-start-1 lg:sticky lg:top-2 content-scroll:lg:top-0 lg:max-h-[calc(100svh-7.5rem)] lg:self-start"
+          className={cn(isQueryGrid ? 'max-h-36' : 'max-h-[60svh]', 'lg:col-start-1 lg:row-start-1 lg:sticky lg:top-2 content-scroll:lg:top-0 lg:max-h-[calc(100svh-7.5rem)] lg:self-start')}
         />
 
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1">
@@ -149,7 +153,7 @@ export function DevSandboxPage({
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <h2 className="font-mono text-lg font-semibold tracking-tight">{active.name}</h2>
               <span className="text-sm text-muted-foreground">{active.zh}</span>
-              <span className="ms-auto font-mono text-xs text-muted-foreground/70">
+              <span className="ms-auto break-all font-mono text-xs text-muted-foreground/70">
                 {active.source}
               </span>
             </div>
@@ -220,13 +224,14 @@ export function DevSandboxPage({
             <div>
               <h3 className="text-sm font-medium">试一个</h3>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。
+                {isQueryGrid ? '下方可复制完整列表源码，不含预设切换按钮。' : '右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。'}
               </p>
             </div>
             <div
               data-testid="sandbox-stage"
               className={cn(
-                'flex min-h-[160px] rounded-xl border border-border bg-muted/25 p-6',
+                'flex min-h-[160px] rounded-xl border border-border bg-muted/25',
+                isQueryGrid ? 'p-2 sm:p-6' : 'p-6',
                 active.stage === 'stretch' ? 'items-start' : 'items-center justify-center'
               )}
             >
@@ -237,14 +242,16 @@ export function DevSandboxPage({
           <CodeBlock code={code} />
         </div>
 
-        <KnobPanel
-          knobs={active.knobs}
-          values={values}
-          dirty={dirty}
-          onChange={patch}
-          onReset={reset}
-          className="lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-2 content-scroll:xl:top-0 xl:self-start"
-        />
+        {!isQueryGrid && (
+          <KnobPanel
+            knobs={active.knobs}
+            values={values}
+            dirty={dirty}
+            onChange={patch}
+            onReset={reset}
+            className="lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-2 content-scroll:xl:top-0 xl:self-start"
+          />
+        )}
       </div>
     </div>
   )

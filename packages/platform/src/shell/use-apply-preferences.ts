@@ -76,16 +76,30 @@ export function applyScrollMode(mode: ScrollMode): void {
   document.documentElement.dataset.scrollMode = mode
 }
 
+// 品牌接管主色与圆角时清除旧的行内覆盖，用户的选择保留在 store 中。
+function applyPreset({ themePreset, themeColor, radius }: Pick<Preferences, "themePreset" | "themeColor" | "radius">) {
+  const root = document.documentElement
+  root.dataset.preset = themePreset
+  if (themePreset === "default") {
+    applyThemeColor(themeColor)
+    applyRadius(radius)
+    return
+  }
+  for (const key of ["primary", "primary-foreground", "sidebar-primary", "sidebar-primary-foreground", "radius"]) {
+    root.style.removeProperty("--" + key)
+  }
+}
+
 /** 一次性全量应用。给「React 挂载前先上色」用，避免首帧闪白 */
 export function applyPreferencesNow(p: Preferences): void {
   applyThemeMode(p.themeMode)
-  applyThemeColor(p.themeColor)
-  applyRadius(p.radius)
+  applyPreset(p)
   applyDensity(p.density)
   applyScrollMode(p.scrollMode)
 }
 export function useApplyPreferences() {
   const themeMode = usePreferences((s) => s.themeMode)
+  const themePreset = usePreferences((s) => s.themePreset)
   const themeColor = usePreferences((s) => s.themeColor)
   const radius = usePreferences((s) => s.radius)
   const density = usePreferences((s) => s.density)
@@ -101,9 +115,9 @@ export function useApplyPreferences() {
     return () => mql.removeEventListener("change", onChange)
   }, [themeMode])
 
-  React.useEffect(() => applyThemeColor(themeColor), [themeColor])
-
-  React.useEffect(() => applyRadius(radius), [radius])
+  React.useLayoutEffect(() => {
+    applyPreset({ themePreset, themeColor, radius })
+  }, [themePreset, themeColor, radius])
 
   React.useEffect(() => applyDensity(density), [density])
 
