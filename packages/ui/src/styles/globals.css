@@ -120,11 +120,15 @@
     --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/* 局部预览只换配色与圆角，密度和字号始终从根节点继承。 */
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
     --font-size-scale: 1;
     --density-row-height: 28px;
+}
+
+:root, [data-preview="default"] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.145 0 0);
     --popover: oklch(1 0 0);
@@ -185,12 +189,12 @@
 }
 
 /* 亮色：有效主色就是 `--primary` 本身 */
-:root {
+:root, [data-preview="default"] {
     --primary-ink: var(--primary);
     --primary-ink-foreground: var(--primary-foreground);
 }
 
-.dark {
+.dark, .dark [data-preview="default"] {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -356,7 +360,7 @@ html[data-scroll-mode="page"] {
  * （#212 评审指出，未在 Safari 上实测；条件写成实际表达式之后，两种情况都安全。）
  */
 @supports (color: oklch(from red max(l, 0.7) calc(c * 0.5) h)) {
-  .dark {
+  .dark, .dark [data-preview="default"] {
     --primary-ink: oklch(from var(--primary) max(l, 0.7) c h);
     --primary-ink-foreground: oklch(from var(--primary) 0.21 calc(c * 0.5) h);
   }
@@ -414,4 +418,70 @@ html[data-scroll-mode="page"] {
     animation: scroll-fade-x linear both;
     animation-timeline: scroll(self inline);
   }
+}
+
+/* 海松。根节点和沙箱共用同一套令牌，预览只跟随当前明暗模式。 */
+[data-preset="pine"], [data-preview="pine"] {
+    --background: #eef5f2;
+    --foreground: #102f2c;
+    --card: #fcfffd;
+    --primary: #006558;
+    --primary-foreground: #ffffff;
+    --muted: #deede7;
+    --muted-foreground: #425f59;
+    --accent: #c5e8dc;
+    --border: #b5d1c7;
+    --input: #668b80;
+    --ring: #007366;
+    --sidebar: #e1f0e9;
+    --radius: 1rem;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary-ink: var(--primary);
+    --primary-ink-foreground: var(--primary-foreground);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--foreground);
+    --accent-foreground: var(--foreground);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+    --chart-1: #209b89;
+    --chart-2: #5684ba;
+    --chart-3: #ba7936;
+    --chart-4: #9571b8;
+    --chart-5: #c76472;
+}
+
+.dark[data-preset="pine"], .dark [data-preview="pine"] {
+    --background: #091e20;
+    --foreground: #e2f6ee;
+    --card: #102d2e;
+    --primary: #70e2c2;
+    --primary-foreground: #092b27;
+    --muted: #1b3d3d;
+    --muted-foreground: #aacdc3;
+    --accent: #27544e;
+    --border: #355a56;
+    --input: #82afa5;
+    --ring: #63d5bb;
+    --sidebar: #0d2628;
+}
+
+/* 沙箱输入框与卡片、深色填充都需保持可辨边界，不改全局默认主题。 */
+[data-preview="default"] {
+    --input: #818181;
+}
+
+.dark [data-preview="default"] {
+    --input: #ababab;
+}
+
+/* 深色输入组会叠加 30% 的输入色。仅提亮局部标签和占位符，保留原有边界。 */
+.dark [data-preview="default"] [data-slot="input-group"] {
+    --muted-foreground: #bdbdbd;
 }

@@ -1,0 +1,122 @@
+import { readFile } from "node:fs/promises"
+
+import { expect, test } from "../fixtures/base"
+
+const grid = "/sandbox/components?c=query-grid"
+const tab = '[data-tab="/_auth/sandbox/components"]'
+
+test.use({ locale: "zh-CN" })
+
+test("客户筛选预览继承密度，列设置跟随预览且不改全局偏好", async ({ authedPage: page }) => {
+  await page.goto("/profile?section=theme")
+  const settings = page.locator('[data-tab="/_auth/profile"]')
+  await settings.getByTestId("pref-density-compact").click()
+  await settings.getByTestId("pref-theme-mode-light").click()
+  await settings.getByTestId("pref-theme-preset-pine").click()
+  await page.goto(grid)
+  const stage = page.locator(tab).getByTestId("sandbox-stage")
+  await expect(stage).toBeVisible()
+  const original = await page.evaluate("localStorage.getItem('admin:prefs')")
+  for (const [name, preset] of [["默认", "default"], ["海松", "pine"]] as const) {
+    await stage.getByRole("button", { name, exact: true }).click()
+    const preview = stage.locator("[data-preview]")
+    await expect(preview).toHaveAttribute("data-preview", preset)
+    await expect(preview).toHaveCSS("--density-row-height", "26px")
+    // 生产构建会压缩 CSS 小数，按实际比例校验密度。
+    await expect(preview).toHaveCSS("--font-size-scale", /^0?\.928571(?:429)?$/)
+    await stage.getByTestId("grid-column-settings").click()
+    const columnSettings = page.locator('[data-slot="popover-content"]').filter({
+      has: page.getByTestId("grid-column-check-name"),
+    })
+    const checkbox = columnSettings.getByTestId("grid-column-check-name")
+    await expect(checkbox).toBeVisible()
+    const accent = await page.evaluate<string>(
+      `getComputedStyle(document.querySelector('[data-tab="/_auth/sandbox/components"] [data-testid="sandbox-stage"] button[aria-pressed="true"]')).backgroundColor`
+    )
+    await expect(checkbox).toHaveCSS("background-color", accent)
+    await page.keyboard.press("Escape")
+    await expect(checkbox).toBeHidden()
+    expect(await page.evaluate("localStorage.getItem('admin:prefs')")).toBe(original)
+  }
+})
+
+test("写入失败时可手动复制，重试写入完整示例源码", async ({ authedPage: page }) => {
+  // 只拦截当前测试页的写入，永不接触系统剪贴板。
+  await page.addInitScript(`
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async text => {
+        if (!window.allowCopy) throw new Error("denied")
+        window.example = text
+      }
+    } })
+  `)
+  await page.goto(grid)
+  const sandbox = page.locator(tab)
+  const copy = sandbox.getByTestId("sandbox-copy")
+  await copy.click()
+  const alert = sandbox.getByRole("alert")
+  await expect(alert).toContainText("手动复制")
+  await page.evaluate("window.allowCopy = true")
+  await copy.click()
+  await expect(alert).toBeHidden()
+  const source = new URL("../../../../packages/platform/src/pages/dev-sandbox/demos/query-grid.tsx", import.meta.url)
+  expect(await page.evaluate("window.example")).toBe(await readFile(source, "utf8"))
+})
+
+// 从根向内叠加实际背景，包含深色输入组的 bg-input/30。占位符是伪元素，
+// 不能用输入值的文字颜色代替。返回 sRGB 色值，失败时能直接看出是哪一层。
+const measureContrast = `(() => {
+  const root = document.querySelector('[data-tab="/_auth/sandbox/components"]')
+  const group = root.querySelector('[data-testid="sandbox-stage"] [data-preview] [data-slot="input-group"]')
+  const ctx = document.createElement('canvas').getContext('2d')
+  function paint(color, opacity = 1) {
+    ctx.globalAlpha = opacity
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, 1, 1)
+    return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }
+  function luminance(rgb) {
+    return rgb.reduce((sum, x, i) => {
+      const v = x / 255
+      return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    }, 0.05)
+  }
+  function contrast(node, prop = 'color', pseudo = null, background = node) {
+    const colors = []
+    for (let e = background; e; e = e.parentElement) colors.unshift(getComputedStyle(e).backgroundColor)
+    const bg = colors.reduce((_, color) => paint(color), paint('white'))
+    const style = getComputedStyle(node, pseudo)
+    const fg = paint(style[prop], Number(style.opacity))
+    const ratio = luminance(bg) / luminance(fg)
+    return { fg, bg, ratio: Math.max(ratio, 1 / ratio) }
+  }
+  return {
+    path: contrast([...root.querySelectorAll('span')].find(el => el.textContent.endsWith('query-grid.tsx'))),
+    label: contrast(group.querySelector('[data-slot="input-group-addon"] span')),
+    placeholder: contrast(group.querySelector('input:placeholder-shown'), 'color', '::placeholder'),
+    borderInside: contrast(group, 'borderColor'),
+    borderOutside: contrast(group, 'borderColor', null, group.parentElement)
+  }
+})()`
+
+for (const mode of ["light", "dark"]) {
+  for (const preset of ["default", "pine"]) {
+    test(`客户筛选对比度：${mode} / ${preset}，全局使用另一套主题`, async ({ authedPage: page }) => {
+      await page.goto("/profile?section=theme")
+      const settings = page.locator('[data-tab="/_auth/profile"]')
+      await settings.getByTestId(`pref-theme-mode-${mode}`).click()
+      const globalPreset = preset === "pine" ? "default" : "pine"
+      await settings.getByTestId(`pref-theme-preset-${globalPreset}`).click()
+      await page.goto(grid)
+      const stage = page.locator(tab).getByTestId("sandbox-stage")
+      await stage.getByRole("button", { name: preset === "pine" ? "海松" : "默认", exact: true }).click()
+      await expect(stage.locator("[data-preview]")).toHaveAttribute("data-preview", preset)
+      await expect(page.locator("html")).toHaveAttribute("data-preset", globalPreset)
+      await expect(page.locator("html")).toHaveCSS("color-scheme", mode)
+      const samples = await page.evaluate<Record<string, { ratio: number }>>(measureContrast)
+      for (const [key, sample] of Object.entries(samples)) {
+        expect.soft(sample.ratio, `${key} ${JSON.stringify(sample)}`).toBeGreaterThanOrEqual(key.startsWith("border") ? 3 : 4.5)
+      }
+    })
+  }
+}

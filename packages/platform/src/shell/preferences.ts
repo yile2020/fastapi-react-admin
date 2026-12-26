@@ -16,6 +16,12 @@ import { persist, createJSONStorage } from "zustand/middleware"
 
 // ─── 主题 ────────────────────────────────────────────────────────────────────
 
+export const THEME_PRESETS = [
+  { value: "default", label: "默认" },
+  { value: "pine", label: "海松" },
+] as const
+export type ThemePreset = (typeof THEME_PRESETS)[number]["value"]
+
 export type ThemeMode = "light" | "dark" | "system"
 
 export const THEME_MODE_LABELS: Record<ThemeMode, string> = {
@@ -161,6 +167,7 @@ export const TAB_STYLE_LABELS: Record<TabStyle, string> = {
 export type Preferences = {
   /** 主题模式；`system` 跟随操作系统 */
   themeMode: ThemeMode
+  themePreset: ThemePreset
   /** 主题色预设 */
   themeColor: ThemeColor
   /** 圆角预设 */
@@ -185,6 +192,7 @@ export type Preferences = {
 
 export const PREF_DEFAULTS: Preferences = {
   themeMode: "light",
+  themePreset: "default",
   // 与 globals.css 里 :root 的默认值一致 —— 不改任何变量时视觉零变化
   themeColor: "indigo",
   radius: "soft",
@@ -230,7 +238,8 @@ export const usePreferences = create<PrefState>()(
           toursSeen?: unknown
           aiDrawerWidth?: unknown
         }
-        return { ...current, ...rest }
+        const themePreset = THEME_PRESETS.find((p) => p.value === rest.themePreset)?.value
+        return { ...current, ...rest, themePreset: themePreset ?? current.themePreset }
       },
     }
   )
