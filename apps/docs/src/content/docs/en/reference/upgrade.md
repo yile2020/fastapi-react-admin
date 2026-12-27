@@ -85,6 +85,16 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Workflow snapshots
+
+Migration `bc000000dashboard` → `dde46e32c235` adds six columns to workflow versions for the name, category, icon, description, sort order and return policy. Clients can keep the existing `schemaVersion`.
+
+1. **Before upgrading**, pause edits, publication and other workflow writes. Back up the database. Compare each definition’s display settings with its published form, route and historical instance titles. Pay particular attention to drafts with a new name or template. Keep a copy of unpublished changes and, where necessary, restore the display settings users should see in the old editor.
+2. **During the upgrade**, follow the image migration steps above or run `pnpm db:upgrade` after merging the code. Older databases stored one set of display settings per definition. The migration copies the **values present at migration time** to every existing version, preserving nulls and a sort order of zero. Historical names cannot be reconstructed. Existing instance titles and form and route snapshots remain unchanged, so a title may differ from the backfilled name.
+3. **After upgrading**, check the start list and form with a regular account. Save a rename as a draft and verify that the published name remains visible. Publish the rename and verify that only new submissions use it. Existing versions and their in-flight instances retain the previous standard return policy. Re-enabling a definition or republishing unchanged content keeps that policy. Newly created versions use policy 2. Both standard returns and custom buttons require a strict predecessor visited in the current round. After a merge, targets inside a completed branch are unavailable.
+
+**Rollback impact**. Check the current revision and back up the database before running `alembic downgrade bc000000dashboard` with the newer code. This step drops all six columns and preserves the existing versions, instances and JSON snapshots. Older code again shares display settings across versions and cannot enforce the new policy. Upgrading again copies the then-current settings and cannot recover lost version metadata. Use the backup procedure above to restore the full pre-upgrade state.
+
 ## Upgrading to 1.5.0
 
 Upgrading from 1.4.0 runs **one database migration**. Back up the database and record the current image commit before upgrading the server. Users keep their personal dashboards. Existing roles receive no new permissions automatically.

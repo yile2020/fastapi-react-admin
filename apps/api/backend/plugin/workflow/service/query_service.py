@@ -157,9 +157,9 @@ async def todo(
     `returned_total` 退回给我、等我改完重新提交的几件
     """
     stmt = (
-        select(WfTask, WfInstance, WfDefinition.name)
+        select(WfTask, WfInstance, WfDefinitionVersion.name)
         .join(WfInstance, WfInstance.id == WfTask.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending)
     )
     stmt = _search(stmt, keyword)
@@ -329,9 +329,9 @@ async def _latest_send_back(db: AsyncSession, instance_ids: list[int]) -> dict[i
 
 async def done(db: AsyncSession, user_id: int, *, keyword: str | None, page: int, size: int) -> dict[str, Any]:
     stmt = (
-        select(WfTask, WfInstance, WfDefinition.name)
+        select(WfTask, WfInstance, WfDefinitionVersion.name)
         .join(WfInstance, WfInstance.id == WfTask.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(
             WfTask.assignee_id == user_id,
             WfTask.status.in_([TaskStatus.done, TaskStatus.transferred]),
@@ -387,8 +387,8 @@ async def initiated(
     progress: bool = False,
 ) -> dict[str, Any]:
     stmt = (
-        select(WfInstance, WfDefinition.name)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        select(WfInstance, WfDefinitionVersion.name)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(WfInstance.initiator_id == user_id)
     )
     if status:
@@ -535,9 +535,9 @@ async def cc_me(
     db: AsyncSession, user_id: int, *, keyword: str | None, unread: bool | None, page: int, size: int
 ) -> dict[str, Any]:
     stmt = (
-        select(WfCc, WfInstance, WfDefinition.name)
+        select(WfCc, WfInstance, WfDefinitionVersion.name)
         .join(WfInstance, WfInstance.id == WfCc.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(WfCc.user_id == user_id)
     )
     if unread is True:
@@ -563,7 +563,9 @@ async def monitor(
     page: int,
     size: int,
 ) -> dict[str, Any]:
-    stmt = select(WfInstance, WfDefinition.name).join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+    stmt = select(WfInstance, WfDefinitionVersion.name).join(
+        WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id
+    )
     if status:
         stmt = stmt.where(WfInstance.status == status)
     if definition_id:
@@ -710,7 +712,11 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
     )
     names = await _initiator_names(db, {inst.initiator_id, *(c.user_id for c in ccs)})
     definition_name, definition_code = (
-        await db.execute(select(WfDefinition.name, WfDefinition.code).where(WfDefinition.id == inst.definition_id))
+        await db.execute(
+            select(WfDefinitionVersion.name, WfDefinition.code)
+            .join(WfDefinition, WfDefinition.id == WfDefinitionVersion.definition_id)
+            .where(WfDefinitionVersion.id == inst.version_id)
+        )
     ).one()
 
     # 🔴 条件分支用到了这个查看人看不到的字段：走了哪条分支 = 那个字段的取值区间（「金额 > 1 万」走了左边）。
@@ -1079,7 +1085,12 @@ async def drafts(db: AsyncSession, user_id: int) -> list[dict[str, Any]]:
     defs: dict[str, tuple[str, str, str]] = {}
     if rows:
         found = await db.execute(
-            select(WfDefinition.code, WfDefinition.name, WfDefinitionVersion.form_json, WfDefinitionVersion.model_json)
+            select(
+                WfDefinition.code,
+                WfDefinitionVersion.name,
+                WfDefinitionVersion.form_json,
+                WfDefinitionVersion.model_json,
+            )
             .join(WfDefinitionVersion, WfDefinitionVersion.id == WfDefinition.current_version_id)
             .where(WfDefinition.code.in_([d.code for d in rows]), WfDefinition.deleted == 0)
         )

@@ -86,20 +86,18 @@ def _form_only(d: WfDefinition) -> None:
         raise errors.NotFoundError(msg=t('error.workflow.definition_not_startable'))
 
 
-def _definition_row(d: WfDefinition, *, with_draft: bool = False) -> dict[str, Any]:
+def _definition_row(
+    d: WfDefinition, *, version: WfDefinitionVersion | None = None, with_draft: bool = False
+) -> dict[str, Any]:
     row: dict[str, Any] = {
         'id': d.id,
         'code': d.code,
-        'name': d.name,
+        **definition_service.metadata(version if version is not None else d),
         'biz_type': d.biz_type,
-        'category': d.category,
-        'icon': d.icon,
-        'description': d.description,
         'status': d.status,
         'current_version_id': d.current_version_id,
-        'sort': d.sort,
         'created_time': d.created_time,
-        'updated_time': d.updated_time,
+        'updated_time': version.created_time if version else d.updated_time,
     }
     if with_draft:
         row['form'] = json.loads(d.draft_form_json)
@@ -111,6 +109,8 @@ def _version_row(v: WfDefinitionVersion, *, with_json: bool = False) -> dict[str
     row: dict[str, Any] = {
         'id': v.id,
         'version_no': v.version_no,
+        **definition_service.metadata(v),
+        'return_policy': v.return_policy,
         'published_by': v.published_by,
         'created_time': v.created_time,
     }
@@ -128,7 +128,9 @@ async def get_startable(request: Request, db: CurrentSession) -> ResponseModel:
     rows = await definition_service.startable(db)
     # 工作台「快速发起」按「我最近发起的次数」排：每个流程带上这个人近 90 天发起过几次
     mine = await definition_service.my_recent_counts(db, request.user.id)
-    return response_base.success(data=[{**_definition_row(d), 'my_recent_count': mine.get(d.id, 0)} for d in rows])
+    return response_base.success(
+        data=[{**_definition_row(d, version=v), 'my_recent_count': mine.get(d.id, 0)} for d, v in rows]
+    )
 
 
 @router.get('/startable/{code}', summary='发起页：表单与要自选审批人的节点', dependencies=[DependsJwtAuth])
@@ -143,7 +145,7 @@ async def get_start_form(db: CurrentSession, code: Annotated[str, Path(max_lengt
     ]
     return response_base.success(
         data={
-            'definition': _definition_row(d),
+            'definition': _definition_row(d, version=v),
             'version_id': v.id,
             'form': visible_schema(
                 json.loads(v.form_json),

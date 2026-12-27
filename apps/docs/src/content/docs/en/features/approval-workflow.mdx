@@ -108,7 +108,11 @@ This is an excerpt of the seeded "请假" (leave) sample from [`sql/postgresql/i
    {"id": "b_default", "default": true, "child": null}]}}
 ```
 
-The designer edits a draft (saved without validation); **publish** validates it and copies it into a new version row. In-flight requests keep the snapshot they started with, so editing or disabling a definition never changes them. A definition that already has requests cannot be deleted, only disabled.
+After you save a draft, the start menu still uses the published name, description, category, icon, sort order, form and workflow. Publishing validates the draft. Only a change creates a new version, which applies to future requests. Existing requests keep their version and snapshots. Once a definition has requests, you can disable it but cannot delete it.
+
+Older versions did not store the name, description, category, icon or sort order separately. The upgrade freezes those five values from the definition as it stands at migration time. Earlier names and other historical edits cannot be recovered. Existing request titles and form and workflow snapshots stay intact.
+
+For a newly published version, **Send back** allows the initiator or a human step already visited on the current path that is a strict predecessor. After branches rejoin, you can return to a common approval step before the split. You cannot return inside one branch. Older published versions and in-flight requests keep their original rules. Republishing an unchanged draft keeps the existing version and rules.
 
 ## Approvers
 
@@ -135,7 +139,7 @@ Except for the `initiator` rule, the initiator is always removed from the result
 |---|---|
 | Transfer | Hands the task to someone else. Refused if that person already approved this step in the current round. |
 | CC | Copies people in; they see it under "CC'd to me". |
-| Send back | Returns the request to the initiator or to an earlier approval step that is still on the path for the *current* form data. Optionally "come straight back to me" after it is re-handled — the jump only happens if this step is still on the path after the initiator's edits. |
+| Send back | The available targets depend on the version in use at submission and the current path. See [Workflow definitions](#workflow-definitions). If you choose to come straight back to this step, the system checks that it still lies on the path after the edits. Otherwise, the request continues on its new path. |
 | Add approver | Before me (they all approve, then it comes back to me) or after me (I approve now; the step moves on once they all approve). Added people can only approve / reject / transfer / CC; one rejection from them rejects the request. |
 | Take back | After you approve, until anyone on the next step acts. Restores the instance variables your approval consumed, not just your task. |
 

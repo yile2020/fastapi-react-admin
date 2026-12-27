@@ -26,6 +26,8 @@ class NodeRef:
     node: dict[str, Any]
     #: 这个节点走完之后去哪：它自己的 `next`，没有就是外层条件节点的出口（None = 结束）
     after: dict[str, Any] | None
+    #: 最近的公共发起 / 人工前驱。分支内部的最后一个节点不能带到汇合点。
+    previous: str | None
 
 
 def index_nodes(model: dict[str, Any]) -> dict[str, NodeRef]:
@@ -36,16 +38,18 @@ def index_nodes(model: dict[str, Any]) -> dict[str, NodeRef]:
     """
     out: dict[str, NodeRef] = {}
 
-    def walk(node: dict[str, Any] | None, cont: dict[str, Any] | None) -> None:
+    def walk(node: dict[str, Any] | None, cont: dict[str, Any] | None, previous: str | None) -> None:
         while node is not None:
             after = node.get('next') or cont
-            out[node['id']] = NodeRef(node, after)
+            out[node['id']] = NodeRef(node, after, previous)
             if node['type'] == 'condition':
                 for br in node.get('branches') or []:
-                    walk(br.get('child'), after)
+                    walk(br.get('child'), after, previous)
+            elif node['type'] in {'start', 'approval'}:
+                previous = node['id']
             node = node.get('next')
 
-    walk(model['root'], None)
+    walk(model['root'], None, None)
     return out
 
 
@@ -204,7 +208,6 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
         return issues
     if len(nodes) != _count_nodes(model_json['root']):
         err('NODE_DUPLICATE_ID', '流程里有重复的节点 ID')
-    _check_routes(model_json['root'].get('next'), {model_json['root']['id']}, err)
     approvals = 0
     branch_ids = set()
     for ref in nodes.values():
@@ -233,6 +236,8 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
                     err('REQUIRED_FIELD', '节点必填只能引用本节点可编辑的输入项', nodeId=nid, fieldId=fid)
         if n['type'] == 'approval':
             approvals += 1
+            if n.get('businessActions') or n.get('taskKind', 'approval') != 'approval':
+                _check_business(n, strict_predecessors(nodes, nid), err)
             a = n.get('assignee')
             if not a:
                 err('APPROVER_EMPTY', f'「{n["name"]}」没配审批人', nodeId=nid)
@@ -257,6 +262,8 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
                     err('FIELD_PERM_UNKNOWN', f'「{n["name"]}」的字段权限引用了不存在的字段', nodeId=nid, fieldId=fid)
                 elif perm == 'editable' and fields[fid].type == 'description':
                     err('FIELD_PERM_INVALID', '说明文字不能设成可编辑', nodeId=nid, fieldId=fid)
+        elif n['type'] == 'data' and not n['businessStatus'].strip():
+            err('DATA_STATUS', '业务状态不能是空白', nodeId=nid)
         elif n['type'] == 'cc':
             if not n.get('targets'):
                 warn('CC_EMPTY', f'「{n.get("name") or "抄送"}」没配抄送人', nodeId=nid)
@@ -412,8 +419,6 @@ def condition_variables(form_data: dict[str, Any], initiator_dept_id: int | None
 def _check_business(node: dict[str, Any], ancestors: set[str], err: Callable[..., None]) -> None:
     nid = node['id']
     buttons = node.get('businessActions') or []
-    if not buttons and node.get('taskKind', 'approval') == 'approval':
-        return
     if (
         node.get('mode', 'any') != 'any'
         or node.get('actions')
@@ -442,18 +447,13 @@ def _check_button(btn: dict[str, Any], nid: str, ancestors: set[str], err: Calla
         err('BUSINESS_TARGET', '只有退回按钮能指定节点', nodeId=nid)
 
 
-def _check_routes(node: dict[str, Any] | None, ancestors: set[str], err: Callable[..., None]) -> None:
-    """汇合之后不能保证经过某个分支里的人工节点，因此分支内的前驱不带出分支。"""
-    while node is not None:
-        if node['type'] == 'condition':
-            for br in node['branches']:
-                _check_routes(br.get('child'), ancestors.copy(), err)
-        elif node['type'] == 'approval':
-            _check_business(node, ancestors, err)
-            ancestors.add(node['id'])
-        elif node['type'] == 'data' and not node['businessStatus'].strip():
-            err('DATA_STATUS', '业务状态不能是空白', nodeId=node['id'])
-        node = node.get('next')
+def strict_predecessors(nodes: dict[str, NodeRef], node_id: str) -> set[str]:
+    """发布检查和实际执行共用，遇到未发布草稿里的重复 ID 也能停止。"""
+    result = set()
+    while node_id in nodes and (prev := nodes[node_id].previous) is not None and prev not in result:
+        result.add(prev)
+        node_id = prev
+    return result
 
 
 def _valid_condition(cond: dict[str, Any]) -> bool:
