@@ -18,10 +18,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, posix, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { BASE, SITE } from '../site.mjs'
+
 const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../dist')
-// 和 astro.config.mjs 读同一对环境变量
-const SITE = process.env.DOCS_SITE ?? 'https://yile2020.github.io'
-const BASE = process.env.DOCS_BASE ?? '/fastapi-react-admin'
 // 本仓库的源码链接 → 本地检出里的路径（dist 在 apps/docs/dist，仓库根在上三层）
 const REPO_SRC = /^https:\/\/github\.com\/yile2020\/fastapi-react-admin\/(?:blob|tree|edit)\/main\/([^?#]+)/
 const REPO_ROOT = resolve(DIST, '../../..')
@@ -63,7 +62,8 @@ for (const file of pages) {
       else broken.push(`${rel} → ${raw}（仓库里没有 ${path}）`)
       continue
     }
-    if (href.startsWith(SITE + BASE)) href = href.slice(SITE.length)
+    // /docs 与演示站共用域名，只有文档挂载点内的绝对 URL 属于本站。
+    if (href === SITE + BASE || href.startsWith(`${SITE}${BASE}/`)) href = href.slice(SITE.length)
     else if (/^[a-z]+:/i.test(href) || href.startsWith('//')) continue
     if (href.startsWith('#')) href = pageUrl + href
 
@@ -73,7 +73,7 @@ for (const file of pages) {
       broken.push(`${rel} → ${raw}（没带 ${BASE}，会落到域名根上）`)
       continue
     }
-    if (path.startsWith(`${BASE}/e2e/`)) continue
+    if (path === `${BASE}/e2e` || path.startsWith(`${BASE}/e2e/`)) continue
 
     let target = join(DIST, decodeURIComponent(path.slice(BASE.length)))
     if (existsSync(target) && statSync(target).isDirectory()) target = join(target, 'index.html')

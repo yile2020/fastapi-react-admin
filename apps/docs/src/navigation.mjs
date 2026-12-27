@@ -34,8 +34,15 @@ export const DOC_SECTIONS = [
   },
 ]
 
-export const DOC_LINKS = [
+// Caddy 的 /docs/ 产物没有报告，仍从 Pages 取。
+/** @param {string} base */
+export function reportHref(base) {
+  return base === '/docs' ? 'https://yile2020.github.io/fastapi-react-admin/e2e/' : `${base}/e2e/`
+}
+
+/** @param {string} base */
+export const docLinks = (base) => [
   { label: '在线演示', en: 'Live demo', href: 'https://fra.qihanglabs.com/sign-in' },
-  { label: 'E2E 报告', en: 'E2E report', href: 'https://yile2020.github.io/fastapi-react-admin/e2e/' },
+  { label: 'E2E 报告', en: 'E2E report', href: reportHref(base) },
   { label: '更新记录', en: 'Releases', href: 'https://github.com/yile2020/fastapi-react-admin/releases' },
 ]
