@@ -1,3 +1,4 @@
+import type { Page, Request } from "@playwright/test"
 import { createApiClient, expect, loginPageAs, test } from "../fixtures/base"
 
 /**
@@ -586,6 +587,28 @@ test("加签（在我之前）：先请陈静审，她同意后回到主管", as
   await w.close()
 })
 
+// 点击同意只结束鼠标操作。等本单的审批成功且抽屉关闭，再离开主管页面。
+async function approveAndClose(page: Page, id: string) {
+  const sheet = page.getByTestId("wf-instance-sheet")
+  const isApproval = (request: Request) =>
+    request.method() === "POST" &&
+    new URL(request.url()).pathname === `/api/v1/sys/workflow/instances/${id}/actions` &&
+    request.postDataJSON().action === "approve"
+  let approvals = 0
+  page.on("request", (request) => {
+    if (isApproval(request)) approvals++
+  })
+  const [response] = await Promise.all([
+    page.waitForResponse((res) => isApproval(res.request())),
+    sheet.getByTestId("wf-act-approve").click(),
+  ])
+  expect(response.status()).toBe(200)
+  expect(await response.json()).toMatchObject({ code: 200, data: { instance_id: id, replayed: false } })
+  await expect(sheet).toBeHidden()
+  await page.close()
+  expect(approvals).toBe(1)
+}
+
 test("退回时选「直接回到我这一步」：发起人重新提交后跳过主管，直接到复核", async ({ browser }) => {
   const code = `${CODE}B`
   await twoStepFlow(code)
@@ -594,8 +617,7 @@ test("退回时选「直接回到我这一步」：发起人重新提交后跳�
   const z = await browser.newPage()
   await loginPageAs(z, "zhaolei", "123456")
   await z.goto(`/workflow/inbox?id=${id}`)
-  await z.getByTestId("wf-instance-sheet").getByTestId("wf-act-approve").click()
-  await z.close()
+  await approveAndClose(z, id)
 
   const w = await browser.newPage()
   await loginPageAs(w, "wangfang", "123456")
@@ -784,8 +806,7 @@ for (const finished of [false, true]) {
     const z = await browser.newPage()
     await loginPageAs(z, "zhaolei", "123456")
     await z.goto(`/workflow/inbox?id=${id}`)
-    await z.getByTestId("wf-instance-sheet").getByTestId("wf-act-approve").click()
-    await z.close()
+    await approveAndClose(z, id)
 
     const context = await browser.newContext()
     const w = await context.newPage()
