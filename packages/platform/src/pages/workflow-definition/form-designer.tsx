@@ -43,7 +43,8 @@ export function FormDesigner({
   onTrial,
 }: {
   form: FormSchema
-  onChange: (f: FormSchema) => void
+  /** 复制字段时连同继承的节点权限一起提交，撤销时不能留下未受保护的副本。 */
+  onChange: (f: FormSchema, model?: FlowModel) => void
   selected: string | null
   onSelect: (id: string | null) => void
   usedByFlow: Set<string>
@@ -95,9 +96,9 @@ export function FormDesigner({
     setPanel('properties')
     onSelect(id)
   }
-  const set = (next: FormField[]) => {
+  const set = (next: FormField[], nextModel?: FlowModel) => {
     setWarning('')
-    onChange({ ...form, fields: next })
+    onChange({ ...form, fields: next }, nextModel)
   }
   const patch = (p: Partial<FormField>) => {
     if (current && p.calc && participants(model).some((node) => node.requiredFields?.includes(current.id))) {
@@ -113,9 +114,8 @@ export function FormDesigner({
   }
   const copy = (f: FormField, i: number) => {
     const duplicate = copyField(f, t('{{name}} 副本', { name: f.label }))
-    set([...fields.slice(0, i + 1), duplicate, ...fields.slice(i + 1)])
     const next = copyPermissions(model, f.id, duplicate.id)
-    if (next !== model) onModelChange?.(next)
+    set([...fields.slice(0, i + 1), duplicate, ...fields.slice(i + 1)], next === model ? undefined : next)
     select(duplicate.id, 'canvas')
   }
   const remove = (f: FormField) => {

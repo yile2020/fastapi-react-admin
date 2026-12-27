@@ -662,7 +662,7 @@ function Designer({
       {step === 'form' && (
         <FormDesigner
           form={cur.form}
-          onChange={(form) => edit({ form })}
+          onChange={(form, model) => edit(model ? { form, model } : { form })}
           selected={sel}
           onSelect={onSel}
           usedByFlow={used}

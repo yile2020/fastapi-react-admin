@@ -215,3 +215,115 @@ test("真实办理退回要求意见，免校验不会覆盖实例值", async ({
     ]),
   })
 })
+
+type SavedCopy = {
+  form: { fields: { id: string; label: string }[] }
+  model: {
+    root: {
+      fieldPerms: Record<string, string>
+      next: {
+        next: {
+          fieldPerms: Record<string, string>
+          requiredFields: string[]
+          next: { fieldPerms: Record<string, string> }
+        }
+      }
+    }
+  }
+}
+
+for (const redo of [false, true]) {
+  test(`复制字段和节点权限一起${redo ? "重做" : "撤销"}后保存重开`, async ({ authedPage: page, api }) => {
+    const code = `COPY_${Date.now()}`
+    const { id } = (await api.post(`${base}/definitions`, { code, name: code })) as { id: string }
+    const path = `${base}/definitions/${id}`
+    try {
+      await page.goto(`/workflow/definition?id=${id}&step=form`)
+      const studio = page.getByTestId("wfd-designer")
+      const field = (key: string) => studio.getByTestId(`fd-field-${key}`)
+      await studio.getByTestId("wfd-samples").click()
+      await page.getByTestId("wfd-sample-purchase").click()
+      await field("item").click()
+      await studio.getByTestId("fd-prop-label").fill("设备规格")
+      await field("order").click()
+      await studio.getByTestId("fd-copy-order").click()
+      const copy = studio.locator("[data-id]").filter({ hasText: "采购单号 副本" })
+      await expect(copy).toHaveCount(1)
+      const duplicate = await copy.getAttribute("data-id")
+      if (!duplicate || duplicate === "order") throw Error("副本没有独立 ID")
+      await studio.getByTestId("wfd-undo").click()
+      await expect(field(duplicate)).toHaveCount(0)
+      await expect(field("order")).toBeVisible()
+      await expect(field("item")).toContainText("设备规格")
+      if (redo) {
+        await studio.getByTestId("wfd-redo").click()
+        await expect(field(duplicate)).toContainText("采购单号 副本")
+      }
+      await studio.getByTestId("wfd-save").click()
+      await expect(studio.getByTestId("wfd-dirty")).toHaveCount(0)
+      await page.reload()
+      await expect(field("item")).toContainText("设备规格")
+      const saved = (await api.get(path)) as SavedCopy
+      const root = saved.model.root
+      const buy = root.next.next
+      const expected = redo ? ["order", duplicate] : ["order"]
+      expect(saved.form.fields.filter((f) => f.label.startsWith("采购单号")).map((f) => f.id)).toEqual(expected)
+      expect(buy.requiredFields).toEqual(expected)
+      expect(saved.form.fields.find((f) => f.id === "item")?.label).toBe("设备规格")
+      if (!redo) expect(JSON.stringify(saved.model)).not.toContain(duplicate)
+      for (const key of expected) {
+        expect(root.fieldPerms[key]).toBe("hidden")
+        expect(buy.fieldPerms[key]).toBe("editable")
+        expect(buy.next.fieldPerms[key]).toBe("readonly")
+        await field(key).click()
+        await studio.getByRole("button", { name: "节点权限", exact: true }).click()
+        for (const item of ["start-hidden", "buy-required", "accept-readonly"]) {
+          await expect(studio.getByTestId(`fd-perm-${item}`)).toHaveAttribute("aria-pressed", "true")
+        }
+      }
+      await studio.getByTestId("fd-preview").click()
+      const input = (key: string) => studio.getByTestId(`wf-field-${key}`)
+      for (const key of ["order", duplicate]) await expect(input(key)).toHaveCount(0)
+      await studio.getByTestId("fd-role").selectOption("buy")
+      for (const key of expected) {
+        await expect(input(key)).toHaveAttribute("data-editable", "true")
+        await expect(input(key).locator("..")).toContainText("*")
+      }
+      await studio.getByTestId("fd-role").selectOption("accept")
+      for (const key of expected) await expect(input(key)).toHaveAttribute("data-editable", "false")
+      await studio.getByTestId("wfd-step-flow").click()
+      await studio.getByTestId("flow-node-buy").click()
+      await studio.getByTestId("node-panel-permissions").click()
+      for (const key of expected)
+        await expect(studio.getByTestId(`node-perm-${key}-required`)).toHaveAttribute("aria-pressed", "true")
+    } finally {
+      await api.del(path)
+    }
+  })
+}
+
+test("普通字段复制可撤销和重做，另做编辑后不能恢复旧副本", async ({ authedPage: page, api }) => {
+  const code = `PLAIN_${Date.now()}`
+  const { id } = (await api.post(`${base}/definitions`, { code, name: code })) as { id: string }
+  try {
+    await page.goto(`/workflow/definition?id=${id}&step=form`)
+    const studio = page.getByTestId("wfd-designer")
+    await studio.getByTestId("wfd-samples").click()
+    await page.getByTestId("wfd-sample-visitor").click()
+    await studio.getByTestId("fd-field-visitor").click()
+    await studio.getByTestId("fd-copy-visitor").click()
+    const copy = studio.locator("[data-id]").filter({ hasText: "访客姓名 副本" })
+    await expect(copy).toHaveCount(1)
+    await studio.getByTestId("wfd-undo").click()
+    await expect(copy).toHaveCount(0)
+    await studio.getByTestId("wfd-redo").click()
+    await expect(copy).toHaveCount(1)
+    await studio.getByTestId("wfd-undo").click()
+    await studio.getByTestId("fd-field-visitor").click()
+    await studio.getByTestId("fd-prop-label").fill("来访人")
+    await expect(studio.getByTestId("wfd-redo")).toBeDisabled()
+    await expect(copy).toHaveCount(0)
+  } finally {
+    await api.del(`${base}/definitions/${id}`)
+  }
+})

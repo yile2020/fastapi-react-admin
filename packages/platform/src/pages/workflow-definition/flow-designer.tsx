@@ -247,6 +247,7 @@ function Segmented<T extends string>({
           key={x.value}
           type="button"
           onClick={() => onChange(x.value)}
+          aria-pressed={value === x.value}
           className={cn(
             'rounded-md border px-2 py-1 text-xs',
             value === x.value ? 'border-primary bg-primary/15 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
