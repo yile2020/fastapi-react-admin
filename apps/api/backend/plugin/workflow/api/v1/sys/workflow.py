@@ -21,13 +21,13 @@ from backend.app.admin.service.file_service import file_service
 from backend.common.exception import errors
 from backend.common.i18n import t
 from backend.common.pagination import MAX_PAGE
-from backend.common.response.response_schema import ResponseModel, response_base
+from backend.common.response.response_schema import ResponseModel, ResponseSchemaModel, response_base
 from backend.common.security.jwt import DependsJwtAuth
 from backend.common.security.permission import RequestPermission
 from backend.common.security.rbac import DependsRBAC
 from backend.database.db import CurrentSession, CurrentSessionTransaction
 from backend.plugin.workflow.engine.flow import index_nodes
-from backend.plugin.workflow.engine.form import form_rules, is_bigint_id
+from backend.plugin.workflow.engine.form import form_rules, is_bigint_id, start_editable_fields, visible_schema
 from backend.plugin.workflow.engine.simulate import simulate
 from backend.plugin.workflow.enums import FORM_BIZ_TYPE
 from backend.plugin.workflow.model import WfDefinition, WfDefinitionVersion
@@ -41,6 +41,7 @@ from backend.plugin.workflow.schema.workflow import (
     SetDefinitionStatusParam,
     StartParam,
     UpdateDefinitionParam,
+    WorkflowRecordOption,
 )
 from backend.plugin.workflow.service import (
     ai_design_service,
@@ -48,6 +49,7 @@ from backend.plugin.workflow.service import (
     ai_review_service,
     definition_service,
     query_service,
+    record_service,
     runtime_service,
 )
 from backend.plugin.workflow.service.runtime_service import Actor
@@ -143,7 +145,11 @@ async def get_start_form(db: CurrentSession, code: Annotated[str, Path(max_lengt
         data={
             'definition': _definition_row(d),
             'version_id': v.id,
-            'form': json.loads(v.form_json),
+            'form': visible_schema(
+                json.loads(v.form_json),
+                model['root'],
+                {k for k, v in (model['root'].get('fieldPerms') or {}).items() if v == 'hidden'},
+            ),
             'model': model,
             'select_nodes': select_nodes,
             'names': await query_service.model_names(db, model),
@@ -160,7 +166,12 @@ async def preview_start(
     model = json.loads(v.model_json)
     actor = _actor(request)
     # 联动先算一遍：条件分支常按「请假天数」走，而天数是从日期区间算出来的
-    form_data, _ = form_rules(json.loads(v.form_json), obj.form)
+    schema = json.loads(v.form_json)
+    editable = start_editable_fields(schema, model['root'])
+    form_data, _ = form_rules(schema, {k: v for k, v in obj.form.items() if k in editable})
+    hidden = {k for k, v in (model['root'].get('fieldPerms') or {}).items() if v == 'hidden'}
+    if query_service.sensitive_conditions(index_nodes(model), hidden):
+        return response_base.success(data={'steps': []})
     steps = await simulate(
         db,
         model,
@@ -170,7 +181,7 @@ async def preview_start(
         selected=obj.selected,
         start_from=index_nodes(model)[model['root']['id']].after,
     )
-    return response_base.success(data={'steps': steps})
+    return response_base.success(data={'steps': query_service.mask_forecast(steps, index_nodes(model), hidden)})
 
 
 @router.post(
@@ -313,8 +324,20 @@ async def get_instance(request: Request, db: CurrentSession, pk: Pk) -> Response
 
 @router.post('/instances/{pk}/actions', summary='执行审批动作', dependencies=[DependsJwtAuth])
 async def do_action(request: Request, db: CurrentSession, pk: Pk, obj: ActionParam) -> ResponseModel:
+    # 旧 DTO 忽略未知键。业务按钮须逐键检查原请求，包含显式传 null 或 false 的保留参数。
+    invalid = False
+    if obj.action == 'custom':
+        raw = await request.json()
+        invalid = (
+            bool(raw.keys() - {'action', 'key', 'action_id', 'task_id', 'form', 'opinion'})
+            or ('form' in raw and obj.form is None)
+            or not isinstance(raw.get('task_id'), str)
+            or str(obj.task_id) != raw['task_id']
+        )
     data = await runtime_service.act(
-        db,
+        invalid_params=invalid,
+        action_id=obj.action_id,
+        db=db,
         instance_id=pk,
         action=obj.action,
         actor=_actor(request),
@@ -395,6 +418,17 @@ async def get_directory_users(
             return response_base.success(data=[])
         return response_base.success(data=await query_service.directory_users(db, keyword=None, ids=id_list))
     return response_base.success(data=await query_service.directory_users(db, keyword=keyword, ids=None))
+
+
+@router.get('/directory/records', summary='关联记录：本人已通过的表单', dependencies=[DependsJwtAuth])
+async def get_directory_records(
+    request: Request,
+    db: CurrentSession,
+    keyword: Keyword = None,
+    ids: Annotated[str | None, Query(max_length=2200, description='逗号分隔的实例 ID')] = None,
+) -> ResponseSchemaModel[list[WorkflowRecordOption]]:
+    selected = None if ids is None else [int(x) for x in ids.split(',') if is_bigint_id(x.strip())]
+    return response_base.success(data=await record_service.records(db, request.user.id, ids=selected, keyword=keyword))
 
 
 @router.get('/directory/depts', summary='通讯录：部门', dependencies=[DependsJwtAuth])

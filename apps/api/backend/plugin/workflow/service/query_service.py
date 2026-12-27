@@ -30,6 +30,7 @@ from backend.plugin.workflow.engine.form import (
     is_bigint_id,
     node_field_perm,
     start_editable_fields,
+    visible_schema,
 )
 from backend.plugin.workflow.engine.simulate import simulate
 from backend.plugin.workflow.enums import (
@@ -51,13 +52,16 @@ from backend.plugin.workflow.model import (
     WfInstance,
     WfTask,
 )
+from backend.plugin.workflow.service import record_service
 from backend.plugin.workflow.service.runtime_service import (
     FILE_TARGET,
     Actor,
+    business_actions,
     capabilities,
     draft_summary,
     due_time,
     resume_jump,
+    retains_assignment,
     send_back_targets,
     timeout_of,
 )
@@ -517,7 +521,7 @@ async def _next_steps(
         start_from=resume_jump(inst, nodes, current) or nodes[current].after,
     )
     out = []
-    for st in _mask_forecast(steps, nodes, hidden):
+    for st in mask_forecast(steps, nodes, hidden):
         if st.get('outcome') == 'skip' or st.get('type') != 'approval':
             continue
         users = st.get('users') or []
@@ -636,7 +640,15 @@ async def _viewer(db: AsyncSession, inst: WfInstance, actor: Actor) -> tuple[lis
     model = json.loads(inst.model_snapshot)
     nodes = index_nodes(model)
     approval_nodes = [r.node for r in nodes.values() if r.node['type'] == 'approval']
-    participant_nodes = [nodes[tk.node_id].node for tk in my_tasks if tk.node_id in nodes]
+    my_tasks = [
+        tk
+        for tk in my_tasks
+        if tk.node_id in nodes
+        and (tk.status != TaskStatus.pending or await retains_assignment(db, inst, tk, nodes[tk.node_id].node))
+    ]
+    if not (is_initiator or my_tasks or is_cc or is_monitor):
+        raise errors.NotFoundError(msg=t('error.workflow.instance_not_found'))
+    participant_nodes = [nodes[tk.node_id].node for tk in my_tasks]
     # 发起人按开始节点的字段权限看（没配 = 看得到）；被设成 hidden 的是留给审批人的字段
     if is_initiator:
         participant_nodes.append(model['root'])
@@ -646,6 +658,12 @@ async def _viewer(db: AsyncSession, inst: WfInstance, actor: Actor) -> tuple[lis
         see_all=is_monitor,
         participant_nodes=participant_nodes,
     )
+    # 同一个人在前一步看得到，不代表当前待办也能看。无当前待办时保留原历史参与者口径。
+    for task in my_tasks:
+        if task.status == TaskStatus.pending:
+            node = nodes[task.node_id].node
+            hidden.update(k for k, v in (node.get('fieldPerms') or {}).items() if v == 'hidden')
+    hidden |= await record_service.inaccessible(db, actor.id, form_schema, json.loads(inst.form_data))
     return tasks, ccs, hidden
 
 
@@ -665,9 +683,11 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
     nodes = index_nodes(model)
     # 🔴 隐藏字段在**服务端**裁掉：schema 里删字段、数据里删值。前端藏起来不算权限
     form_data = {k: v for k, v in json.loads(inst.form_data).items() if k not in hidden}
-    form_schema = {**form_schema, 'fields': [f for f in form_schema.get('fields') or [] if f['id'] not in hidden]}
-
+    # 关联字段的旧值可能来自另一位办理人的私有记录。轨迹不展示关联 ID。
+    history_hidden = hidden | {f['id'] for f in form_schema.get('fields') or [] if f['type'] == 'relation'}
     caps, my_task = await capabilities(db, inst, actor)
+    current = nodes[my_task.node_id].node if my_task else None
+    form_schema = visible_schema(form_schema, current, hidden)
     perms: dict[str, str] = {}
     if my_task is not None and my_task.node_id == model['root']['id']:
         # 被退回到发起人：按开始节点的权限改（默认可填）
@@ -696,12 +716,7 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
     # 🔴 条件分支用到了这个查看人看不到的字段：走了哪条分支 = 那个字段的取值区间（「金额 > 1 万」走了左边）。
     # 对他抹掉分支标签和整段预告；用到隐藏的人员字段取审批人的，预告里也不给名字（独立审查发现）。
     # ⚠️ 抹不干净：已经走过的节点本身就暴露了路径 —— 发布校验对这种配置给 WARN（CONDITION_VAR_HIDDEN）
-    sensitive_conds = {
-        r.node['id']
-        for r in nodes.values()
-        if r.node['type'] == 'condition'
-        and any(v in hidden for b in r.node['branches'] for v in _cond_vars(b.get('when')))
-    }
+    sensitive_conds = sensitive_conditions(nodes, hidden)
     records = [r for r in records if not (r.action == 'branch' and r.node_id in sensitive_conds)]
 
     # 只读流程图要知道每个节点的状态：走过的 / 当前的 / 没走到的
@@ -711,7 +726,7 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
         if node_state.get(tk.node_id) != 'current':
             node_state[tk.node_id] = state
     for r in records:
-        if r.action in {'skip', 'auto_reject', 'cc', 'branch'} and r.node_id:
+        if r.action in {'skip', 'auto_reject', 'cc', 'branch', 'data'} and r.node_id:
             node_state.setdefault(r.node_id, 'done' if r.action != 'auto_reject' else 'rejected')
         if r.action == 'branch' and r.detail:
             node_state[f'branch:{json.loads(r.detail)["branch"]}'] = 'taken'
@@ -765,17 +780,19 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
                 'node_name': r.node_name,
                 'target_user_name': r.target_user_name,
                 'opinion': render_opinion(r.opinion, r.opinion_i18n),
-                'detail': _strip_hidden(json.loads(r.detail), hidden) if r.detail else None,
+                'detail': _strip_hidden(json.loads(r.detail), history_hidden) if r.detail else None,
                 'created_time': r.created_time,
             }
             for r in records
         ],
         'ccs': [{'user_id': c.user_id, 'user_name': names.get(c.user_id), 'read_time': c.read_time} for c in ccs],
+        'business_actions': await business_actions(db, inst, current) if current else [],
+        'business_status': json.loads(inst.variables).get('business_status'),
         'capabilities': [{'action': c.action, 'enabled': c.enabled, 'reason': c.reason} for c in caps],
         'names': await model_names(db, model),
         'files': await _attachment_meta(db, form_schema, form_data),
         # 还没走到的步骤（预告）。只在运行中时有；和真实推进同一套规则（engine/simulate.py）
-        'forecast': _mask_forecast(
+        'forecast': mask_forecast(
             await simulate(
                 db,
                 model,
@@ -976,7 +993,16 @@ def _cond_vars(cond: dict[str, Any] | None) -> list[str]:
     return out
 
 
-def _mask_forecast(steps: list[dict[str, Any]], nodes: dict[str, Any], hidden: set[str]) -> list[dict[str, Any]]:
+def sensitive_conditions(nodes: dict[str, Any], hidden: set[str]) -> set[str]:
+    return {
+        r.node['id']
+        for r in nodes.values()
+        if r.node['type'] == 'condition'
+        and any(v in hidden for b in r.node['branches'] for v in _cond_vars(b.get('when')))
+    }
+
+
+def mask_forecast(steps: list[dict[str, Any]], nodes: dict[str, Any], hidden: set[str]) -> list[dict[str, Any]]:
     """预告里由「表单人员字段」解析出来的人，字段对查看人隐藏时不给名字"""
     if not hidden:
         return steps

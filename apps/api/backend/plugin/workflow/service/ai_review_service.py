@@ -67,7 +67,7 @@ def model_timeout() -> float:
 
 #: 给模型的字段值截断长度。一个多行文本塞几万字进去，费用和延迟都失控
 _MAX_VALUE_CHARS = 2000
-_SKIP_TYPES = {'description'}
+_SKIP_TYPES = {'description', 'relation'}
 #: 附件：大于这个的文件不读（要整份读进内存）；单份最多给模型多少字；所有附件加起来最多多少字
 _MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024
 _MAX_ATTACHMENT_CHARS = 4000

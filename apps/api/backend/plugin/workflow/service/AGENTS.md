@@ -105,3 +105,21 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 **实测证据**（2026-12-11，PG 私有库）：`test_ai_reviewer_port.py::test_token_counts_beyond_a_32_bit_column_are_dropped_not_left_pending`，
 修之前红在 `asyncpg.exceptions.DataError: invalid input for query argument $6: 2147483648 (value out of int32 range)`；
 `2**31 - 1` 那一半照记（边界对照）。
+
+## 业务按钮要区分没传字段与显式空值（#571）
+
+`business_actions` 只给当前待办的办理人，提交必须用该轮的 `task_id` 和快照里的 `action_id`。
+普通审批保留原能力信封。业务按钮只能传契约列出的参数，去向、状态和人员都由引擎决定。
+`validate: false` 要完全省略 `form`。旧动作 DTO 会忽略未知键，并把缺省和显式 null 都解成 None，
+因此要在入口检查原请求，再在认领后的事务里按快照检查按钮，拒绝时回滚并独立记审计。
+
+实测 `tests/test_studio.py::test_purchase_thresholds_and_button_authority` 先在显式 null 处收到 200，
+修复后空对象、伪造值和 null 都返回 409，三次拒绝都没有改变表单或待办，省略该键才能取消。普通审批仍接受 null。
+
+关联字段只允许选择本人发起且已通过的表单。查询、提交和详情共用 `record_service` 的范围，
+轨迹统一隐去关联历史值。审批人没有目标权限时不能写这个字段，合并其他改动要保留库里原值。
+
+For custom actions, send the current task ID and the button ID from the detail response.
+Omit `form` entirely when validation is disabled. The server determines routing and business status
+from the instance snapshot. Record references are restricted to the current user's approved submissions.
+An unrelated edit must preserve inaccessible references without disclosing them in history.

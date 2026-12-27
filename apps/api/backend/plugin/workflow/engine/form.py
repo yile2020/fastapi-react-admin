@@ -28,11 +28,13 @@ schema，但只有这一份算数。
 from __future__ import annotations
 
 import math
+import re
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from typing import Any
 
+from backend.common.i18n import t as translate
 from backend.plugin.workflow.engine.flow import evaluate
 from backend.plugin.workflow.enums import FieldPerm
 
@@ -66,6 +68,32 @@ def _empty(v: Any) -> bool:
     return v is None or v in ('', [])
 
 
+def _numeric(field: dict[str, Any], value: float | str) -> tuple[Any, str | None]:
+    amount = field['type'] == 'amount'
+    if amount and isinstance(value, str) and not re.fullmatch(r'[+-]?[0-9]+(?:[.][0-9]+)?', value):
+        return value, '应为金额'
+    try:
+        number = Decimal(str(value))
+        if not number.is_finite() or (amount and number.copy_abs() >= 10**15):
+            return value, '应为金额（整数部分不超过 15 位）'
+        low, high = field.get('min'), field.get('max')
+        if (low is not None and number < Decimal(str(low))) or (high is not None and number > Decimal(str(high))):
+            return value, translate('error.workflow.range_invalid')
+        precision = field.get('precision')
+        if amount and precision is None:
+            precision = 2
+        if precision is not None:
+            # 不用 normalize()：它按当前上下文截断，高精度输入可能被当成合法金额。
+            digits = number.as_tuple()
+            if digits.exponent < -precision and any(digits.digits[digits.exponent + precision :]):
+                return value, translate('error.workflow.precision_invalid', precision=precision)
+            if amount:
+                return str(number.quantize(Decimal(1).scaleb(-precision))), None
+    except DecimalException:
+        return value, '应为金额'
+    return value, None
+
+
 def _check(field: dict[str, Any], v: Any) -> tuple[Any, str | None]:  # ruff:ignore[complex-structure]
     """校验并归一一个值，返回 (归一后的值, 错误)"""
     t = field['type']
@@ -86,22 +114,21 @@ def _check(field: dict[str, Any], v: Any) -> tuple[Any, str | None]:  # ruff:ign
             finite = False
         if not finite:
             return v, '应为数字'
-        return v, None
+        return _numeric(field, v)
     if t == 'amount':
-        try:
-            d = Decimal(str(v))
-        except InvalidOperation:
-            return v, '应为金额'
-        # 整数位封顶：`quantize` 对超出精度的值抛 InvalidOperation（'1e30' 实测 500）
-        if not d.is_finite() or abs(d) >= Decimal(10) ** 15:
-            return v, '应为金额（整数部分不超过 15 位）'
-        precision = field.get('precision')
-        if precision is None:
-            precision = 2
-        try:
-            return str(d.quantize(Decimal(1).scaleb(-precision))), None
-        except InvalidOperation:
-            return v, '应为金额'
+        return _numeric(field, v)
+    if t == 'phone':
+        if not isinstance(v, str) or not re.fullmatch(r'[+]?[0-9]{7,15}', v):
+            return v, translate('error.workflow.phone_invalid')
+        return v, None
+    if t == 'time':
+        if not isinstance(v, str) or not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]', v):
+            return v, translate('error.workflow.time_invalid')
+        return v, None
+    if t == 'relation':
+        if not isinstance(v, str) or not is_bigint_id(v) or v.startswith('0'):
+            return v, translate('error.workflow.reference_invalid')
+        return v, None
     if t == 'date':
         try:
             return date.fromisoformat(str(v)).isoformat(), None
@@ -128,13 +155,17 @@ def _check(field: dict[str, Any], v: Any) -> tuple[Any, str | None]:  # ruff:ign
         return list(dict.fromkeys(v)), None
     if t in {'user', 'dept'}:
         items = v if field.get('multiple') else [v]
-        if not isinstance(items, list) or not all(isinstance(x, str) and is_bigint_id(x) for x in items):
+        if (
+            not isinstance(items, list)
+            or len(items) > 200
+            or not all(isinstance(x, str) and is_bigint_id(x) for x in items)
+        ):
             # ID 必须是字符串：前端要是传了数字，2^53 之上的已经被 JSON.parse 改过了，
             # 收下来就是一个指向别人的 ID（硬纪律 6）
             return v, '应为 ID 字符串'
         return (list(dict.fromkeys(items)) if field.get('multiple') else v), None
     if t == 'attachment':
-        if not isinstance(v, list) or not all(isinstance(x, str) and is_bigint_id(x) for x in v):
+        if not isinstance(v, list) or len(v) > 200 or not all(isinstance(x, str) and is_bigint_id(x) for x in v):
             return v, '应为文件 ID 字符串数组'
         return v, None
     if t == 'table':
@@ -147,7 +178,7 @@ def _check(field: dict[str, Any], v: Any) -> tuple[Any, str | None]:  # ruff:ign
             out: dict[str, Any] = {}
             for col in field.get('columns') or []:
                 cv = row.get(col['id'])
-                if _empty(cv):
+                if _empty(cv) or (isinstance(cv, str) and not cv.strip()):
                     if col.get('required'):
                         return v, f'第 {i + 1} 行「{col["label"]}」必填'
                     continue
@@ -165,16 +196,18 @@ def normalize_value(field: dict[str, Any], v: Any) -> tuple[Any, str | None]:
     return _check(field, v)
 
 
-def validate_form_data(
+def validate_form_data(  # ruff:ignore[complex-structure]
     form_schema: dict[str, Any],
     data: dict[str, Any],
     *,
     only: set[str] | None = None,
     base: dict[str, Any] | None = None,
+    required: list[str] | None = None,
 ) -> dict:
     """按 schema 校验，返回**整份**归一后的数据（只保留 schema 里有的字段，联动已经算过）。
 
     :param only: 只收这些字段（发起人能填的 / 本节点可编辑的）；None = 全部
+    :param required: 当前节点的附加必填字段
     :param base: 不在 `only` 里的字段从这里取（审批时 = 改之前的数据）。联动要看整份数据才算得对：
         审批人改了「请假类型」，后面那个按类型显示的字段要跟着显示 / 消失
     """
@@ -182,37 +215,35 @@ def validate_form_data(
         raise FormDataError({'_': '表单数据应为对象'})
     fields = form_schema.get('fields') or []
     errors: dict[str, str] = {}
-    out: dict[str, Any] = {}
+    # 先按已归一的前置值算联动。无效的旧值（含格式错误的附件）不参与校验。
+    current = {}
     for f in fields:
         fid = f['id']
-        # 自动计算的不收：填了也按算出来的存
-        if f['type'] == 'description' or f.get('calc') or (only is not None and fid not in only):
+        if f.get('visibleWhen') and not evaluate(f['visibleWhen'], current):
+            continue
+        if f.get('calc'):
+            if (result := _compute(f, current)) is not None:
+                current[fid] = result
+            continue
+        if f['type'] == 'description':
+            continue
+        if only is not None and fid not in only:
+            if base and fid in base:
+                current[fid] = base[fid]
             continue
         v = data.get(fid)
-        if _empty(v):
+        if _empty(v) or (isinstance(v, str) and not v.strip() and f['type'] in {'text', 'textarea'}):
+            if f.get('required') or fid in (required or []):
+                errors[fid] = f'「{f["label"]}」必填'
             continue
         nv, e = _check(f, v)
         if e:
             errors[fid] = f'「{f["label"]}」{e}'
         else:
-            out[fid] = nv
-    kept = {k: v for k, v in (base or {}).items() if only is not None and k not in only}
-    final, inactive = form_rules(form_schema, {**kept, **out})
-    for f in fields:
-        fid = f['id']
-        if (
-            f.get('required')
-            and f['type'] != 'description'
-            and not f.get('calc')
-            and (only is None or fid in only)
-            and fid not in inactive
-            and fid not in errors
-            and _empty(final.get(fid))
-        ):
-            errors[fid] = f'「{f["label"]}」必填'
+            current[fid] = nv
     if errors:
         raise FormDataError(errors)
-    return final
+    return current
 
 
 def form_rules(form_schema: dict[str, Any], data: dict[str, Any]) -> tuple[dict[str, Any], set[str]]:
@@ -262,7 +293,7 @@ def _compute(field: dict[str, Any], data: dict[str, Any]) -> Any:
                 precision = field.get('precision')
                 return str(total.quantize(Decimal(1).scaleb(-(2 if precision is None else precision))))
             return int(total) if total == total.to_integral_value() else float(total)
-    except (ValueError, InvalidOperation, TypeError):
+    except (ValueError, DecimalException, TypeError):
         return None
     return None
 
@@ -310,7 +341,9 @@ def start_editable_fields(form_schema: dict[str, Any], root: dict[str, Any]) -> 
     return {
         f['id']
         for f in form_schema.get('fields') or []
-        if f['type'] != 'description' and perms.get(f['id'], FieldPerm.editable) == FieldPerm.editable
+        if f['type'] != 'description'
+        and not f.get('calc')
+        and perms.get(f['id'], FieldPerm.editable) == FieldPerm.editable
     }
 
 
@@ -318,5 +351,16 @@ def editable_fields(form_schema: dict[str, Any], node: dict[str, Any]) -> set[st
     return {
         f['id']
         for f in form_schema.get('fields') or []
-        if f['type'] != 'description' and node_field_perm(node, f['id']) == FieldPerm.editable
+        if f['type'] != 'description' and not f.get('calc') and node_field_perm(node, f['id']) == FieldPerm.editable
     }
+
+
+def visible_schema(schema: dict[str, Any], node: dict[str, Any] | None, hidden: set[str]) -> dict[str, Any]:
+    """合并本轮必填，永远不改发布的字段或把默认值写进实例。"""
+    required = set((node or {}).get('requiredFields') or [])
+    fields = [
+        {**f, 'required': True} if f['id'] in required else f
+        for f in schema.get('fields') or []
+        if f['id'] not in hidden
+    ]
+    return {**schema, 'fields': fields}

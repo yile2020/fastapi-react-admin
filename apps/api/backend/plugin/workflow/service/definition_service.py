@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 
 from backend.common.exception import errors
 from backend.common.i18n import t
-from backend.plugin.workflow.engine.flow import validate_publish
+from backend.plugin.workflow.engine.flow import index_nodes, validate_publish
 from backend.plugin.workflow.enums import FORM_BIZ_TYPE, DefinitionStatus
 from backend.plugin.workflow.handler import get_handler
 from backend.plugin.workflow.model import WfDefinition, WfDefinitionVersion, WfInstance
@@ -110,7 +110,18 @@ async def delete(db: AsyncSession, pk: int) -> None:
 
 
 def check(d: WfDefinition) -> list[dict[str, str]]:
-    return validate_publish(json.loads(d.draft_form_json), json.loads(d.draft_model_json))
+    model = json.loads(d.draft_model_json)
+    issues = validate_publish(json.loads(d.draft_form_json), model)
+    if d.biz_type != FORM_BIZ_TYPE and not any(i['level'] == 'ERROR' for i in issues):
+        for ref in index_nodes(model).values():
+            if ref.node.get('businessActions') or ref.node['type'] == 'data':
+                issues.append({
+                    'level': 'ERROR',
+                    'code': 'FORM_ONLY',
+                    'nodeId': ref.node['id'],
+                    'message': '业务按钮和状态操作仅限表单流程',
+                })
+    return issues
 
 
 async def publish(

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 from backend.plugin.workflow.enums import ApprovalMode, FieldPerm, OnEmpty
 
@@ -25,6 +25,9 @@ class _Shape(BaseModel):
 # ── 表单 ─────────────────────────────────────────────────────────────────────
 
 FieldType = Literal[
+    'phone',
+    'time',
+    'relation',
     'text',
     'textarea',
     'number',
@@ -69,14 +72,21 @@ class FormField(_Shape):
     id: str = Field(pattern=r'^[A-Za-z][A-Za-z0-9_]{0,63}$')
     type: FieldType
     label: str = Field(min_length=1, max_length=64)
-    required: bool = False
+    width: StrictInt | None = Field(None, ge=1, le=2)
+    helpText: str | None = Field(None, max_length=500)  # ruff:ignore[mixed-case-variable-in-class-scope]
+    defaultValue: Any = None  # ruff:ignore[mixed-case-variable-in-class-scope]
+    widget: Literal['radio', 'image', 'section'] | None = None
+    source: Literal['my_approved'] | None = None
+    min: StrictInt | Annotated[float, Field(strict=True, allow_inf_nan=False)] | None = None
+    max: StrictInt | Annotated[float, Field(strict=True, allow_inf_nan=False)] | None = None
+    required: StrictBool = False
     placeholder: str | None = None
     #: select / multiselect
     options: list[FieldOption] | None = None
     #: amount 的小数位
-    precision: int | None = Field(None, ge=0, le=6)
+    precision: StrictInt | None = Field(None, ge=0, le=6)
     #: user / dept 是否多选
-    multiple: bool = False
+    multiple: StrictBool = False
     #: textarea / description 的正文
     content: str | None = None
     #: table 的列
@@ -119,7 +129,7 @@ class AssigneeRule(_Shape):
     #: role：角色 ID 列表
     role_ids: list[str] | None = None
     #: dept_leader：往上第几级（1 = 发起人所在部门的负责人）
-    level: int | None = Field(None, ge=1, le=10)
+    level: StrictInt | None = Field(None, ge=1, le=10)
     #: var_user：取哪个 user 类型字段的值
     field: str | None = None
     #: role 的范围限定：对解析结果再取一次交集
@@ -131,6 +141,7 @@ class StartNode(_Shape):
     id: str
     #: 发起人的字段权限：没配 = 可填。hidden = 发起人既不填也看不到（留给审批人填的那种），
     #: readonly = 看得到不能填
+    requiredFields: list[str] = Field(default_factory=list)  # ruff:ignore[mixed-case-variable-in-class-scope]
     fieldPerms: dict[str, FieldPerm] = Field(default_factory=dict)  # ruff:ignore[mixed-case-variable-in-class-scope]
     next: Node | None = None
 
@@ -138,7 +149,7 @@ class StartNode(_Shape):
 class Timeout(_Shape):
     """超时处理：待办到了这个人手上 `hours` 小时还没办"""
 
-    hours: int = Field(ge=1, le=720)
+    hours: StrictInt = Field(ge=1, le=720)
     #: remind 每 `hours` 小时提醒一次（最多 3 次）· approve 自动同意 · reject 自动驳回整单
     action: Literal['remind', 'approve', 'reject']
 
@@ -150,14 +161,39 @@ class AiApproveConfig(_Shape):
     数据不够时这个开关开着也什么都不做 —— 开关是「允许」，不是「立刻生效」
     """
 
-    enabled: bool = False
+    enabled: StrictBool = False
     #: 至少要有多少张「AI 建议通过、而且已经有了最终结论」的单
     minSamples: int = Field(30, ge=20, le=10000)  # ruff:ignore[mixed-case-variable-in-class-scope]
     #: 这些单里人最后也通过的比例至少多少
     minPrecision: float = Field(0.95, ge=0.8, le=1.0)  # ruff:ignore[mixed-case-variable-in-class-scope]
 
 
+class BusinessAction(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    id: str = Field(pattern=r'^[A-Za-z][A-Za-z0-9_]{0,63}$')
+    name: str = Field(min_length=1, max_length=64)
+    style: Literal['primary', 'default', 'danger']
+    opinion: Literal['optional', 'required', 'none']
+    validate_form: StrictBool = Field(alias='validate')
+    target: Literal['next', 'return', 'reject', 'cancel']
+    targetNodeId: str | None = None  # ruff:ignore[mixed-case-variable-in-class-scope]
+    businessStatus: str | None = Field(None, min_length=1, max_length=64)  # ruff:ignore[mixed-case-variable-in-class-scope]
+
+
+class DataNode(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+    type: Literal['data']
+    id: str
+    name: str = Field(min_length=1, max_length=64)
+    businessStatus: str = Field(min_length=1, max_length=64)  # ruff:ignore[mixed-case-variable-in-class-scope]
+    next: Node | None = None
+
+
 class ApprovalNode(_Shape):
+    taskKind: Literal['approval', 'handle', 'fill', 'confirm'] = 'approval'  # ruff:ignore[mixed-case-variable-in-class-scope]
+    businessActions: list[BusinessAction] | None = Field(None, max_length=32)  # ruff:ignore[mixed-case-variable-in-class-scope]
     type: Literal['approval']
     id: str
     name: str = Field(min_length=1, max_length=64)
@@ -166,6 +202,7 @@ class ApprovalNode(_Shape):
     onEmpty: OnEmpty = OnEmpty.reject  # ruff:ignore[mixed-case-variable-in-class-scope]
     #: null = 继承业务默认集；[] = 只保留必备动作（同意 / 驳回）
     actions: list[str] | None = None
+    requiredFields: list[str] = Field(default_factory=list)  # ruff:ignore[mixed-case-variable-in-class-scope]
     fieldPerms: dict[str, FieldPerm] = Field(default_factory=dict)  # ruff:ignore[mixed-case-variable-in-class-scope]
     timeout: Timeout | None = None
     aiApprove: AiApproveConfig | None = None  # ruff:ignore[mixed-case-variable-in-class-scope]
@@ -183,7 +220,7 @@ class CcNode(_Shape):
 class Branch(_Shape):
     id: str
     name: str = Field(max_length=64)
-    default: bool = False
+    default: StrictBool = False
     when: Cond | None = None
     child: Node | None = None
 
@@ -196,24 +233,25 @@ class ConditionNode(_Shape):
     next: Node | None = None
 
 
-Node = Annotated[ApprovalNode | CcNode | ConditionNode, Field(discriminator='type')]
+Node = Annotated[ApprovalNode | CcNode | ConditionNode | DataNode, Field(discriminator='type')]
 
 
 class AiReviewConfig(_Shape):
     """AI 预审（#111 第 2 条）。放在流程模型里、跟着版本一起发布 —— 在途的单按发起时的要点审"""
 
-    enabled: bool = False
+    enabled: StrictBool = False
     #: 管理员用自然语言写的审核要点（「事由要写清楚具体原因」「病假超过 3 天要有证明」）
     points: str = Field('', max_length=2000)
 
 
 class FlowModel(_Shape):
     schemaVersion: Literal[1] = 1  # ruff:ignore[mixed-case-variable-in-class-scope]
+    trigger: Literal['manual'] = 'manual'
     root: StartNode
     aiReview: AiReviewConfig | None = None  # ruff:ignore[mixed-case-variable-in-class-scope]
 
 
-for _m in (FormField, Cond, StartNode, ApprovalNode, CcNode, Branch, ConditionNode, FlowModel):
+for _m in (FormField, Cond, StartNode, DataNode, ApprovalNode, CcNode, Branch, ConditionNode, FlowModel):
     _m.model_rebuild()
 
 

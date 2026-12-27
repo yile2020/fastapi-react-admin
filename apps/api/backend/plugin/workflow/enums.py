@@ -36,6 +36,7 @@ class TaskStatus(StrEnum):
 class Action(StrEnum):
     """动作。数值是前后端契约，能力信封里的 `action` 就是它"""
 
+    custom = 'custom'
     approve = 'approve'
     reject = 'reject'
     withdraw = 'withdraw'

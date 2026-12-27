@@ -424,6 +424,12 @@ error:
     ai_no_provider: 管理员还没有配置模型，暂时用不了 AI 功能
     ai_model_timeout: 模型太久没有返回
     ai_design_failed: 'AI 没能生成可用的流程定义，你的设计没有改动。原因：{reason}'
+    range_invalid: '超出允许范围'
+    precision_invalid: '小数位不能超过 {precision} 位'
+    phone_invalid: '请输入 7 至 15 位电话号码，可用 + 开头'
+    time_invalid: '请输入 24 小时制时间 HH:mm'
+    reference_invalid: '所选记录不存在或无权使用'
+    image_invalid: '请上传 PNG、JPEG、WebP 或 GIF 图片'
     attachment_not_yours: 只能添加你自己上传的附件
     instance_not_found: 审批单不存在
     instance_finished: 审批已经结束，不能再操作
