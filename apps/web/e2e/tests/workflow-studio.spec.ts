@@ -330,3 +330,122 @@ test("普通字段复制可撤销和重做，另做编辑后不能恢复旧副�
     await api.del(`${base}/definitions/${id}`)
   }
 })
+
+test("设计器切到后台仍保护未保存内容，撤销、保存和放弃后清理", async ({ authedPage: page, api }) => {
+  const { id } = await api.post(`${base}/definitions`, { code: `GUARD_${Date.now()}`, name: "临时登记" }) as { id: string }
+  const protectedNow = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))
+  const by = (name: string) => page.getByTestId(name)
+  try {
+    await page.goto(`/workflow/definition?id=${id}&step=form`)
+    await by("wfd-samples").click()
+    await by("wfd-sample-visitor").click()
+    await expect(by("wfd-dirty")).toBeVisible()
+    expect(await protectedNow()).toBe(true)
+    await page.evaluate('history.pushState({}, "", "/notification"); dispatchEvent(new PopStateEvent("popstate"))')
+    await expect(page.locator('[data-tab="/_auth/notification"]')).toHaveAttribute("data-visible", "true")
+    await expect(by("wfd-designer")).toBeHidden()
+    expect(await protectedNow()).toBe(true)
+    await by("tab-/_auth/workflow/definition").click()
+    await by("wfd-undo").click()
+    expect(await protectedNow()).toBe(false)
+    await by("wfd-redo").click()
+    await by("wfd-save").click()
+    await expect(by("wfd-dirty")).toHaveCount(0)
+    expect(await protectedNow()).toBe(false)
+    await by("fd-field-visitor").click()
+    await by("fd-copy-visitor").click()
+    await by("wfd-back").click()
+    await page.getByRole("button", { name: "取消", exact: true }).click()
+    expect(await protectedNow()).toBe(true)
+    await by("wfd-back").click()
+    await page.getByRole("button", { name: "放弃并返回" }).click()
+    await expect(by("wfd-designer")).toHaveCount(0)
+    expect(await protectedNow()).toBe(false)
+  } finally {
+    await api.del(`${base}/definitions/${id}`)
+  }
+})
+
+for (const action of ["撤销", "撤销再重做", "继续编辑", "切换草稿"]) {
+  test(`保存回读期间${action}不覆盖后续修改`, async ({ authedPage: page, api }) => {
+    const { id } = await api.post(`${base}/definitions`, { code: `LATE_${Date.now()}`, name: "回读" }) as { id: string }
+    const path = `${base}/definitions/${id}`
+    const by = (name: string) => page.getByTestId(name)
+    const fields = page.locator('[data-testid^="fd-field-"]')
+    const read = async () => (await api.get(path) as { form: { fields: unknown[] } }).form.fields.length
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let arrived!: () => void
+    const held = new Promise<void>(resolve => { arrived = resolve })
+    let other: string | undefined
+    try {
+      await page.goto(`/workflow/definition?id=${id}&step=form`)
+      await by("wfd-samples").click()
+      await by("wfd-sample-visitor").click()
+      await by("wfd-save").click()
+      await expect(by("wfd-dirty")).toHaveCount(0)
+      expect(await read()).toBe(3)
+      const copy = async () => {
+        await by("fd-field-visitor").click()
+        await by("fd-copy-visitor").click()
+      }
+      await copy()
+      await expect(fields).toHaveCount(4)
+      let writes = 0
+      const session = await page.context().newCDPSession(page)
+      await session.send("Fetch.enable", { patterns: [{ urlPattern: "*" + path, requestStage: "Response" }] })
+      session.on("Fetch.requestPaused", async event => {
+        if (event.request.method === "PUT") writes++
+        if (event.request.method === "GET" && writes === 1) {
+          arrived()
+          await gate
+        }
+        await session.send("Fetch.continueResponse", { requestId: event.requestId })
+      })
+      const done = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === "GET")
+      await by("wfd-save").click()
+      await held
+      expect(await read()).toBe(4)
+      if (action === "切换草稿") {
+        const created = await api.post(`${base}/definitions`, { code: `OTHER_${Date.now()}`, name: "另一份" }) as { id: string }
+        other = created.id
+        await page.evaluate(url => { history.pushState({}, "", url); dispatchEvent(new PopStateEvent("popstate")) },
+          `/workflow/definition?id=${other}&step=form`)
+        await expect(by("wfd-title")).toHaveText("另一份")
+      } else if (action === "继续编辑") await copy()
+      else await by("wfd-undo").click()
+      const count = action === "继续编辑" ? 5 : action === "切换草稿" ? 0 : 3
+      await expect(fields).toHaveCount(count)
+      if (!other) await expect(by("wfd-dirty")).toBeVisible()
+      release()
+      expect((await done).status()).toBe(200)
+      await session.detach()
+      expect(writes).toBe(1)
+      if (other) {
+        await expect(by("wfd-title")).toHaveText("另一份")
+        await expect(by("wfd-dirty")).toHaveCount(0)
+        return
+      }
+      await expect(by("wfd-save")).toBeEnabled()
+      await expect(fields).toHaveCount(count)
+      await expect(by("wfd-dirty")).toBeVisible()
+      expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true)
+      if (action === "撤销再重做") {
+        await by("wfd-redo").click()
+        await expect(fields).toHaveCount(4)
+        await expect(by("wfd-dirty")).toHaveCount(0)
+        await by("wfd-undo").click()
+        await expect(fields).toHaveCount(3)
+      }
+      await by("wfd-save").click()
+      await expect(by("wfd-dirty")).toHaveCount(0)
+      expect(await read()).toBe(count)
+      await page.reload()
+      await expect(fields).toHaveCount(count)
+    } finally {
+      release()
+      await api.del(path)
+      if (other) await api.del(`${base}/definitions/${other}`)
+    }
+  })
+}

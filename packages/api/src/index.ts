@@ -58,6 +58,8 @@ export {
   evaluate,
   formRules,
   initialFormData,
+  changeFormValue,
+  isBlankDraft,
   activeFormData,
   formValueProblem,
   supportsDefault,

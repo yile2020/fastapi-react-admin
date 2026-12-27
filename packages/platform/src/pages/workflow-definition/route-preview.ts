@@ -1,4 +1,4 @@
-import { evaluate, formRules, missingRequired, formValueProblem } from '@admin/api'
+import { isEmpty, evaluate, formRules, missingRequired, formValueProblem } from '@admin/api'
 import type {
   ApprovalNode,
   Cond,
@@ -157,6 +157,17 @@ export function advance(
       if (!editable.has(field.id)) continue
       const invalid = formValueProblem(field, data[field.id], t)
       if (invalid) return field.label + ' · ' + invalid
+      const rows = data[field.id]
+      if (field.type !== 'table' || !Array.isArray(rows)) continue
+      for (const [i, row] of rows.entries()) {
+        for (const column of field.columns ?? []) {
+          const cell = row?.[column.id]
+          const empty = isEmpty(cell) || (typeof cell === 'string' && !cell.trim())
+          if (empty && !column.required) continue
+          const problem = empty ? t('必填') : formValueProblem(column, cell, t)
+          if (problem) return [field.label, t('第 {{n}} 行').replace('{{n}}', String(i + 1)), column.label, problem].join(' · ')
+        }
+      }
     }
     const missing = Object.values(missingRequired(schema, data, editable))
     if (missing.length) return [t('请填写必填项'), ...missing].join(' · ')

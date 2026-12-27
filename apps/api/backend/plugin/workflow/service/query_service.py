@@ -17,7 +17,8 @@ from itertools import starmap
 from math import ceil
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Select, delete, func, or_, select, true
+from sqlalchemy import Select, bindparam, delete, func, or_, select, true
+from sqlalchemy.orm import load_only
 
 from backend.app.admin.model import Dept, File, Role, User
 from backend.app.admin.service.file_service import register_file_access
@@ -144,6 +145,47 @@ _ATTENTION_SORT_CAP = 500
 _NO_DUE = _dt.datetime.min.replace(tzinfo=_dt.UTC)
 
 
+async def _eligible_todos(
+    db: AsyncSession, user_id: int, models: dict[str, tuple[dict[str, Any], dict[str, Any]]], keyword: str | None = None
+) -> Select:
+    """列表和角标共用资格判定，在分页、工作台截断及所有计数之前过滤。"""
+    stmt = _search(
+        select(WfTask, WfInstance)
+        .join(WfInstance, WfInstance.id == WfTask.instance_id)
+        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending),
+        keyword,
+    )
+    # 每个版本只取一份实例快照。普通审批仍按快照，明确改派保留管理员的独立授权。
+    one = stmt.with_only_columns(func.min(WfInstance.id)).group_by(WfInstance.version_id)
+    snapshots = await db.execute(select(WfInstance.version_id, WfInstance.model_snapshot).where(WfInstance.id.in_(one)))
+    nodes = {}
+    for version, snapshot in snapshots:
+        if snapshot not in models:
+            model = json.loads(snapshot)
+            models[snapshot] = model, index_nodes(model)
+        nodes[version] = models[snapshot][1]
+    rows = await db.execute(
+        stmt.options(
+            load_only(WfTask.node_id, WfTask.assignee_id, WfTask.origin_assignee_id),
+            load_only(WfInstance.version_id, WfInstance.initiator_id, WfInstance.initiator_dept_id),
+        )
+    )
+    allowed = []
+    decisions = {}
+    for task, inst in rows:
+        ref = nodes.get(inst.version_id, {}).get(task.node_id)
+        if not ref:
+            continue
+        key = (inst.version_id, task.node_id, inst.initiator_id, inst.initiator_dept_id, task.origin_assignee_id)
+        if key not in decisions:
+            decisions[key] = await retains_assignment(db, inst, task, ref.node)
+        if decisions[key]:
+            allowed.append(task.id)
+    # 仅使用本轮核验过的整数主键，避免 SQL Server 大批量参数上限。
+    ids = bindparam('eligible_task_ids', allowed, expanding=True, literal_execute=True)
+    return stmt.where(WfTask.id.in_(ids))
+
+
 async def todo(
     db: AsyncSession, user_id: int, *, keyword: str | None, page: int, size: int, sort: str | None = None
 ) -> dict[str, Any]:
@@ -156,14 +198,11 @@ async def todo(
     工作台那一份另给两个全量数（大标题和分段要用，不能从取回来的那一页数）：`urgent_total` 加急的几件 ·
     `returned_total` 退回给我、等我改完重新提交的几件
     """
-    stmt = (
-        select(WfTask, WfInstance, WfDefinitionVersion.name)
-        .join(WfInstance, WfInstance.id == WfTask.instance_id)
-        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
-        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending)
-    )
-    stmt = _search(stmt, keyword)
     models: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    eligible = await _eligible_todos(db, user_id, models, keyword)
+    stmt = eligible.add_columns(WfDefinitionVersion.name).join(
+        WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id
+    )
     extra: dict[str, int] = {}
     if sort == 'attention':
         # 🔴 超过上限时留**加急的 + 最老的**：截掉的应该是最不急的那批（最新到手、没加急）。
@@ -605,11 +644,7 @@ async def monitor(
 
 
 async def counts(db: AsyncSession, user_id: int) -> dict[str, int]:
-    todo_n = await db.scalar(
-        select(func.count())
-        .select_from(WfTask)
-        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending)
-    )
+    todo_n = await count_rows(db, await _eligible_todos(db, user_id, {}))
     cc_n = await db.scalar(
         select(func.count()).select_from(WfCc).where(WfCc.user_id == user_id, WfCc.read_time.is_(None))
     )

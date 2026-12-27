@@ -9,6 +9,7 @@ import {
   type FormData,
   activeFormData,
   initialFormData,
+  isBlankDraft,
   formRules,
   keepUntouchedMarks,
   missingRequired,
@@ -136,7 +137,7 @@ function Filler({
   }
   useDidShow(() => void refreshMarks())
 
-  const draft = useDraftAutosave(code, form, marks, applyServerMarks, !fromOld)
+  const draft = useDraftAutosave(code, form, marks, applyServerMarks, !fromOld, isBlankDraft({ fields }, form))
 
   const active = useMemo(() => activeFormData({ fields }, form, editable), [fields, form, editable])
   const inputs = useMemo(() => ({ form: active, selected }), [active, selected])

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@admin/i18n'
-import { activeFormData, initialFormData, forecastItems, formRules, isEmpty, missingRequired } from '@admin/api'
+import { activeFormData, initialFormData, isBlankDraft, forecastItems, formRules, isEmpty, missingRequired } from '@admin/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconLoader2 } from '@tabler/icons-react'
 
@@ -164,7 +164,7 @@ function Filler({
   const [selected, setSelected] = React.useState<Record<string, string[]>>({})
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [urgent, setUrgent] = React.useState(false)
-  const draft = useDraftAutosave(code, form, aiFilled, !fromOld)
+  const draft = useDraftAutosave(code, form, aiFilled, !fromOld, isBlankDraft(schema, form))
   const deleteDraft = useDeleteDraft()
   // 自动保存会把缓存里的 updated_time 刷成「现在」，恢复条要的是打开时那份草稿的时间 —— 冻在首帧
   const [restoredFrom] = React.useState(restoredAt)
@@ -382,11 +382,11 @@ function Filler({
  * `stop()` / `resume()`：提交那一刻先停 —— 防抖里排着的那次保存要是在提交成功之后才发出去，
  * 服务端刚删掉的草稿又被存回来，下次打开「已恢复没提交的内容」，而那张单其实已经交了
  */
-function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enabled: boolean) {
+function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enabled: boolean, blank: boolean) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const [status, setStatus] = React.useState<'idle' | 'saving' | 'error'>('idle')
-  const [savedAt, setSavedAt] = React.useState<string | null>(null)
+  const [saved, setSaved] = React.useState<{ at: string; raw: string } | null>(null)
   const stopped = React.useRef(false)
   /** 最后发出的那一次保存，落地（成败都算）时 resolve、从不 reject。新的一次排在它后面发 */
   const inflight = React.useRef<Promise<void> | null>(null)
@@ -405,8 +405,6 @@ function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enab
       if (stopped.current) return
       if (pending.current === save) pending.current = null
       if (raw === last.current) return
-      // 全清空了：删草稿而不是存一份空的（否则下次打开是「已恢复你没提交的内容」+ 一张白表）
-      const blank = Object.values(form).every((v) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0))
       // 关抽屉补发的这次，先把缓存写成要存的内容：PUT 落地之前就重开，`Filler` 首帧拿到的不能是旧草稿
       if (flush) primeDraft(qc, code, blank ? null : form, aiFilled)
       setStatus('saving')
@@ -424,7 +422,7 @@ function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enab
       try {
         await run
         last.current = raw
-        setSavedAt(new Date().toISOString())
+        setSaved({ at: new Date().toISOString(), raw })
         setStatus('idle')
       } catch {
         setStatus('error')
@@ -440,7 +438,7 @@ function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enab
     pending.current = save
     const h = setTimeout(save, 1500)
     return () => clearTimeout(h)
-  }, [qc, code, form, aiFilled, enabled, t])
+  }, [qc, code, form, aiFilled, enabled, blank, t])
   // 🔴 卸载（点「取消」/ 关抽屉 / 页签被 Activity 藏起来）时把排着的那次补发出去（#403）。上面那个 effect 的清理
   // 只 `clearTimeout`：最后 1.5 秒里打的字原来直接丢了，整张表都是 1.5 秒内填的话重开是一张白表。
   // 提交时 `stop()` 过就不补（服务端刚删掉的草稿不能被存回来）
@@ -452,7 +450,7 @@ function useDraftAutosave(code: string, form: FormData, aiFilled: string[], enab
   )
   return {
     status,
-    savedAt,
+    savedAt: saved?.raw === JSON.stringify([form, aiFilled]) ? saved.at : null,
     /** 停掉之后再触发的保存都不发；返回值等正在路上的那一次落地（成败都算落地） */
     stop: async () => {
       stopped.current = true

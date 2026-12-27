@@ -2,7 +2,7 @@ import { Input, ScrollView, Text, Textarea, View } from '@tarojs/components'
 import { type PropsWithChildren, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormData, type FormField, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
+import { type FormData, type FormField, changeFormValue, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
 
 import { api, errorText } from '@/lib/api'
@@ -53,8 +53,7 @@ export function WorkflowForm({
   // 🔴 用最新的值合并，不用闭包里的 `value`：附件传完才回调，用旧值会把上传期间打的字整个盖回去
   const latestRef = useLatest(value)
   const set = (id: string, v: unknown) => {
-    const next = { ...latestRef.current, [id]: v }
-    for (const key of formRules({ fields }, next).inactive) delete next[key]
+    const next = changeFormValue({ fields }, latestRef.current, id, v)
     latestRef.current = next
     onChange(next, id)
   }

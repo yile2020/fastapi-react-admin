@@ -32,7 +32,7 @@ import {
   type FormField,
   type FormSchema,
 } from '@/lib/workflow'
-import { formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
+import { changeFormValue, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
 import { RecordField } from './workflow-form-record'
 
@@ -75,8 +75,7 @@ export function WorkflowForm({
   // 用闭包里的旧值，上传期间在别的字段里打的字会被整个盖回去（同 web）
   const latestRef = useLatest(value)
   const set = (id: string, v: unknown) => {
-    const next = { ...latestRef.current, [id]: v }
-    for (const key of formRules(schema, next).inactive) delete next[key]
+    const next = changeFormValue(schema, latestRef.current, id, v)
     latestRef.current = next
     onChange(next, id)
   }

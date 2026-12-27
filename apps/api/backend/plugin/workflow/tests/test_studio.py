@@ -456,7 +456,43 @@ def test_role_loss_revokes_buttons(client: TestClient, login: Login, uid: Uid, t
     node = _human('work', None, assignee={'kind': 'role', 'role_ids': [str(rid)]})
     code = 'PYTEST_ROLE_CHECK'
     _publish(client, token_headers, code, {'fields': [{'id': 'f', 'label': '事由', 'type': 'text'}]}, _model(node))
-    pk = _start(client, login, code)
+    # 跨部门的发起人。角色普通审批保留快照，管理员明确改派不再依赖原角色。
+    form = {'fields': [{'id': 'f', 'label': '事由', 'type': 'text'}]}
+    _publish(client, token_headers, 'PYTEST_SNAPSHOT', form, _model(_approval('plain', node['assignee'])))
+    marker = '资格对照'
+    ordinary = _start(client, login, 'PYTEST_SNAPSHOT', form={'f': marker})
+    assigned = _start(client, login, code, form={'f': marker})
+    original = _detail(client, buyer, assigned)['my_task_id']
+    ok(_act(client, token_headers, assigned, 'reassign', task_id=original, target_user_ids=[uid('zhoumin')]))
+    moved = _detail(client, login('zhoumin'), assigned)['my_task_id']
+    ok(_act(client, token_headers, assigned, 'reassign', task_id=moved, target_user_ids=[uid(BUYER)]))
+    pk = ok(
+        client.post(
+            f'{BASE}/instances',
+            headers=login(OWNER),
+            json={'code': code, 'form': {'f': marker + '加急'}, 'key': key(), 'urgent': True},
+        )
+    )['instance_id']
+
+    def check(*, eligible: bool) -> int:
+        expected = {ordinary, assigned} | ({pk} if eligible else set())
+        for sort in ({}, {'sort': 'attention'}):
+            ids = set()
+            for page in range(1, len(expected) + 1):
+                params = {'keyword': marker, 'page': page, 'size': 1, **sort}
+                data = ok(client.get(f'{BASE}/inbox/todo', headers=buyer, params=params))
+                assert data['total'] == data['total_pages'] == len(expected)
+                if sort:
+                    assert (data['urgent_total'], data['returned_total']) == (int(eligible), 0)
+                (row,) = data['items']
+                assert marker in row['summary']
+                ids.add(row['id'])
+            assert ids == expected
+        urgent = ok(client.get(f'{BASE}/inbox/todo', headers=buyer, params={'keyword': marker + '加急'}))
+        assert urgent['total'] == int(eligible)
+        return ok(client.get(f'{BASE}/inbox/counts', headers=buyer))['todo']
+
+    total = check(eligible=True)
     task = _detail(client, buyer, pk)['my_task_id']
     assert task
     try:
@@ -464,8 +500,12 @@ def test_role_loss_revokes_buttons(client: TestClient, login: Login, uid: Uid, t
         assert client.get(f'{BASE}/instances/{pk}', headers=buyer).status_code == 404
         assert _act(client, buyer, pk, 'custom', task_id=task, action_id='done').status_code == 409
         assert _state(int(pk))['status'] == 'running'
+        assert check(eligible=False) == total - 1
+        assert _detail(client, buyer, assigned)['my_task_id']
+        assert _detail(client, buyer, ordinary)['my_task_id']
     finally:
         _sql('UPDATE sys_role SET status=1 WHERE id=:rid', rid=rid)
+    assert check(eligible=True) == total
     ok(_send(client, buyer, pk, 'done'))
     assert _state(int(pk))['status'] == 'approved'
 

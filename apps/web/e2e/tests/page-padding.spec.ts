@@ -5,6 +5,11 @@ import { uniqueCode } from "../utils/ids"
 
 const layout = "/profile?section=layout"
 const shell = '[data-slot="content-scroll"]'
+// 根元素预留滚动条槽时 scrollWidth 可比 clientWidth 小，正差和实际横滚都必须为零。
+function horizontalOverflow(delta: number, travel: number) {
+  return Math.max(0, delta, Math.abs(travel))
+}
+
 const visibleTab = '[data-tab][data-visible="true"]'
 
 test.use({ locale: "zh-CN" })
@@ -198,6 +203,11 @@ for (const width of [390, 1023, 1208, 1528]) {
             const scrolling = mode === "content" ? shell : document.scrollingElement!
             const max = scrolling.scrollHeight - scrolling.clientHeight
             scrolling.scrollTop = Math.min(max, requested)
+            const root = document.scrollingElement!
+            const x = root.scrollLeft
+            root.scrollLeft = root.scrollWidth
+            const travel = root.scrollLeft
+            root.scrollLeft = x
             const bounds = el.getBoundingClientRect()
             const container = shell.getBoundingClientRect()
             const control = el.firstElementChild!.getBoundingClientRect()
@@ -215,7 +225,10 @@ for (const width of [390, 1023, 1208, 1528]) {
               right: Math.round(container.right - bounds.right),
               inset: [Math.round(control.left - bounds.left), Math.round(control.top - bounds.top)],
               navBelow: nav.top >= bounds.bottom - 1,
-              documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              documentOverflow: root.scrollWidth - root.clientWidth,
+              travel,
+              viewport: [root.tagName, window.innerWidth, root.clientWidth, root.scrollWidth, document.documentElement.offsetWidth],
+              bounds: [bounds.left, bounds.right, container.left, container.right],
               contentOverflow: shell.scrollWidth - shell.clientWidth,
               searchClickable: canClick('[data-testid="filter-q"]'),
               addClickable: canClick('[data-testid="add-config"]'),
@@ -237,7 +250,7 @@ for (const width of [390, 1023, 1208, 1528]) {
             expect([sample.left, sample.right], label).toEqual([0, 0])
             expect(sample.inset, label).toEqual([padding, padding])
             if (width >= 768) expect(sample.navBelow, label).toBe(true)
-            expect([sample.contentOverflow, sample.documentOverflow], label).toEqual([0, 0])
+            expect([sample.contentOverflow, horizontalOverflow(sample.documentOverflow, sample.travel)], label).toEqual([0, 0])
             expect(sample.searchClickable && sample.addClickable, label).toBe(true)
           }
 
@@ -295,4 +308,29 @@ test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条",
   await page.getByTestId("pref-scroll-mode-content").click()
   await page.goto(matrixPath)
   await expect(toolbar).toHaveCSS("position", "static")
+})
+
+test("页面宽度测量能捕获真实横向滚动且不把滚动条槽算成溢出", async ({ authedPage: page }) => {
+  await page.goto(layout)
+  await page.getByTestId("pref-scroll-mode-page").click()
+  await expect(page.locator("html")).toHaveAttribute("data-scroll-mode", "page")
+  const [delta, travel] = await page.evaluate(() => {
+    const root = document.scrollingElement!
+    const extra = document.createElement("div")
+    extra.style.cssText = "position:absolute;top:0;left:0;width:150vw;height:1px"
+    document.body.append(extra)
+    try {
+      root.scrollLeft = root.scrollWidth
+      return [root.scrollWidth - root.clientWidth, root.scrollLeft] as const
+    } finally {
+      root.scrollLeft = 0
+      extra.remove()
+    }
+  })
+  expect(delta).toBeGreaterThan(0)
+  expect(travel).toBeGreaterThan(0)
+  expect(horizontalOverflow(delta, travel)).toBeGreaterThan(0)
+  expect(horizontalOverflow(1, 0)).toBe(1)
+  expect(horizontalOverflow(-1, 1)).toBe(1)
+  expect(horizontalOverflow(-1, 0)).toBe(0)
 })

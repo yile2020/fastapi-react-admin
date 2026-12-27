@@ -133,3 +133,31 @@ describe('local draft trial', () => {
     expect(run(joined, 2)).toMatchObject({ current: common })
   })
 })
+
+describe('trial detail rows', () => {
+  const d = sample('blank', t, 'Lines')
+  d.form.fields = [
+    { id: 'enabled', label: '开关', type: 'text' },
+    { id: 'items', type: 'table', label: '数量明细', visibleWhen: { var: 'enabled', op: 'eq', value: 'yes' }, columns: [
+      { id: 'title', label: '名称', type: 'text', required: true },
+      { id: 'qty', label: '件数', type: 'number', min: 1, max: 5, required: true },
+    ] },
+  ]
+  const submit = (qty: unknown, title = 'B', enabled = 'yes') => advance(d.model, d.form, initial(d),
+    { enabled, items: [{ title: 'A', qty: 1 }, { title, qty }] }, 'submit', '', t)
+  it.each([undefined, '', ' ', 0, 6, 'bad'])('rejects invalid row 2 quantity %s', (qty) => {
+    expect(submit(qty)).toMatch(/数量明细.*2.*件数/)
+  })
+  it.each([1, 4, 5])('accepts %s', (qty) => expect(submit(qty)).toMatchObject({ result: 'approved' }))
+  it('checks columns in order and skips inactive, readonly and non-validating edits', () => {
+    expect(submit(4, '   ')).toMatch(/2.*名称/)
+    expect(submit(6, '', 'no')).toMatchObject({ data: { enabled: 'no' } })
+    const current = { ...d.model.root, fieldPerms: { items: 'readonly' as const } }
+    expect(advance(d.model, d.form, { ...initial(d), current }, { enabled: 'yes', items: [{}] }, 'submit', '', t))
+      .toMatchObject({ result: 'approved' })
+    const node = { ...(blankNode('handle') as ApprovalNode), fieldPerms: { items: 'editable' as const },
+      businessActions: [{ ...newAction('Stop'), id: 'stop', target: 'cancel' as const, validate: false }] }
+    expect(advance(d.model, d.form, { ...initial(d), current: node, data: { enabled: 'yes' } },
+      { items: [{}] }, 'stop', 'stop', t)).toEqual(expect.objectContaining({ result: 'terminated', data: { enabled: 'yes' } }))
+  })
+})

@@ -12,7 +12,7 @@ import { MultiSelect } from '@admin/ui/components/multi-select'
 import { Textarea } from '@admin/ui/components/textarea'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
-import { formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
+import { changeFormValue, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 
 import { api } from '../../api-client/client'
 import { ApiError } from '../../api-client/errors'
@@ -71,8 +71,7 @@ export function FormRenderer({
   const latest = React.useRef(value)
   latest.current = value
   const set = (id: string, v: unknown) => {
-    const next = { ...latest.current, [id]: v }
-    for (const key of formRules(schema, next).inactive) delete next[key]
+    const next = changeFormValue(schema, latest.current, id, v)
     latest.current = next
     onChange?.(next, id)
   }

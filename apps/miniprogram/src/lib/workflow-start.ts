@@ -7,7 +7,6 @@ import {
   draftSnapshot,
   type FormData,
   type FormSchema,
-  isEmpty,
   persistDraft,
   type ProgressForecastStep,
 } from '@admin/api'
@@ -117,9 +116,11 @@ export function useDraftAutosave(
   /** 存之前和服务端对过的 AI 标记，交回去同步本地 */
   onServerMarks: (server: readonly string[] | null) => void,
   enabled: boolean,
+  blank: boolean,
 ) {
   const qc = useQueryClient()
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [savedRaw, setSavedRaw] = useState<string | null>(null)
   const stopped = useRef(false)
   const gone = useRef(false)
   const last = useRef(draftSnapshot(form, marks))
@@ -140,7 +141,7 @@ export function useDraftAutosave(
         if (stopped.current || draftSnapshot(form, marks) === last.current) return
         setStatus('saving')
         try {
-          const saved = await persistDraft(form, marks, Object.values(form).every(isEmpty), {
+          const saved = await persistDraft(form, marks, blank, {
             fetchMarks: async () => {
               const d = await fetchDraft(code)
               return d && (d.ai_filled ?? [])
@@ -151,6 +152,7 @@ export function useDraftAutosave(
           })
           last.current = draftSnapshot(form, saved.marks)
           if (saved.server !== undefined) onServerMarks(saved.server)
+          setSavedRaw(last.current)
           setStatus('saved')
           void qc.invalidateQueries({ queryKey: DRAFTS, exact: true })
         } catch {
@@ -163,7 +165,7 @@ export function useDraftAutosave(
     waiting.current = save
     const timer = setTimeout(save, 1500)
     return () => clearTimeout(timer)
-  }, [code, form, marks, onServerMarks, enabled, qc])
+  }, [code, form, marks, onServerMarks, enabled, blank, qc])
 
   useDidHide(() => waiting.current?.())
   useEffect(
@@ -175,7 +177,7 @@ export function useDraftAutosave(
   )
 
   return {
-    status,
+    status: status === 'saved' && savedRaw !== draftSnapshot(form, marks) ? 'idle' : status,
     stop: () => {
       stopped.current = true
       return queue.idle()

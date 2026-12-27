@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import {
   activeFormData,
+  changeFormValue,
+  isBlankDraft,
   formRules,
   formValueProblem,
   initialFormData,
@@ -75,5 +77,39 @@ describe('发起初始化和联动', () => {
     expect(formValueProblem({ ...amount, type: 'time' }, '24:00', t)).toBeTruthy()
     expect(formValueProblem({ ...amount, type: 'date' }, '2026-02-29', t)).toBeTruthy()
     expect(formValueProblem({ ...amount, type: 'select' }, 'deleted', t)).toBeTruthy()
+  })
+})
+
+describe('conditional defaults and explicit clears across clients', () => {
+  const fields: FormField[] = [
+    { id: 'show', label: 'Show', type: 'text' },
+    { id: 'note', label: 'Note', type: 'text' },
+    { ...amount, visibleWhen: { var: 'show', op: 'eq', value: 'yes' } },
+  ]
+  const schema = { fields }
+  it('has the same first reveal regardless of edit order and never submits hidden inputs', () => {
+    const initial = initialFormData(schema)
+    const edited = changeFormValue(schema, initial, 'note', 'x')
+    expect(activeFormData(schema, edited)).toEqual({ note: 'x' })
+    for (const before of [initial, edited]) {
+      const shown = changeFormValue(schema, before, 'show', 'yes')
+      expect(shown.amount).toBe('3200')
+      const cleared = changeFormValue(schema, shown, 'amount', '')
+      expect(changeFormValue(schema, cleared, 'note', 'y').amount).toBe('')
+      const hidden = changeFormValue(schema, { ...shown, amount: '8' }, 'show', '')
+      expect(activeFormData(schema, hidden)).not.toHaveProperty('amount')
+      const restored = initialFormData(schema, JSON.parse(JSON.stringify(hidden)))
+      expect(changeFormValue(schema, restored, 'show', 'yes').amount).toBeNull()
+    }
+  })
+  it('keeps cleared defaults but removes untouched or ordinary blank drafts', () => {
+    expect(isBlankDraft(schema, {})).toBe(true)
+    expect(isBlankDraft(schema, { note: '' })).toBe(true)
+    for (const value of [null, '', [], undefined]) {
+      const cleared = changeFormValue(schema, initialFormData(schema), 'amount', value)
+      expect(isBlankDraft(schema, cleared)).toBe(false)
+      expect(initialFormData(schema, JSON.parse(JSON.stringify(cleared))).amount).not.toBe('3200')
+    }
+    expect(isBlankDraft(schema, { amount: 0 })).toBe(false)
   })
 })

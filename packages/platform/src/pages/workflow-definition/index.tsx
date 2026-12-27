@@ -384,15 +384,6 @@ function Designer({
   const [replacement, setReplacement] = React.useState<Sample | null>(null)
   const revision = React.useRef(0)
   const busy = publish.isPending || save.isPending || check.isPending
-  React.useEffect(() => {
-    if (!draft) return
-    function warn(e: BeforeUnloadEvent) {
-      e.preventDefault()
-      e.returnValue = true
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [draft])
   const [locationRequest, setLocationRequest] = React.useState<{ id: string }>()
   const [issues, setIssues] = React.useState<Issue[]>([])
   const [leaving, setLeaving] = React.useState(false)
@@ -410,7 +401,7 @@ function Designer({
     description: d.description,
   }
   const cur = draft ?? baseline
-  const dirty = draft !== null
+  const dirty = draft !== null && (save.isPending || JSON.stringify(draft) !== JSON.stringify(baseline))
   const edit = (p: Partial<Draft>) => {
     if (!canEdit) return
     revision.current++
@@ -426,7 +417,8 @@ function Designer({
     const next = (undo ? past : future).at(-1)
     if (!next) return
     setHistory({
-      draft: JSON.stringify(next) === JSON.stringify(baseline) ? null : next,
+      // 回读落地前不能用旧基准把已接受的撤销折成 null，否则新数据会把它覆盖。
+      draft: !save.isPending && JSON.stringify(next) === JSON.stringify(baseline) ? null : next,
       past: undo ? past.slice(0, -1) : [...past, cur],
       future: undo ? [...future, cur] : future.slice(0, -1),
     })
@@ -442,7 +434,7 @@ function Designer({
   }
 
   async function doSave(): Promise<boolean> {
-    if (!draft) return true
+    if (!dirty || !draft) return true
     const saving = draft
     const stamp = revision.current
     try {
@@ -492,7 +484,7 @@ function Designer({
   const editingLayout = step === 'form' || step === 'flow'
 
   return (
-    <div className={cn('workflow-designer @container/studio flex min-w-0 flex-col gap-3', editingLayout && 'flex-1')} data-testid="wfd-designer">
+    <div className={cn('workflow-designer @container/studio flex min-w-0 flex-col gap-3', editingLayout && 'flex-1')} data-testid="wfd-designer" data-unsaved-changes={dirty || undefined}>
       {query.error && <QueryError error={query.error} onRetry={() => query.refetch()} />}
       <PageHeader title={t('流程设计')} />
       {/* 工具栏和校验消息按内容占高。内容区滚动时，表单长度不参与外框的最小高度计算，

@@ -71,6 +71,16 @@ export function useTabPortalContainer(): HTMLElement | null | undefined {
  *   shell 不认识它，所以从外面传进来
  */
 export function TabOutlet({ registry, escalate }: { registry: PageRegistry; escalate?: (error: unknown) => boolean }) {
+  // Activity 隐藏页签时会清理 effect，但保留 DOM。关闭或保存后标记随内容一起消失。
+  React.useEffect(() => {
+    function warn(event: BeforeUnloadEvent) {
+      if (!document.querySelector('[data-tab] [data-unsaved-changes="true"]')) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
   const tabs = useTabStore((s) => s.tabs)
   const activeKey = useTabStore((s) => s.activeKey)
   const navigate = useNavigate()

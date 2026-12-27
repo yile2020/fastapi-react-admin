@@ -293,6 +293,29 @@ export function initialFormData(schema: Fields, value: FormData = {}, editable?:
   return Object.fromEntries(entries)
 }
 
+/** 仍未显现的初始值留在编辑状态。可见转隐藏时立即丢弃，带默认值的字段以 null 记录清空。 */
+export function changeFormValue(schema: Fields, previous: FormData, id: string, value: unknown): FormData {
+  const next = { ...previous, [id]: value === undefined ? null : value }
+  const hidden = formRules(schema, next).inactive
+  if (!hidden.size) return next
+  const before = formRules(schema, previous).inactive
+  for (const field of schema.fields) {
+    const key = field.id
+    if (!hidden.has(key) || !Object.hasOwn(next, key)) continue
+    if (supportsDefault(field) && !isEmpty(field.defaultValue)) {
+      const pristine = JSON.stringify(previous[key]) === JSON.stringify(field.defaultValue)
+      if (!before.has(key) || key === id || !pristine) next[key] = null
+    } else delete next[key]
+  }
+  return next
+}
+
+/** 全部为空但显式清除了默认值时仍要写入草稿，否则重开会重新填入默认值。 */
+export function isBlankDraft(schema: Fields, form: FormData): boolean {
+  return Object.values(form).every(isEmpty) && !schema.fields.some(f =>
+    Object.hasOwn(form, f.id) && supportsDefault(f) && !isEmpty(f.defaultValue))
+}
+
 /**
  * 发起 / 试跑载荷只带当前可写字段。先过滤越权键再求联动，计算值只作条件来源。
  * 不能用来生成审批补丁，后者还需要保留显式清空、按合并后的值算显隐。
