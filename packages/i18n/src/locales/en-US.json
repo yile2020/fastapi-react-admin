@@ -3471,7 +3471,7 @@
   "默认不发，可开": "Off by default",
   "默认值": "Default value",
   "默认分支": "Default branch",
-  "默认分支固定在最后": "The default branch always runs last",
+  "默认分支固定在最后": "The default branch stays last",
   "默认发，可关": "On by default",
   "默认存储": "Default storage",
   "默认布局已发布为 V{{version}}": "Default layout V{{version}} published",

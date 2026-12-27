@@ -85,6 +85,14 @@ export function FlowDesigner({
   }, [focus, model.root.id])
   const [locate, relocate] = React.useReducer(n => n + 1, 0)
   React.useLayoutEffect(center, [center, zoom, locate])
+  // 视口切到窄屏时，画布的平移空间也会改变，原 scrollLeft 可能落在整片空白上。
+  React.useLayoutEffect(() => {
+    const area = canvas.current
+    if (!area) return
+    const observer = new ResizeObserver(center)
+    observer.observe(area)
+    return () => observer.disconnect()
+  }, [center])
   const { drag, start } = useFlowDrag(model, (m, id) => {
     onChange(m)
     onSelect(id)

@@ -1,0 +1,299 @@
+import type { Locator, Page } from "@playwright/test"
+import { expect, test, type ApiClient } from "../fixtures/base"
+
+const base = "/api/v1/sys/workflow"
+
+function step(id: string, name: string) {
+  return {
+    type: "approval",
+    id,
+    name,
+    assignee: { kind: "initiator" },
+    mode: "any",
+    onEmpty: "reject",
+    next: null,
+  }
+}
+
+async function setup(page: Page, api: ApiClient) {
+  const code = `CANVAS_${Date.now()}`
+  const group = {
+    type: "condition",
+    name: "金额分级",
+    id: "group",
+    next: step("join", "完结核验"),
+    branches: [
+      {
+        id: "first",
+        name: "大额",
+        when: { var: "amount", op: "gte", value: 5000 },
+        child: step("one", "甲审"),
+      },
+      {
+        id: "second",
+        name: "条件 2",
+        when: { var: "amount", op: "gte", value: 2000 },
+        child: step("two", "乙审"),
+      },
+      {
+        id: "other",
+        name: "其他",
+        default: true,
+        child: step("three", "甲审"),
+      },
+    ],
+  }
+  const { id } = (await api.post(`${base}/definitions`, {
+    code,
+    name: "画布回归",
+    form: {
+      schemaVersion: 1,
+      fields: [{ id: "amount", label: "金额", type: "number" }],
+    },
+    model: {
+      schemaVersion: 1,
+      root: { id: "start", type: "start", next: group },
+    },
+  })) as { id: string }
+  await page.goto(`/workflow/definition?id=${id}&step=flow&sel=group:second`)
+  await expect(
+    page.getByTestId("flow-directory").locator("[data-slot=combobox-value]")
+  ).toHaveText("条件 2")
+  return { code, url: `${base}/definitions/${id}` }
+}
+
+async function point(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw Error("找不到画布元素")
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+async function drag(page: Page, start: Locator, end: Locator) {
+  const a = await point(start)
+  const b = await point(end)
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move(b.x, b.y, { steps: 12 })
+}
+
+test.use({ viewport: { width: 1710, height: 980 } })
+
+test("分支移位整列随行，试跑与发布后发起都走先命中的分支", async ({
+  authedPage: page,
+  api,
+}) => {
+  const { code, url } = await setup(page, api)
+  const second = page.getByTestId("flow-branch-second")
+  const first = page.getByTestId("flow-branch-first")
+  const directory = page
+    .getByTestId("flow-directory")
+    .locator("[data-slot=combobox-value]")
+  await directory.click()
+  await page.getByPlaceholder("搜索节点或分支").fill("甲审")
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(2)
+  await page.keyboard.press("Escape")
+  await expect(directory).toHaveText("条件 2")
+  await directory.click()
+  await page.getByPlaceholder("搜索节点或分支").fill("乙审")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("node-name")).toHaveValue("乙审")
+  await second.click()
+  await expect(directory).toHaveText("条件 2")
+  await expect(page.getByTestId("wfd-undo")).toBeDisabled()
+  await drag(page, second, first)
+  await expect(page.locator("[data-landing]")).toHaveCount(1)
+  await page.mouse.up()
+  await expect(second).toContainText("优先级 1")
+  await expect(directory).toHaveText("条件 2")
+  await page.getByTestId("wfd-undo").click()
+  await expect(second).toContainText("优先级 2")
+  await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+  await page.getByTestId("wfd-redo").click()
+  await expect(second).toContainText("优先级 1")
+  await page.getByTestId("wfd-trial").click()
+  const trial = page.getByTestId("flow-trial")
+  await trial.getByTestId("wf-field-amount").locator("input").fill("6800")
+  await trial.getByTestId("trial-act-submit").click()
+  await expect(trial.getByRole("heading", { name: "乙审" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.getByTestId("wfd-save").click()
+  await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+  await page.reload()
+  await expect(second).toContainText("优先级 1")
+  await expect(directory).toHaveText("条件 2")
+  await expect(
+    page.getByTestId("flow-props").getByRole("textbox").first()
+  ).toHaveValue("条件 2")
+  expect(await api.post(`${url}/publish`)).toMatchObject({ published: true })
+  const { instance_id: instance } = (await api.post(`${base}/instances`, {
+    code,
+    form: { amount: 6800 },
+    key: crypto.randomUUID(),
+  })) as { instance_id: string }
+  expect(await api.get(`${base}/instances/${instance}`)).toMatchObject({
+    node_state: { "branch:second": "taken", two: "current" },
+  })
+  await page.goto(`/workflow/inbox?id=${instance}`)
+  await page.getByTestId("wf-tab-flow").click()
+  const view = page.getByTestId("wf-instance-sheet").getByTestId("flow-view")
+  await expect(view.getByTestId("flow-node-two")).toHaveAttribute(
+    "data-state",
+    "current"
+  )
+  await expect(
+    view.locator("[data-flow-drop],[data-flow-branch],button")
+  ).toHaveCount(0)
+})
+
+test("缩放、平移、取消和非法落点不写历史，同组节点跨分支可撤销重做", async ({
+  authedPage: page,
+  api,
+}) => {
+  const { url } = await setup(page, api)
+  const canvas = page.getByTestId("flow-canvas")
+  const source = page.getByTestId("flow-node-two")
+  const dest = page.getByTestId("flow-add-in-first")
+  const undo = page.getByTestId("wfd-undo")
+  const ids = () =>
+    canvas
+      .locator("[data-flow-id]")
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-flow-id")))
+  const original = await ids()
+  const moved = [
+    "start",
+    "group:first",
+    "two",
+    "one",
+    "group:second",
+    "group:other",
+    "three",
+    "join",
+    "$end",
+  ]
+  const center = await point(canvas)
+  const before = await point(source)
+  await page.mouse.move(center.x - 180, center.y - 175)
+  await page.mouse.down()
+  await page.mouse.move(center.x - 115, center.y - 135, { steps: 8 })
+  await page.mouse.up()
+  const after = await point(source)
+  expect(after.x - before.x).toBeCloseTo(65, 0)
+  expect(after.y - before.y).toBeCloseTo(40, 0)
+  await page.getByRole("button", { name: "定位节点" }).click()
+  await drag(page, source, dest)
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  for (const [from, to] of [
+    [source, page.getByTestId("flow-add-in-second")],
+    [source, page.getByTestId("flow-add-after-group")],
+    [
+      page.getByTestId("flow-branch-other"),
+      page.getByTestId("flow-branch-first"),
+    ],
+  ]) {
+    await drag(page, from, to)
+    await page.mouse.up()
+  }
+  expect(await ids()).toEqual(original)
+  await expect(undo).toBeDisabled()
+  for (const zoom of ["缩小", "恢复 100%", "放大"]) {
+    await page.getByTitle("恢复 100%").click()
+    if (zoom !== "恢复 100%")
+      await page.getByRole("button", { name: zoom, exact: true }).click()
+    await drag(page, source, dest)
+    await expect(canvas.locator("[data-landing]")).toHaveCount(1)
+    await page.mouse.up()
+    await expect.poll(ids).toEqual(moved)
+    await undo.click()
+    await expect.poll(ids).toEqual(original)
+    await expect(undo).toBeDisabled()
+  }
+  await page.getByTestId("wfd-redo").click()
+  await expect.poll(ids).toEqual(moved)
+  await page.getByTestId("wfd-save").click()
+  await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+  await page.reload()
+  await expect.poll(ids).toEqual(moved)
+  await expect(page.getByTestId("node-name")).toHaveValue("乙审")
+  await api.del(url)
+})
+
+test("滚轮后沿边缘滚动，Esc 取消，插入弹层可添加和删除嵌套条件", async ({
+  authedPage: page,
+  api,
+}) => {
+  const { url } = await setup(page, api)
+  const canvas = page.getByTestId("flow-canvas")
+  const source = page.getByTestId("flow-node-two")
+  const dest = page.getByTestId("flow-add-in-first")
+  const scroll = () => canvas.evaluate((n) => n.scrollTop)
+  const top = await scroll()
+  await canvas.hover()
+  await page.mouse.wheel(0, 70)
+  await expect.poll(scroll).toBeGreaterThan(top)
+  const before = await scroll()
+  const p = await point(source)
+  const frame = (await canvas.boundingBox())!
+  await page.mouse.move(p.x, p.y)
+  await page.mouse.down()
+  await page.mouse.move(p.x, frame.y + frame.height - 10, { steps: 8 })
+  await expect.poll(scroll).toBeGreaterThan(before + 20)
+  await page.keyboard.press("Escape")
+  await page.mouse.up()
+  await expect(page.getByTestId("wfd-undo")).toBeDisabled()
+  await page.getByRole("button", { name: "定位节点" }).click()
+  await canvas.hover()
+  await page.mouse.wheel(0, 60)
+  await expect.poll(scroll).toBeGreaterThan(top)
+  await drag(page, source, dest)
+  await page.mouse.up()
+  await expect(page.getByTestId("wfd-dirty")).toBeVisible()
+  await page.getByTestId("wfd-undo").click()
+  await dest.click()
+  await page.getByTestId("flow-add-condition").click()
+  await expect(canvas.locator("[data-flow-branch]")).toHaveCount(5)
+  const nested = canvas
+    .locator('[data-flow-branch]:not([data-flow-branch^="group:"])')
+    .first()
+  await drag(page, nested, page.getByTestId("flow-branch-first"))
+  await expect(page.getByText("只能在同一条件组内排序")).toBeVisible()
+  await page.mouse.up()
+  await canvas.getByRole("button", { name: "删除整个条件分支" }).last().click()
+  await expect(canvas.locator("[data-flow-branch]")).toHaveCount(3)
+  await api.del(url)
+})
+
+test("窄屏下长名称不覆盖缩放，英文目录支持键盘和左右移", async ({
+  authedPage: page,
+  api,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("admin:language", "en-US")
+  )
+  const { url } = await setup(page, api)
+  const card = page.getByTestId("flow-branch-second")
+  await expect(card).toBeInViewport()
+  await page.setViewportSize({ width: 390, height: 850 })
+  await expect(card).toBeInViewport({ ratio: 0.95 })
+  const name = "Long branch name ".repeat(3)
+  await page.getByTestId("flow-props").getByRole("textbox").first().fill(name)
+  const directory = page.getByTestId("flow-directory")
+  await expect(directory).toContainText(name.trim())
+  const dir = (await directory.boundingBox())!
+  const zoom = (await page
+    .getByRole("button", { name: "Zoom out", exact: true })
+    .boundingBox())!
+  expect(dir.x + dir.width).toBeLessThan(zoom.x)
+  expect(zoom.x).toBeLessThan(390)
+  await directory.click()
+  await expect(page.getByPlaceholder("Find a step or branch")).toBeVisible()
+  await page.keyboard.press("Escape")
+  const left = page.getByRole("button", { name: "Move left", exact: true })
+  await left.focus()
+  await page.keyboard.press("Enter")
+  await expect(left).toBeDisabled()
+  await page.getByRole("button", { name: "Move right", exact: true }).click()
+  await expect(left).toBeEnabled()
+  await api.del(url)
+})
