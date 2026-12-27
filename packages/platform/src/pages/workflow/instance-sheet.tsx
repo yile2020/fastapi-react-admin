@@ -25,6 +25,7 @@ import {
   detailQuery, useAct, useMarkCcRead, useMarkTaskRead,
   type Action, type FormData, type InstanceDetail,
 } from './api'
+import { businessRequest, activePatch } from './business-action'
 import { AiReviewPanel } from './ai-review-panel'
 import { FlowView } from './flow-view'
 import { FormRenderer } from './form-renderer'
@@ -126,7 +127,7 @@ function Body({
     !!onResubmit && !!me && d.instance.initiator_id === me.id && ['rejected', 'withdrawn'].includes(d.instance.status)
   return (
     <Detail
-      key={d.instance.id}
+      key={JSON.stringify([d.instance.id, d.my_task_id])}
       detail={d}
       onDone={onClose}
       onResubmit={canResubmit ? () => onResubmit?.(d.instance.definition_code, d.instance.id) : undefined}
@@ -176,7 +177,7 @@ function Detail({
   )
   // 被退回到自己手上：最近那条退回记录说了什么
   const sentBack = isResubmit(d)
-    ? [...d.records].reverse().find((r) => r.action === 'send_back' && r.detail?.to === d.model.root.id)
+    ? [...d.records].reverse().find((r) => (r.action === 'send_back' || r.action === 'custom') && r.detail?.to === d.model.root.id)
     : undefined
 
   return (
@@ -191,6 +192,7 @@ function Detail({
           </div>
           <SheetDescription className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
             <span>{d.instance.definition_name}</span>
+            {d.business_status && <span data-testid="wf-business-status">{t('业务状态')} · {d.business_status}</span>}
             <span>{t('提交于 {{at}}', { at: formatDateTime(d.instance.created_time) })}</span>
             <span className="font-mono">{t('编号 {{n}}', { n: d.instance.id })}</span>
           </SheetDescription>
@@ -394,9 +396,27 @@ function ActionBar({
   const cap = (a: Action) => d.capabilities.find((c) => c.action === a)
   const resubmit = isResubmit(d)
 
-  if (d.capabilities.length === 0) return null
+  const [customId, setCustomId] = React.useState<string | null>(null)
+  const [customError, setCustomError] = React.useState('')
+  const buttons = d.my_task_id ? d.business_actions ?? [] : []
+  const button = buttons.find(a => a.id === customId)
+  if (d.capabilities.length === 0 && !buttons.length) return null
+
+  async function submitCustom() {
+    if (act.isPending || !button || !d.my_task_id) return
+    const body = businessRequest(d, d.my_task_id, button.id, opinion, patch, t)
+    if (typeof body === 'string') return setCustomError(body)
+    try {
+      await act.mutateAsync(body)
+      toast.success(t('操作成功'))
+      onDone()
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : t('操作失败，请稍后重试'))
+    }
+  }
 
   async function run(action: Action, extra: Extra = {}) {
+    if (act.isPending || !cap(action)?.enabled) return false
     const body: Parameters<typeof act.mutateAsync>[0] = { action, ...extra }
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段
     if (action === 'approve' || (action === 'add_sign' && extra.sign_mode === 'after')) {
@@ -405,7 +425,8 @@ function ActionBar({
         toast.error(t('请先填写：{{f}}', { f: Object.values(missing).join('、') }))
         return false
       }
-      if (Object.keys(patch).length) body.form = patch
+      const changes = activePatch(d, patch)
+      if (Object.keys(changes).length) body.form = changes
       if (action === 'approve' && resubmit && d.select_nodes.length) body.selected = picks
     }
     try {
@@ -467,7 +488,10 @@ function ActionBar({
         {btn('add_sign', 'ghost', () => setDialog('add_sign'))}
         {btn('reassign', 'ghost', () => setDialog('reassign'))}
         {btn('terminate', 'ghost', () => setDialog('terminate'))}
-        <span className="ms-auto flex gap-2">
+        <span className="ms-auto flex flex-wrap gap-2">
+          {buttons.map(a => <Button key={a.id} disabled={act.isPending}
+            variant={a.style === 'danger' ? 'destructive' : a.style === 'primary' ? 'default' : 'outline'}
+            data-testid={`wf-custom-${a.id}`} onClick={() => { setCustomId(a.id); setCustomError(''); setOpinion('') }}>{a.name}</Button>)}
           {btn('take_back', 'outline', () => run('take_back'))}
           {btn('remind', 'outline', () => run('remind'))}
           {btn('withdraw', 'outline', () => setDialog('withdraw'))}
@@ -482,6 +506,28 @@ function ActionBar({
           {btn('approve', 'default', () => run('approve', { opinion: opinion.trim() || undefined }))}
         </span>
       </div>
+      {button && <Dialog open onOpenChange={open => !open && !act.isPending && setCustomId(null)}>
+        <DialogContent data-testid="wf-business-dialog">
+          <DialogHeader>
+            <DialogTitle>{button.name}</DialogTitle>
+            <DialogDescription>
+              {button.target === 'return' ? t('退回重办') : button.target === 'cancel' ? t('终止流程') :
+                button.target === 'reject' ? t('驳回并结束') : t('流转至下一步')}
+              {button.businessStatus && <> · {button.businessStatus}</>}
+              {!button.validate && <> · {t('不会提交本次表单修改')}</>}
+            </DialogDescription>
+          </DialogHeader>
+          {button.opinion !== 'none' && <Row label={t('意见')} required={button.opinion === 'required'}>
+            <Textarea data-testid="wf-business-opinion" maxLength={512} value={opinion} onChange={e => setOpinion(e.target.value)} />
+          </Row>}
+          {customError && <p role="alert" className="text-destructive">{customError}</p>}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" disabled={act.isPending} />}>{t('取消')}</DialogClose>
+            <Button variant={button.style === 'danger' ? 'destructive' : 'default'} disabled={act.isPending}
+              onClick={submitCustom} data-testid="wf-business-submit">{button.name}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>}
       <ActionDialog
         action={dialog}
         detail={d}

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDateTime } from '@admin/i18n'
-import { forecastItems, formRules, isEmpty, missingRequired } from '@admin/api'
+import { activeFormData, initialFormData, forecastItems, formRules, isEmpty, missingRequired } from '@admin/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconLoader2 } from '@tabler/icons-react'
 
@@ -141,30 +141,6 @@ function Filler({
   const { t } = useTranslation()
   const start = useStartInstance()
   const me = useQuery(meQuery).data
-  const [form, setForm] = React.useState<FormData>(() => {
-    if (!initial) return {}
-    const perms = sf.model.root.fieldPerms ?? {}
-    return Object.fromEntries(
-      sf.form.fields
-        .filter((f) => (perms[f.id] ?? 'editable') === 'editable' && f.id in initial)
-        .map((f) => [f.id, initial[f.id]])
-    )
-  })
-  // AI 填了、还没核对的字段（#111 第 3 条）。🔴 跟着草稿存：只放在这里的话，关掉再打开值还在、标记没了
-  // 🔴 和表单初值同一个口径（`id in form`：在表单里、发起人能填、草稿里有）—— 只按 `id in initial` 的话，流程改版后
-  // 变成只读 / 删掉的字段上的标记画不出「没问题」，却一直拦着提交（#500 评审）
-  const [aiFilled, setAiFilled] = React.useState<string[]>(() => (initialAiFilled ?? []).filter((id) => id in form))
-  const [selected, setSelected] = React.useState<Record<string, string[]>>({})
-  const [errors, setErrors] = React.useState<Record<string, string>>({})
-  const [urgent, setUrgent] = React.useState(false)
-  const draft = useDraftAutosave(code, form, aiFilled, !fromOld)
-  const deleteDraft = useDeleteDraft()
-  // 自动保存会把缓存里的 updated_time 刷成「现在」，恢复条要的是打开时那份草稿的时间 —— 冻在首帧
-  const [restoredFrom] = React.useState(restoredAt)
-  const [restored, setRestored] = React.useState(!!restoredFrom)
-  // 一次填写 = 一个幂等键：网络抖动重试 / 双击提交不会建出两张单
-  const key = React.useRef(idempotencyKey())
-
   // 发起人的字段权限（开始节点上配的）：hidden 的字段根本不出现，readonly 的只显示
   const startPerms = React.useMemo(() => sf.model.root.fieldPerms ?? {}, [sf.model])
   const schema = React.useMemo(
@@ -180,7 +156,24 @@ function Filler({
     [perms]
   )
 
-  const inputs = React.useMemo(() => ({ form, selected }), [form, selected])
+  const [form, setForm] = React.useState<FormData>(() => initialFormData(schema, initial, editable))
+  // AI 填了、还没核对的字段（#111 第 3 条）。🔴 跟着草稿存：只放在这里的话，关掉再打开值还在、标记没了
+  // 🔴 和表单初值同一个口径（`id in form`：在表单里、发起人能填、草稿里有）—— 只按 `id in initial` 的话，流程改版后
+  // 变成只读 / 删掉的字段上的标记画不出「没问题」，却一直拦着提交（#500 评审）
+  const [aiFilled, setAiFilled] = React.useState<string[]>(() => (initialAiFilled ?? []).filter((id) => id in form))
+  const [selected, setSelected] = React.useState<Record<string, string[]>>({})
+  const [errors, setErrors] = React.useState<Record<string, string>>({})
+  const [urgent, setUrgent] = React.useState(false)
+  const draft = useDraftAutosave(code, form, aiFilled, !fromOld)
+  const deleteDraft = useDeleteDraft()
+  // 自动保存会把缓存里的 updated_time 刷成「现在」，恢复条要的是打开时那份草稿的时间 —— 冻在首帧
+  const [restoredFrom] = React.useState(restoredAt)
+  const [restored, setRestored] = React.useState(!!restoredFrom)
+  // 一次填写 = 一个幂等键：网络抖动重试 / 双击提交不会建出两张单
+  const key = React.useRef(idempotencyKey())
+
+  const active = React.useMemo(() => activeFormData(schema, form, editable), [schema, form, editable])
+  const inputs = React.useMemo(() => ({ form: active, selected }), [active, selected])
   const debounced = useDebounced(inputs, 400)
   const preview = useQuery(previewQuery(code, debounced.form, debounced.selected))
   const track: TrackItem[] = [
@@ -254,7 +247,7 @@ function Filler({
     try {
       // 走不到的节点上选过的人不带过去
       const picked = Object.fromEntries(pickNodes.filter((n) => selected[n.id]).map((n) => [n.id, selected[n.id]]))
-      const res = await start.mutateAsync({ code, form, selected: picked, key: key.current, urgent, keep_draft: fromOld })
+      const res = await start.mutateAsync({ code, form: active, selected: picked, key: key.current, urgent, keep_draft: fromOld })
       toast.success(t('已提交'))
       key.current = idempotencyKey()
       onStarted(String(res.instance_id))

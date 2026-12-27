@@ -17,8 +17,10 @@ import {
   type ApprovalMode, type FlowModel, type FormSchema, type OptionalAction,
 } from '../workflow/api'
 import {
-  addBranch, blankNode, findNode, insertAfter, insertBranchHead, patchBranch, patchNode, removeBranch, removeNode,
+  moveBranch, newAction, type InsertKind, addBranch, blankNode, findNode, insertAfter, insertBranchHead, patchBranch, patchNode, removeBranch, removeNode,
 } from '../workflow/flow-edit'
+import { BusinessEditor } from './business-editor'
+import { nodeList } from './route-preview'
 import { FlowView, type InsertAt } from '../workflow/flow-view'
 import { DeptSelect, UserSelect } from '../workflow/pickers'
 
@@ -53,14 +55,35 @@ export function FlowDesigner({
   // 缩放用 CSS `zoom` 而不是 transform：transform 不改占位尺寸，缩小后滚动区还是原来那么大
   const [zoom, setZoom] = React.useState(1)
 
-  const onInsert = (at: InsertAt, type: 'approval' | 'cc' | 'condition') => {
+  const onInsert = (at: InsertAt, type: InsertKind) => {
     const node = blankNode(type)
+    node.name = { approval: t('审批人'), fill: t('填写'), confirm: t('确认'), handle: t('办理'), data: t('数据操作'), cc: t('抄送人'), condition: t('条件分支') }[type]
+    if (node.type === 'approval' && node.businessActions?.length) node.businessActions[0].name = t('完成')
+    if (node.type === 'condition') {
+      node.branches[0].name = t('条件 {{n}}', { n: 1 })
+      node.branches[1].name = t('其他情况')
+    }
     onChange('after' in at ? insertAfter(model, at.after, node) : insertBranchHead(model, at.cond, at.branch, node))
     onSelect(node.type === 'condition' ? `${node.id}:${node.branches[0].id}` : node.id)
   }
 
-  const isStart = selected === model.root.id
-  const [condId, branchId] = selected?.includes(':') ? selected.split(':') : [null, null]
+  const canvas = React.useRef<HTMLDivElement>(null)
+  const [target, setTarget] = React.useState<string | null>(null)
+  const outline = nodeList(model)
+  const selectedNode = outline.find(n => n.id === selected)
+  const focus = selectedNode?.type === 'condition' ? `${selectedNode.id}:${selectedNode.branches[0]?.id}` : selected
+  const center = React.useCallback(() => {
+    const area = canvas.current
+    if (!area) return
+    const item = Array.from(area.querySelectorAll<HTMLElement>('[data-flow-id]')).find(el => el.dataset.flowId === (focus ?? model.root.id))
+    if (!item) return
+    const frame = area.getBoundingClientRect()
+    const rect = item.getBoundingClientRect()
+    area.scrollBy(rect.left + rect.width / 2 - frame.left - frame.width / 2, rect.top + rect.height / 2 - frame.top - frame.height / 2)
+  }, [focus, model.root.id])
+  React.useLayoutEffect(center, [center, zoom])
+  const isStart = focus === model.root.id
+  const [condId, branchId] = focus?.includes(':') ? focus.split(':') : [null, null]
   const node = selected && !condId ? findNode(model, selected) : null
   const cond = condId ? findNode(model, condId) : null
   const branch = cond?.type === 'condition' ? cond.branches.find((b) => b.id === branchId) : undefined
@@ -68,24 +91,42 @@ export function FlowDesigner({
   return (
     <div className="grid min-h-[36rem] gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="relative overflow-hidden rounded-xl border bg-muted/40">
+        <select className="absolute start-3 top-3 z-20 h-8 max-w-[44%] rounded-lg border bg-card px-2 text-xs shadow-xs"
+          aria-label={t('节点目录')} value={condId ?? selected ?? ''} onChange={e => onSelect(e.target.value)}>
+          <option value="" disabled>{t('节点目录')}</option>
+          {outline.map(n => <option key={n.id} value={n.id}>{n.type === 'start' ? t('发起人') : n.name}</option>)}
+        </select>
+        <Button size="sm" className="absolute bottom-3 start-3 z-20" variant="outline" onClick={center}>{t('定位节点')}</Button>
         <ZoomBar zoom={zoom} onZoom={setZoom} />
         <div
           className="h-full max-h-[calc(100svh-15rem)] min-h-[36rem] overflow-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px]"
+          ref={canvas}
+          onPointerDown={e => {
+            if (!e.currentTarget.contains(e.target as Node) || e.button !== 0 || e.pointerType !== 'mouse' || (e.target as HTMLElement).closest('button, [role=button]')) return
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={e => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId) && e.pointerType === 'mouse') e.currentTarget.scrollBy(-e.movementX, -e.movementY)
+          }}
           data-testid="flow-canvas"
         >
-          <div style={{ zoom }} className="flex justify-center">
+          <div style={{ zoom }} className="flex w-max min-w-full justify-center py-10">
         <FlowView
           model={model}
           form={form}
           editable
-          selected={selected}
+          selected={focus}
+          target={target}
           onSelect={onSelect}
           onInsert={onInsert}
           onRemove={(id) => {
             onChange(removeNode(model, id))
             if (selected?.startsWith(id)) onSelect(null)
           }}
-          onAddBranch={(id) => onChange(addBranch(model, id))}
+          onAddBranch={id => {
+            const condition = findNode(model, id)
+            if (condition?.type === 'condition') onChange(addBranch(model, id, t('条件 {{n}}', { n: condition.branches.length })))
+          }}
           onRemoveBranch={(c, b) => {
             onChange(removeBranch(model, c, b))
             if (selected === `${c}:${b}`) onSelect(null)
@@ -99,29 +140,44 @@ export function FlowDesigner({
       </div>
       <aside
         className="flex max-h-[calc(100svh-15rem)] flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-4 lg:sticky lg:top-4 content-scroll:lg:top-0"
+        key={focus}
         data-testid="flow-props"
       >
         {isStart ? (
-          <StartProps
-            perms={model.root.fieldPerms ?? {}}
-            form={form}
-            onChange={(fieldPerms) => onChange({ ...model, root: { ...model.root, fieldPerms } })}
-          />
+          <Permissions node={model.root} form={form} onChange={p => onChange({ ...model, root: { ...model.root, ...p } })} />
         ) : node?.type === 'approval' ? (
           <ApprovalProps
+            model={model}
+            onTarget={setTarget}
             node={node}
             form={form}
             reviewOn={!!model.aiReview?.enabled}
             onChange={(p) => onChange(patchNode<ApprovalNode>(model, node.id, p))}
           />
+        ) : node?.type === 'data' ? (
+          <>
+            <Row label={t('节点名称')}><Input maxLength={64} value={node.name} onChange={e => onChange(patchNode(model, node.id, { name: e.target.value }))} /></Row>
+            <Row label={t('写入业务状态')} required hint={t('仅更新当前实例的业务状态。')}>
+              <Input maxLength={64} value={node.businessStatus} onChange={e => onChange(patchNode(model, node.id, { businessStatus: e.target.value }))} />
+            </Row>
+          </>
         ) : node?.type === 'cc' ? (
           <CcProps node={node} form={form} onChange={(p) => onChange(patchNode<CcNode>(model, node.id, p))} />
-        ) : branch && cond ? (
+        ) : branch && cond?.type === 'condition' ? (
+          <>
+          {!branch.default && cond.branches.length > 2 && <div className="flex items-center gap-2">
+            {([-1, 1] as const).map(by => {
+              const adjacent = cond.branches[cond.branches.indexOf(branch) + by]
+              return <Button key={by} variant="outline" size="sm" disabled={!adjacent || !!adjacent.default}
+                onClick={() => onChange(moveBranch(model, cond.id, branch.id, by))}>{by === -1 ? t('上移') : t('下移')}</Button>
+            })}
+          </div>}
           <BranchProps
             branch={branch}
             form={form}
             onChange={(p) => onChange(patchBranch(model, cond.id, branch.id, p))}
           />
+          </>
         ) : (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('点画布上的节点编辑它；点连线上的「+」添加节点；点「发起人」配发起人能填哪些字段')}</p>
         )}
@@ -288,8 +344,15 @@ function RuleEditor({
 }
 
 function ApprovalProps({
-  node, form, reviewOn, onChange,
+  node,
+  form,
+  reviewOn,
+  onChange,
+  model,
+  onTarget,
 }: {
+  model: FlowModel
+  onTarget: (id: string | null) => void
   node: ApprovalNode
   form: FormSchema
   /** 流程开了 AI 预审没有（AI 自动同意的依据就是预审结论） */
@@ -298,7 +361,8 @@ function ApprovalProps({
 }) {
   const { t } = useTranslation()
   const actions = node.actions ?? null
-  const fieldPerms = node.fieldPerms ?? {}
+  const [panel, setPanel] = React.useState<'basic' | 'actions' | 'permissions' | 'timeout'>('basic')
+  const custom = !!node.businessActions?.length || (!!node.taskKind && node.taskKind !== 'approval')
   const toggleAction = (a: OptionalAction, on: boolean) => {
     const base = actions ?? OPTIONAL_ACTIONS.map(([x]) => x)
     const next = on ? [...new Set([...base, a])] : base.filter((x) => x !== a)
@@ -307,106 +371,179 @@ function ApprovalProps({
   return (
     <>
       <Row label={t('节点名称')} required>
-        <Input value={node.name} maxLength={64} onChange={(e) => onChange({ name: e.target.value })} data-testid="node-name" />
-      </Row>
-      <Row label={t('审批人')} required>
-        <RuleEditor rule={node.assignee} form={form} onChange={(assignee) => onChange({ assignee })} testId="node-rule" />
-      </Row>
-      <Row label={t('多人审批时')} hint={t(MODE_HINT[node.mode])}>
-        <Segmented
-          value={node.mode}
-          items={[
-            { value: 'any', label: t('或签') },
-            { value: 'all', label: t('会签') },
-            { value: 'seq', label: t('依次审批') },
-          ]}
-          onChange={(mode) => onChange({ mode })}
-          testId="node-mode"
+        <Input
+          value={node.name}
+          maxLength={64}
+          onChange={(e) => onChange({ name: e.target.value })}
+          data-testid="node-name"
         />
       </Row>
-      <TimeoutEditor value={node.timeout ?? null} onChange={(timeout) => onChange({ timeout })} />
-      <AiApproveEditor
-        value={node.aiApprove ?? null}
-        orSign={(node.mode ?? 'any') === 'any'}
-        reviewOn={reviewOn}
-        onChange={(aiApprove) => onChange({ aiApprove })}
+      <Segmented
+        value={panel}
+        onChange={(v) => {
+          onTarget(null)
+          setPanel(v)
+        }}
+        testId="node-panel"
+        items={[
+          { value: 'basic', label: t('基本设置') },
+          { value: 'actions', label: t('操作按钮') },
+          { value: 'permissions', label: t('字段权限') },
+          { value: 'timeout', label: t('时限提醒') },
+        ]}
       />
-      <Row label={t('找不到审批人时')} hint={t('必须显式选：发起人自己被去掉、部门没配负责人、角色里没人，都会走到这里')}>
-        <Segmented
-          value={node.onEmpty}
-          items={[
-            { value: 'reject', label: t('自动驳回') },
-            { value: 'skip', label: t('自动跳过') },
-            { value: 'admin', label: t('转给管理员') },
-          ]}
-          onChange={(onEmpty) => onChange({ onEmpty })}
-          testId="node-empty"
-        />
-      </Row>
-      <Row label={t('允许的操作')} hint={t('同意 / 驳回始终可用，不能关掉')}>
-        <div className="flex flex-col gap-2 text-sm">
-          {OPTIONAL_ACTIONS.map(([a, label]) => (
-            <label key={a} className="flex items-center justify-between">
-              {t(label)}
+      {panel === 'basic' && (
+        <>
+          <Row label={t('办理人')} required>
+            <RuleEditor
+              rule={node.assignee}
+              form={form}
+              onChange={(assignee) => onChange({ assignee })}
+              testId="node-rule"
+            />
+          </Row>
+          {!custom && (
+            <>
+              <Row label={t('多人审批时')} hint={t(MODE_HINT[node.mode])}>
+                <Segmented
+                  value={node.mode}
+                  items={[
+                    { value: 'any', label: t('或签') },
+                    { value: 'all', label: t('会签') },
+                    { value: 'seq', label: t('依次审批') },
+                  ]}
+                  onChange={(mode) => onChange({ mode })}
+                  testId="node-mode"
+                />
+              </Row>
+              <AiApproveEditor
+                value={node.aiApprove ?? null}
+                orSign={(node.mode ?? 'any') === 'any'}
+                reviewOn={reviewOn}
+                onChange={(aiApprove) => onChange({ aiApprove })}
+              />
+            </>
+          )}
+          <Row
+            label={t('找不到审批人时')}
+            hint={t('必须显式选：发起人自己被去掉、部门没配负责人、角色里没人，都会走到这里')}
+          >
+            <Segmented
+              value={node.onEmpty}
+              items={[
+                { value: 'reject', label: t('自动驳回') },
+                { value: 'skip', label: t('自动跳过') },
+                { value: 'admin', label: t('转给管理员') },
+              ]}
+              onChange={(onEmpty) => onChange({ onEmpty })}
+              testId="node-empty"
+            />
+          </Row>
+        </>
+      )}
+      {panel === 'actions' && (
+        <>
+          {(!node.taskKind || node.taskKind === 'approval') && (
+            <Row label={t('使用业务按钮')} hint={t('开启后改为或签，替换默认审批操作，关闭自动同意。')}>
               <Switch
-                checked={actions === null || actions.includes(a)}
-                onCheckedChange={(v) => toggleAction(a, v)}
-                data-testid={`node-action-${a}`}
+                checked={custom}
+                onCheckedChange={(enabled) =>
+                  onChange(
+                    enabled
+                      ? {
+                          mode: 'any',
+                          actions: [],
+                          aiApprove: null,
+                          timeout: node.timeout?.action === 'approve' ? null : node.timeout,
+                          businessActions: [newAction(t('完成'))],
+                        }
+                      : { businessActions: [], actions: null }
+                  )
+                }
               />
-            </label>
-          ))}
-        </div>
-      </Row>
-      <Row label={t('字段权限')} hint={t('只对这个节点的审批人生效；隐藏的字段服务端直接不下发')}>
-        <div className="flex flex-col gap-1">
-          {form.fields.filter((f) => f.type !== 'description').map((f) => (
-            <div key={f.id} className="flex items-center justify-between gap-2 text-sm">
-              <span className="truncate">{f.label}</span>
-              <Segmented
-                value={fieldPerms[f.id] ?? 'readonly'}
-                items={[
-                  { value: 'hidden' as FieldPerm, label: t('隐藏') },
-                  { value: 'readonly' as FieldPerm, label: t('只读') },
-                  { value: 'editable' as FieldPerm, label: t('可编辑') },
-                ]}
-                onChange={(p) => onChange({ fieldPerms: { ...fieldPerms, [f.id]: p } })}
-                testId={`node-perm-${f.id}`}
-              />
-            </div>
-          ))}
-        </div>
-      </Row>
+            </Row>
+          )}
+          {custom ? (
+            <BusinessEditor node={node} model={model} onChange={onChange} onTarget={onTarget} />
+          ) : (
+            <>
+              <Row label={t('允许的操作')} hint={t('同意 / 驳回始终可用，不能关掉')}>
+                <div className="flex flex-col gap-2 text-sm">
+                  {OPTIONAL_ACTIONS.map(([a, label]) => (
+                    <label key={a} className="flex items-center justify-between">
+                      {t(label)}
+                      <Switch
+                        checked={actions === null || actions.includes(a)}
+                        onCheckedChange={(v) => toggleAction(a, v)}
+                        data-testid={`node-action-${a}`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </Row>
+            </>
+          )}
+        </>
+      )}
+      {panel === 'permissions' && <Permissions node={node} form={form} onChange={onChange} />}
+      {panel === 'timeout' && (
+        <TimeoutEditor custom={custom} value={node.timeout ?? null} onChange={(timeout) => onChange({ timeout })} />
+      )}
     </>
   )
 }
 
-/** 发起人的字段权限。默认可填；hidden = 留给审批人填、发起人也看不到（比如「人事备注」） */
-function StartProps({
-  perms, form, onChange,
+type FieldAccess = Pick<ApprovalNode, 'fieldPerms' | 'requiredFields'>
+
+function Permissions({
+  node,
+  form,
+  onChange,
 }: {
-  perms: Record<string, FieldPerm>
+  node: FieldAccess & { type: 'start' | 'approval' }
   form: FormSchema
-  onChange: (p: Record<string, FieldPerm>) => void
+  onChange: (patch: FieldAccess) => void
 }) {
   const { t } = useTranslation()
+  const start = node.type === 'start'
+  const perms = node.fieldPerms ?? {}
+  const required = node.requiredFields ?? []
   return (
-    <Row label={t('发起人的字段权限')} hint={t('隐藏的字段发起人不填也看不到，留给后面的审批节点设成「可编辑」去填')}>
-      <div className="flex flex-col gap-1" data-testid="start-props">
-        {form.fields.filter((f) => f.type !== 'description').map((f) => (
-          <div key={f.id} className="flex items-center justify-between gap-2 text-sm">
-            <span className="truncate">{f.label}</span>
-            <Segmented
-              value={perms[f.id] ?? 'editable'}
-              items={[
-                { value: 'hidden' as FieldPerm, label: t('隐藏') },
-                { value: 'readonly' as FieldPerm, label: t('只读') },
-                { value: 'editable' as FieldPerm, label: t('可编辑') },
-              ]}
-              onChange={(p) => onChange({ ...perms, [f.id]: p })}
-              testId={`start-perm-${f.id}`}
-            />
-          </div>
-        ))}
+    <Row label={start ? t('发起人的字段权限') : t('字段权限')} hint={t('全局必填的字段设为可填后仍需填写。')}>
+      <div className="flex flex-col gap-3" data-testid={start ? 'start-props' : 'node-props'}>
+        {form.fields
+          .filter((f) => f.type !== 'description')
+          .map((f) => {
+            const value =
+              f.calc && perms[f.id] !== 'hidden' ? 'readonly' : (perms[f.id] ?? (start ? 'editable' : 'readonly'))
+            return (
+              <div key={f.id} className="flex flex-col gap-1 text-sm">
+                <span className="truncate">
+                  {f.label} {f.required && <small className="text-muted-foreground">{t('全局必填')}</small>}
+                </span>
+                <Segmented<FieldPerm | 'required'>
+                  value={value === 'editable' && required.includes(f.id) ? 'required' : value}
+                  items={[
+                    { value: 'hidden', label: t('隐藏') },
+                    { value: 'readonly', label: t('只读') },
+                    ...(!f.calc
+                      ? [
+                          { value: 'editable' as const, label: t('可填') },
+                          { value: 'required' as const, label: t('必填') },
+                        ]
+                      : []),
+                  ]}
+                  onChange={(p) =>
+                    onChange({
+                      fieldPerms: { ...perms, [f.id]: p === 'required' ? 'editable' : p },
+                      requiredFields: [...required.filter((id) => id !== f.id), ...(p === 'required' ? [f.id] : [])],
+                    })
+                  }
+                  testId={`${start ? 'start' : 'node'}-perm-${f.id}`}
+                />
+              </div>
+            )
+          })}
       </div>
     </Row>
   )
@@ -497,8 +634,8 @@ function BranchProps({
   const { t } = useTranslation()
   const condFields = form.fields.filter((f) => f.type in OPS_BY_TYPE)
   const when = branch.when
-  const editable = !when || ('all' in when && when.all.every((c) => 'var' in c))
-  const leaves = (when && 'all' in when ? when.all : []) as Leaf[]
+  const editable = !when || 'var' in when || ('all' in when && when.all.every((c) => 'var' in c))
+  const leaves = (when && 'var' in when ? [when] : when && 'all' in when ? when.all : []) as Leaf[]
   const setLeaves = (next: Leaf[]) => onChange({ when: next.length ? { all: next as Cond[] } : null })
 
   if (branch.default) {
@@ -795,8 +932,9 @@ function BoundedNumber({
 
 /** 超时处理：关 / N 小时后提醒 · 自动同意 · 自动驳回。按自然时间算，不计工作日 */
 function TimeoutEditor({
-  value, onChange,
+  value, onChange, custom,
 }: {
+  custom?: boolean
   value: { hours: number; action: 'remind' | 'approve' | 'reject' } | null
   onChange: (v: { hours: number; action: 'remind' | 'approve' | 'reject' } | null) => void
 }) {
@@ -835,7 +973,7 @@ function TimeoutEditor({
                 { value: 'remind', label: t('提醒他') },
                 { value: 'approve', label: t('自动同意') },
                 { value: 'reject', label: t('自动驳回') },
-              ]}
+              ].filter(x => !custom || x.value !== 'approve') as { value: 'approve' | 'remind' | 'reject'; label: string }[]}
               onChange={(action) => onChange({ ...value, action })}
               testId="node-timeout-action"
             />

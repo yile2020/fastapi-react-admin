@@ -4,6 +4,7 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@ta
 import { createIdempotentSender, type Cond, type FormData, type FormSchema } from '@admin/api'
 
 import { api, fetchBytes, uploadFile, uploadForm, type PageData } from '../../api-client/client'
+import { customPayload, type CustomRequest } from './business-action'
 import { saveFile } from '../../api-client/download'
 
 /**
@@ -43,7 +44,23 @@ export type OptionalAction = 'transfer' | 'cc' | 'send_back' | 'add_sign'
 
 export type AiApproveConfig = { enabled: boolean; minSamples: number; minPrecision: number }
 
+export type TaskKind = 'approval' | 'handle' | 'fill' | 'confirm'
+
+export type BusinessAction = {
+  id: string
+  name: string
+  style: 'primary' | 'default' | 'danger'
+  opinion: 'none' | 'optional' | 'required'
+  validate: boolean
+  target: 'next' | 'return' | 'reject' | 'cancel'
+  targetNodeId?: string
+  businessStatus?: string
+}
+
 export type ApprovalNode = {
+  taskKind?: TaskKind
+  businessActions?: BusinessAction[]
+  requiredFields?: string[]
   type: 'approval'
   id: string
   name: string
@@ -66,15 +83,17 @@ export type Branch = { id: string; name: string; default?: boolean; when?: Cond 
 
 export type ConditionNode = { type: 'condition'; id: string; name: string; branches: Branch[]; next: FlowNode | null }
 
-export type FlowNode = ApprovalNode | CcNode | ConditionNode
+export type DataNode = { type: 'data'; id: string; name: string; businessStatus: string; next: FlowNode | null }
+
+export type FlowNode = ApprovalNode | CcNode | ConditionNode | DataNode
 
 /** 开始节点。`fieldPerms` 是**发起人**的字段权限，没配 = 可填（审批节点没配 = 只读） */
-export type StartNode = { type: 'start'; id: string; fieldPerms?: Record<string, FieldPerm>; next: FlowNode | null }
+export type StartNode = { type: 'start'; id: string; requiredFields?: string[]; fieldPerms?: Record<string, FieldPerm>; next: FlowNode | null }
 
 /** AI 预审（#111）：跟着流程模型一起发布，在途的单按发起时的要点审 */
 export type AiReviewConfig = { enabled: boolean; points: string }
 
-export type FlowModel = { schemaVersion: 1; root: StartNode; aiReview?: AiReviewConfig | null }
+export type FlowModel = { schemaVersion: 1; root: StartNode; trigger?: 'manual'; aiReview?: AiReviewConfig | null }
 
 export type AiVerdict = 'pass' | 'attention' | 'reject'
 
@@ -172,7 +191,7 @@ export type TaskRow = {
   read_time?: string | null
   status: 'pending' | 'done' | 'canceled' | 'transferred'
   /** resubmit = 被退回后发起人重新提交 */
-  decision: 'approve' | 'reject' | 'send_back' | 'resubmit' | 'add_sign' | 'take_back' | null
+  decision: 'approve' | 'reject' | 'send_back' | 'resubmit' | 'cancel' | 'add_sign' | 'take_back' | null
   opinion: string | null
   created_time: string
   finished_time: string | null
@@ -190,6 +209,9 @@ export type RecordRow = {
   target_user_name: string | null
   opinion: string | null
   detail: {
+    action_id?: string
+    target?: BusinessAction['target']
+    business_status?: string
     branch?: string
     name?: string
     form_changes?: Record<string, { from: unknown; to: unknown }>
@@ -222,6 +244,8 @@ export type InstanceDetail = {
   records: RecordRow[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
+  business_actions?: BusinessAction[]
+  business_status?: string | null
   my_task_id: string | null
   /** 表单里看得见的附件 → 文件名 / 大小（隐藏字段里的不下发） */
   files: Record<string, FileMeta>
@@ -452,7 +476,7 @@ export function useAct(instanceId: string) {
   return useMutation({
     // 调用处自己弹带上下文的错误：别让全局 MutationCache 再弹一条一样的（apps/web/src/app.tsx）
     meta: { suppressErrorToast: true },
-    mutationFn: (body: {
+    mutationFn: (body: CustomRequest | {
       action: Action
       opinion?: string
       target_user_ids?: string[]
@@ -469,7 +493,7 @@ export function useAct(instanceId: string) {
       selected?: Record<string, string[]>
     }) => 
       send(body, (key) =>
-        api.POST<{ instance_id: string; replayed: boolean }>(`${BASE}/instances/${instanceId}/actions`, { body: { ...body, key } })
+        api.POST<{ instance_id: string; replayed: boolean }>(`${BASE}/instances/${instanceId}/actions`, { body: body.action === 'custom' ? customPayload(body, key) : { ...body, key } })
       ),
     // 成功和失败都要重取：失败多半是「已被他人处理」，界面要跟上真实状态
     onSettled: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),

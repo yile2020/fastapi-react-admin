@@ -135,6 +135,8 @@ export type InstanceDetail = {
   records: RecordRow[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
+  business_actions?: { id: string; name: string }[]
+  business_status?: string | null
   my_task_id: string | null
   files: Record<string, FileMeta>
   forecast: ForecastStep[]

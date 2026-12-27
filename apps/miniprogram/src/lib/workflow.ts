@@ -47,6 +47,8 @@ export type InstanceDetail = Omit<ProgressDetail, 'tasks'> & {
   tasks: (ProgressDetail['tasks'][number] & { assignee_id: string })[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
+  business_actions?: { id: string; name: string }[]
+  business_status?: string | null
   my_task_id: string | null
   files: Record<string, { name: string }>
   send_back_targets: { node_id: string; name: string }[]

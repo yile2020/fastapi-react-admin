@@ -10,6 +10,7 @@ import {
 } from '@admin/ui/components/dropdown-menu'
 import { cn } from '@admin/ui/lib/utils'
 
+import type { InsertKind } from './flow-edit'
 import type { AssigneeRule, Branch, Cond, FlowModel, FlowNode, FormSchema } from './api'
 
 /**
@@ -23,10 +24,11 @@ import type { AssigneeRule, Branch, Cond, FlowModel, FlowNode, FormSchema } from
  */
 type Ctx = {
   editable: boolean
+  target?: string | null
   form?: FormSchema
   selected?: string | null
   onSelect?: (id: string) => void
-  onInsert?: (at: InsertAt, type: FlowNode['type']) => void
+  onInsert?: (at: InsertAt, type: InsertKind) => void
   onRemove?: (id: string) => void
   onAddBranch?: (condId: string) => void
   onRemoveBranch?: (condId: string, branchId: string) => void
@@ -70,8 +72,10 @@ function Pill({ tone, id, children }: { tone: 'start' | 'end'; id?: string; chil
         'rounded-full px-4 py-1.5 text-xs font-medium',
         tone === 'start' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
         clickable && 'cursor-pointer hover:opacity-90',
+        ctx.target === (id ?? '$end') && 'ring-4 ring-emerald-500/40',
         clickable && ctx.selected === id && 'ring-3 ring-primary/30'
       )}
+      data-flow-id={id ?? '$end'}
       data-testid={tone === 'start' ? 'flow-start' : 'flow-end'}
     >
       {children}
@@ -116,6 +120,12 @@ function Connector({ at, short }: { at: InsertAt; short?: boolean }) {
               <IconUserCheck className="size-4 text-amber-600" />
               {t('审批人')}
             </DropdownMenuItem>
+            {([['handle', t('办理')], ['fill', t('填写')], ['confirm', t('确认')], ['data', t('数据操作')]] as const).map(([kind, label]) =>
+              <DropdownMenuItem key={kind} onClick={() => onInsert(at, kind)} data-testid={`flow-add-${kind}`}>
+                {kind === 'data' ? <IconCopy className="size-4 text-sky-600" /> : <IconUserCheck className="size-4 text-primary" />}
+                {label}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => onInsert(at, 'cc')} data-testid="flow-add-cc">
               <IconSend className="size-4 text-sky-600" />
               {t('抄送人')}
@@ -155,7 +165,7 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
   const summary = isApproval
     ? describeRule(node.assignee, ctx, t) +
       (node.mode === 'all' ? ` · ${t('会签')}` : node.mode === 'seq' ? ` · ${t('依次审批')}` : '')
-    : node.targets.length
+    : node.type === 'data' ? node.businessStatus || t('请填写业务状态') : node.targets.length
       ? node.targets.map((r) => describeRule(r, ctx, t)).join('、')
       : t('未设置抄送人')
   return (
@@ -165,6 +175,7 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
       onClick={() => ctx.onSelect?.(node.id)}
       onKeyDown={(e) => e.key === 'Enter' && ctx.onSelect?.(node.id)}
       className={cn(
+        ctx.target === node.id && 'ring-4 ring-emerald-500/40',
         'group relative w-64 overflow-hidden rounded-xl border bg-card text-start shadow-sm transition-shadow',
         ctx.editable && 'cursor-pointer hover:shadow-md',
         ctx.selected === node.id && 'border-primary ring-3 ring-primary/20',
@@ -172,22 +183,27 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
         !ctx.editable && ctx.state && !state && 'opacity-50',
         state && STATE_RING[state]
       )}
+      data-flow-id={node.id}
       data-testid={`flow-node-${node.id}`}
       data-state={state}
     >
       <div
         className={cn(
-          'flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white',
-          isApproval ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-gradient-to-r from-sky-500 to-blue-500'
+          'flex items-center gap-1.5 px-3.5 pt-3 text-sm font-semibold',
+          isApproval ? 'text-foreground' : 'text-sky-700 dark:text-sky-300'
         )}
       >
         {isApproval ? <IconUserCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
         <span className="truncate">{node.name}</span>
+        <span className="ms-auto shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
+          {isApproval ? { approval: t('审批'), handle: t('办理'), fill: t('填写'), confirm: t('确认') }[node.taskKind ?? 'approval']
+            : node.type === 'data' ? t('数据操作') : t('抄送')}
+        </span>
         {ctx.editable && ctx.onRemove && (
           <button
             type="button"
             aria-label={t('删除节点')}
-            className="ms-auto rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-white/20 focus:opacity-100"
+            className="rounded p-0.5 text-muted-foreground hover:bg-muted focus:opacity-100"
             onClick={(e) => {
               e.stopPropagation()
               ctx.onRemove?.(node.id)
@@ -198,7 +214,11 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
           </button>
         )}
       </div>
-      <p className={cn('flex min-h-11 items-center px-3.5 py-2.5 text-sm', !isApproval || node.assignee ? '' : 'text-destructive')}>{summary}</p>
+      <p className={cn('flex min-h-9 items-center px-3.5 pb-2 text-xs text-muted-foreground', !isApproval || node.assignee ? '' : 'text-destructive')}>{summary}</p>
+      {ctx.editable && isApproval && !!node.businessActions?.length &&
+        <div className="flex flex-wrap gap-1 border-t px-3 py-2">
+          {node.businessActions.map(a => <span key={a.id} className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-xs">{a.name}</span>)}
+        </div>}
     </div>
   )
 }
@@ -281,11 +301,13 @@ function BranchColumn({
         className={cn(
           'group w-60 rounded-xl border bg-card px-3.5 py-2.5 text-start shadow-sm',
           ctx.editable && 'cursor-pointer hover:border-emerald-500/60',
+          ctx.target === cond.id && 'ring-4 ring-emerald-500/40',
           ctx.selected === selectKey && 'border-emerald-500 ring-3 ring-emerald-500/20',
           ctx.issues?.has(cond.id) && 'border-destructive',
           taken && 'border-emerald-500 ring-3 ring-emerald-500/20',
           !ctx.editable && ctx.state && !taken && 'opacity-50'
         )}
+        data-flow-id={selectKey}
         data-testid={`flow-branch-${branch.id}`}
       >
         <div className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">

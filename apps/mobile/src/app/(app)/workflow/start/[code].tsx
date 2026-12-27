@@ -3,6 +3,8 @@ import {
   createSerialQueue,
   draftSnapshot,
   forecastItems,
+  activeFormData,
+  initialFormData,
   formRules,
   isEmpty,
   keepUntouchedMarks,
@@ -156,7 +158,7 @@ function Filler({
 
   // 旧单 / 草稿的内容只取当前表单里还在、发起人能填的字段 —— 流程改过版本的话旧字段可能已经没了
   const [form, setForm] = React.useState<FormData>(() =>
-    initial ? Object.fromEntries(Object.entries(initial).filter(([k]) => editable.has(k))) : {},
+    initialFormData(schema, initial, editable),
   )
   // 和表单初值同一个口径：草稿里有、而且现在能填的字段（`editable`）—— 只读 / 已删的字段上的标记会永久拦着提交
   const [aiFilled, setAiFilledState] = React.useState<string[]>(() => restoreMarks(initialAiFilled, initial, editable))
@@ -211,7 +213,8 @@ function Filler({
   // 一次填写 = 一个幂等键：网络抖动重试 / 双击提交不会建出两张单
   const [key] = React.useState(idempotencyKey)
 
-  const inputs = React.useMemo(() => ({ form, selected }), [form, selected])
+  const active = React.useMemo(() => activeFormData(schema, form, editable), [schema, form, editable])
+  const inputs = React.useMemo(() => ({ form: active, selected }), [active, selected])
   const debounced = useDebounced(inputs, 400)
   const preview = usePreview(code, debounced.form, debounced.selected)
 
@@ -280,7 +283,7 @@ function Filler({
     try {
       // 走不到的节点上选过的人不带过去
       const picked = Object.fromEntries(pickNodes.filter((n) => selected[n.id]).map((n) => [n.id, selected[n.id]]))
-      const res = await start.mutateAsync({ code, form, selected: picked, key, urgent, keep_draft: fromOld })
+      const res = await start.mutateAsync({ code, form: active, selected: picked, key, urgent, keep_draft: fromOld })
       toast.success(t('已提交'))
       router.replace({ pathname: '/workflow/[id]', params: { id: String(res.instance_id) } })
     } catch (e) {

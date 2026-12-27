@@ -1,0 +1,217 @@
+import { expect, test } from "../fixtures/base"
+
+const base = "/api/v1/sys/workflow"
+
+test("共享草稿可撤销，试跑不保存、上传或执行动作", async ({ authedPage: page, api }) => {
+  const code = `STUDIO_${Date.now()}`
+  const { id } = (await api.post(`${base}/definitions`, { code, name: "设备登记" })) as { id: string }
+  await page.goto(`/workflow/definition?id=${id}&step=flow&keyword=STUDIO`)
+  const studio = page.getByTestId("wfd-designer")
+  await studio.getByTestId("wfd-samples").click()
+  await page.getByTestId("wfd-sample-visitor").click()
+  await expect(studio.getByTestId("wfd-title")).toHaveText("访客登记")
+  await studio.getByTestId("wfd-samples").click()
+  await page.getByTestId("wfd-sample-purchase").click()
+  await expect(page.getByText("替换当前草稿？")).toBeVisible()
+  await page.getByRole("button", { name: "替换", exact: true }).click()
+  await expect(studio.getByTestId("wfd-title")).toHaveText("采购申请")
+  await studio.getByTestId("wfd-undo").click()
+  await expect(studio.getByTestId("wfd-title")).toHaveText("访客登记")
+  await studio.getByTestId("wfd-redo").click()
+  const writes: string[] = []
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname
+    if ((path.startsWith(base) || path.includes("/sys/files")) && !["GET", "OPTIONS"].includes(req.method()))
+      writes.push(path)
+  })
+  await studio.getByTestId("wfd-trial").click()
+  const dialog = page.getByTestId("flow-trial")
+  const amount = dialog.getByPlaceholder("0.00")
+  await amount.fill("4999.99")
+  await expect(dialog.getByText("供应商报价单")).toHaveCount(0)
+  await amount.fill("5000")
+  const chooser = page.waitForEvent("filechooser")
+  await dialog.getByRole("button", { name: "添加附件" }).click()
+  await (await chooser).setFiles({ name: "quote.txt", mimeType: "text/plain", buffer: Buffer.from("preview") })
+  await expect(dialog.getByText("quote.txt")).toBeVisible()
+  await amount.fill("3200")
+  await expect(dialog.getByText("quote.txt")).toHaveCount(0)
+  await amount.fill("6800")
+  await expect(dialog.getByText("供应商报价单")).toBeVisible()
+  await expect(dialog.getByText("quote.txt")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  expect(writes).toEqual([])
+  await studio.getByTestId("wfd-step-flow").click()
+  await studio.getByTestId("flow-node-buy").click()
+  await studio.getByTestId("node-panel-actions").click()
+  await expect(studio.getByTestId("business-add")).toBeVisible()
+  await studio.getByTestId("wfd-save").click()
+  await expect(studio.getByTestId("wfd-dirty")).toHaveCount(0)
+  expect(writes).toEqual([`${base}/definitions/${id}`])
+  const saved = JSON.stringify(await api.get(`${base}/definitions/${id}`))
+  expect(saved).not.toContain("preview:")
+  expect(saved).not.toContain("quote.txt")
+  await page.reload()
+  await expect(studio.getByTestId("node-name")).toHaveValue("采购办理")
+  await expect(page).toHaveURL(/keyword=STUDIO/)
+  await expect(page).toHaveURL(/sel=buy/)
+  await api.del(`${base}/definitions/${id}`)
+})
+
+test("任务按能力展示，免校验退回只发送任务、按钮、意见与幂等键", async ({ authedPage: page }) => {
+  const id = "4000000000000000100"
+  const task = "4000000000000000101"
+  const url = `**${base}/instances/${id}`
+  const back = {
+    id: "rework",
+    target: "return",
+    targetNodeId: "start",
+    name: "要求重办",
+    validate: false,
+    style: "danger",
+    opinion: "required",
+    businessStatus: "重办中",
+  }
+  await page.route(url, (route) =>
+    route.fulfill({
+      json: {
+        code: 200,
+        msg: "ok",
+        data: {
+          instance: { id, title: "设备登记", status: "running", created_time: new Date().toISOString() },
+          my_task_id: task,
+          field_perms: { reference: "editable" },
+          business_actions: [back],
+          capabilities: [],
+          form_data: {},
+          form_schema: { schemaVersion: 1, fields: [{ id: "reference", label: "单号", type: "text" }] },
+          model: {
+            schemaVersion: 1,
+            root: {
+              type: "start",
+              id: "start",
+              next: {
+                id: "a",
+                name: "办理",
+                type: "approval",
+                next: null,
+                businessActions: [{ ...back, id: "obsolete", name: "旧操作" }],
+              },
+            },
+          },
+          tasks: [],
+          node_state: {},
+          names: { users: {}, roles: {} },
+          files: {},
+          select_nodes: [],
+          records: [],
+          ccs: [],
+          waiting: [],
+          forecast: [],
+          send_back_targets: [],
+        },
+      },
+    })
+  )
+  await page.route(`${url}/ai-review`, (route) =>
+    route.fulfill({ json: { code: 200, msg: "ok", data: { visible: false } } })
+  )
+  await page.route(`${url}/read`, (route) => route.fulfill({ json: { code: 200, msg: "ok", data: null } }))
+  const writes: unknown[] = []
+  await page.route(`${url}/actions`, async (route) => {
+    writes.push(route.request().postDataJSON())
+    await route.fulfill({ json: { code: 200, msg: "ok", data: { instance_id: id, replayed: false } } })
+  })
+  await page.goto(`/workflow/inbox?id=${id}`)
+  const footer = page.getByTestId("wf-actions")
+  await expect(footer.getByTestId("wf-custom-rework")).toBeVisible()
+  await expect(footer.getByRole("button")).toHaveCount(1)
+  await page.getByTestId("wf-field-reference").locator("input").fill("discard")
+  await footer.getByTestId("wf-custom-rework").click()
+  await page.getByTestId("wf-business-submit").click()
+  await expect(page.getByTestId("wf-business-dialog")).toContainText("请填写意见")
+  expect(writes).toHaveLength(0)
+  await page.getByTestId("wf-business-opinion").fill("重新核对")
+  await page.getByTestId("wf-business-submit").click()
+  await expect.poll(() => writes.length).toBe(1)
+  expect(writes).toStrictEqual([
+    { action: "custom", task_id: task, action_id: "rework", opinion: "重新核对", key: expect.any(String) },
+  ])
+})
+
+test("真实办理退回要求意见，免校验不会覆盖实例值", async ({ authedPage: page, api }) => {
+  const code = `REWORK_${Date.now()}`
+  const node = {
+    type: "approval",
+    taskKind: "confirm",
+    id: "confirm",
+    name: "复核",
+    next: null,
+    mode: "any",
+    assignee: { kind: "initiator" },
+    onEmpty: "reject",
+    fieldPerms: { reference: "editable" },
+    actions: [],
+    businessActions: [
+      { id: "done", name: "完成", target: "next", validate: true, style: "primary", opinion: "none" },
+      {
+        id: "back",
+        name: "要求重办",
+        target: "return",
+        targetNodeId: "start",
+        validate: false,
+        style: "danger",
+        opinion: "required",
+        businessStatus: "待修订",
+      },
+    ],
+  }
+  const definition = (await api.post(`${base}/definitions`, {
+    code,
+    name: "设备复核",
+    form: { schemaVersion: 1, fields: [{ id: "reference", label: "单号", type: "text" }] },
+    model: { schemaVersion: 1, root: { id: "start", type: "start", next: node } },
+  })) as { id: string }
+  expect(await api.post(`${base}/definitions/${definition.id}/publish`)).toMatchObject({ published: true })
+  const form = { reference: "original" }
+  const { instance_id: id } = (await api.post(`${base}/instances`, { code, form, key: crypto.randomUUID() })) as {
+    instance_id: string
+  }
+  const path = `${base}/instances/${id}`
+  const { my_task_id: task } = (await api.get(path)) as { my_task_id: string }
+  expect(typeof task).toBe("string")
+  const writes: unknown[] = []
+  page.on("request", (req) => {
+    if (req.method() === "POST" && new URL(req.url()).pathname === `${path}/actions`) writes.push(req.postDataJSON())
+  })
+  await page.goto(`/workflow/inbox?id=${id}`)
+  await expect(page.getByTestId("wf-act-approve")).toHaveCount(0)
+  await page.getByTestId("wf-field-reference").locator("input").fill("discard")
+  await page.getByTestId("wf-custom-back").click()
+  await page.getByTestId("wf-business-submit").click()
+  await expect(page.getByTestId("wf-business-dialog")).toContainText("请填写意见")
+  expect(writes).toHaveLength(0)
+  await page.getByTestId("wf-business-opinion").fill("补充材料")
+  const response = page.waitForResponse(
+    (res) => res.request().method() === "POST" && new URL(res.url()).pathname === `${path}/actions`
+  )
+  await page.getByTestId("wf-business-submit").click()
+  expect((await response).status()).toBe(200)
+  expect(writes).toStrictEqual([
+    { action: "custom", task_id: task, action_id: "back", opinion: "补充材料", key: expect.any(String) },
+  ])
+  const detail = await api.get(path)
+  expect(detail).toMatchObject({
+    business_status: "待修订",
+    form_data: form,
+    business_actions: [],
+    records: expect.arrayContaining([
+      expect.objectContaining({
+        action: "custom",
+        opinion: "补充材料",
+        detail: expect.objectContaining({ action_id: "back", to: "start" }),
+      }),
+    ]),
+  })
+})

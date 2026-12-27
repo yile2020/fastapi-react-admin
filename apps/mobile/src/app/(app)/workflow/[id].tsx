@@ -1,4 +1,4 @@
-import { ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
+import { ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
@@ -165,7 +165,8 @@ function Detail({
   const insets = useSafeAreaInsets()
   const [sheet, setSheet] = React.useState<Action | 'more' | null>(null)
 
-  const caps = d.capabilities
+  const custom = !!d.business_actions?.length
+  const caps = d.capabilities.filter(c => Object.hasOwn(ACTION_TEXT, c.action))
   const resubmit = isResubmit(d)
   const editable = React.useMemo(
     () => new Set(Object.entries(d.field_perms).filter(([, p]) => p === 'editable').map(([k]) => k)),
@@ -197,7 +198,7 @@ function Detail({
   const more = caps.filter((c) => !PRIMARY.includes(c.action))
   // 被退回到自己手上：最近那条退回记录说了什么
   const sentBack = resubmit
-    ? [...d.records].reverse().find((r) => r.action === 'send_back' && r.detail?.to === d.model.root.id)
+    ? [...d.records].reverse().find((r) => (r.action === 'send_back' || r.action === 'custom') && r.detail?.to === d.model.root.id)
     : undefined
   const canRestart =
     !!me && d.instance.initiator_id === me && (d.instance.status === 'rejected' || d.instance.status === 'withdrawn')
@@ -210,6 +211,8 @@ function Detail({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         <Summary d={d} />
+        {d.business_status ? <Notice text={t('业务状态') + ' · ' + d.business_status} /> : null}
+        {custom ? <Notice text={t('此任务包含业务按钮，请使用新版 Web 办理。')} /> : null}
 
         {resubmit ? (
           <View className="mx-4 mt-3 gap-1 rounded-2xl bg-amber-500/15 px-4 py-3" testID="wf-sent-back">
@@ -221,12 +224,12 @@ function Detail({
             ) : null}
             <Text className="text-xs text-amber-900/80 dark:text-amber-200/80">{t('改好之后点「重新提交」，审批从头开始')}</Text>
           </View>
-        ) : editable.size > 0 ? (
+        ) : !custom && editable.size > 0 ? (
           <Notice text={t('带输入框的字段由你在这一步填写，同意时一起提交')} />
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {editable.size > 0 ? (
+        {!custom && editable.size > 0 ? (
           <WorkflowForm
             schema={d.form_schema}
             value={merged}
@@ -512,7 +515,9 @@ function ActionSheet({
         setError(t('请先填写：{{f}}', { f: Object.values(missing).join('、') }))
         return
       }
-      if (Object.keys(patch).length) body.form = patch
+      const { inactive } = formRules(d.form_schema, { ...d.form_data, ...patch })
+      const changes = Object.fromEntries(Object.entries(patch).filter(([id]) => editable.has(id) && !inactive.has(id)))
+      if (Object.keys(changes).length) body.form = changes
       if (action === 'approve' && resubmit && (d.select_nodes ?? []).length) {
         const empty = d.select_nodes.filter((n) => !picks[n.id]?.length)
         if (empty.length) {

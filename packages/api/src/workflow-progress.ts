@@ -94,7 +94,7 @@ export type ProgressRecord = {
   node_name: string | null
   target_user_name: string | null
   opinion: string | null
-  detail: { to_name?: string; mode?: string } | null
+  detail: { to?: string; to_name?: string; mode?: string; name?: string; business_status?: string } | null
   created_time: string
 }
 
@@ -122,6 +122,7 @@ const DECISION: Record<string, { text: string; tone: Tone }> = {
   transferred: { text: '已转交', tone: 'muted' },
   canceled: { text: '无需处理', tone: 'muted' },
   pending: { text: '审批中', tone: 'pending' },
+  cancel: { text: '已终止', tone: 'bad' },
   send_back: { text: '已退回', tone: 'bad' },
   resubmit: { text: '已重新提交', tone: 'ok' },
   add_sign: { text: '已加签', tone: 'muted' },
@@ -199,7 +200,7 @@ export function progressItems(d: ProgressDetail, t: T, opts: ProgressOptions): T
     const pending = tasks.some((x) => x.status === 'pending')
     // 整步的待办都被作废了（上一步拿回 / 被退回）：这一步等于没发生过
     const voided = tasks.every((x) => x.status === 'canceled')
-    const rejected = tasks.some((x) => x.decision === 'reject')
+    const rejected = tasks.some((x) => x.decision === 'reject' || x.decision === 'cancel')
     const lastDone = tasks
       .filter((x) => x.finished_time)
       .map((x) => x.finished_time as string)
@@ -221,6 +222,8 @@ export function progressItems(d: ProgressDetail, t: T, opts: ProgressOptions): T
           rec.action === 'reassign'
             ? t('管理员改给 {{n}}', { n: rec.target_user_name })
             : t('转交给 {{n}}', { n: rec.target_user_name })
+      } else if (rec?.action === 'custom' && rec.detail?.name) {
+        text = [rec.detail.name, rec.detail.business_status].filter(Boolean).join(' · ')
       } else if (tk.decision === 'send_back' && rec?.detail?.to_name) {
         text = t('退回给 {{n}}', { n: rec.detail.to_name })
       } else if (rec?.action === 'add_sign' && rec.target_user_name && tk.decision !== 'take_back') {
@@ -273,7 +276,12 @@ export function progressItems(d: ProgressDetail, t: T, opts: ProgressOptions): T
   }
 
   for (const r of d.records) {
-    if (r.action === 'skip') {
+    if (r.action === 'data') {
+      items.push({
+        key: `r-${r.id}`, kind: 'system', title: r.node_name ?? t('数据操作'), state: 'done',
+        note: r.detail?.business_status, time: r.created_time, at: ts(r.created_time),
+      })
+    } else if (r.action === 'skip') {
       items.push({
         key: `r-${r.id}`, kind: 'system', title: r.node_name ?? t('审批'), tag: t('自动跳过'),
         state: 'skipped', note: r.opinion ?? undefined, time: r.created_time, at: ts(r.created_time),
