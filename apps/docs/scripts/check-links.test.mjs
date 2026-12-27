@@ -17,6 +17,8 @@ test('checks document URLs and anchors without treating demo or external links a
   writeFileSync(join(dist, 'index.html'), '<h1 id="start">Docs</h1>')
   writeFileSync(join(dist, 'features/databases/index.html'), '<h1 id="database">Databases</h1>')
 
+  const indexFiles = ['features/databases.md', 'llms.txt', 'sitemap-index.xml']
+  for (const path of indexFiles) writeFileSync(join(dist, path), 'fixture')
   const cases = [
     [`${site}${base}/?q=1#start`, 0],
     [`${site}${base}/?q=1#missing`, 1],
@@ -28,6 +30,10 @@ test('checks document URLs and anchors without treating demo or external links a
     ['https://fra.qihanglabs.com/sign-in', 0],
     ['https://example.org/features/databases/#bad572', 0],
   ]
+  for (const path of indexFiles) {
+    cases.push([`${site}${base}/${path}?q=1`, 0])
+    if (base) cases.push([`${site}/${path}`, 1])
+  }
   if (base) {
     cases.push(
       [`${site}${base}?q=1#start`, 0],

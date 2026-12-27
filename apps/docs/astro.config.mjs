@@ -1,5 +1,5 @@
 // @ts-check
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync, renameSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -71,9 +71,35 @@ function remarkBaseLinks() {
   return visit
 }
 
+// The root index must coexist with the legacy index during a rollback.
+const rootSearchBundle = {
+  name: 'docs-root-pagefind',
+  /** @param {string} code @param {string} id */
+  transform(code, id) {
+    if (!id.includes('/starlight/dist/components/Search.astro?')) return
+    const bundlePath = /(['"])\/pagefind\/\1/
+    if (bundlePath.test(code)) return code.replace(bundlePath, "'/pagefind-root/'")
+  },
+}
+
+const moveRootSearchBundle = {
+  name: 'docs-root-pagefind-output',
+  /** @type {import('astro').AstroIntegration['hooks']} */
+  hooks: {
+    'astro:build:done': ({ dir }) => {
+      const assets = fileURLToPath(new URL('./_astro/', dir))
+      const patched = readdirSync(assets).some((file) => file.startsWith('Search.astro')
+        && readFileSync(join(assets, file), 'utf8').includes('/pagefind-root/'))
+      if (!patched) throw new Error('Missing Starlight search client bundle')
+      renameSync(new URL('./pagefind/', dir), new URL('./pagefind-root/', dir))
+    },
+  },
+}
+
 export default defineConfig({
   site: SITE,
   base: BASE || '/',
+  vite: { plugins: BASE ? [] : [rootSearchBundle] },
   markdown: { remarkPlugins: [remarkBaseLinks] },
   integrations: [
     starlight({
@@ -142,5 +168,6 @@ export default defineConfig({
         items: section.pages,
       })),
     }),
+    ...(BASE ? [] : [moveRootSearchBundle]),
   ],
 })

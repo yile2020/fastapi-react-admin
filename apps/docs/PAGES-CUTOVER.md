@@ -35,7 +35,7 @@
 ```sh
 pnpm install --frozen-lockfile --filter @admin/docs
 pnpm --filter @admin/docs build
-node --test apps/docs/scripts/check-links.test.mjs
+node --test apps/docs/scripts/*.test.mjs
 pnpm --filter @admin/docs preview --host 127.0.0.1
 # 完成当前模式的预览后运行
 pnpm --filter @admin/docs preview stop
@@ -44,17 +44,23 @@ pnpm --filter @admin/docs preview stop
 - 每种模式预览中英文首页和同语言数据库深链，刷新、切换语言、搜索「数据库」和「database」并打开结果。
   抽查 CSS、图片、脚本、Pagefind 请求和错误，演示链接应为 `https://fra.qihanglabs.com/sign-in`。
   检查 canonical、hreflang、OG 图、sitemap 与 `llms.txt`。独立域主页面资源应从根路径加载。
-- 先构建自托管包并打包 `tar -czf /tmp/docs-site.tar.gz -C apps/docs/dist .`，再按旧路径构建。
-  将包与 E2E 报告或 CI 的无报告说明页放入 `apps/docs/dist`，运行
-  `node apps/docs/scripts/add-pages-transition-mount.mjs`。同一包分别从域名根目录及项目子目录提供，
+- 先构建自托管包并打包 `tar -czf /tmp/docs-site.tar.gz -C apps/docs/dist .`，再从仓库根运行
+  `bash apps/docs/scripts/build-pages.sh transition <尚未创建的过渡对端目录>`。
+  将包与 E2E 报告或 CI 的无报告说明页放入 `apps/docs/dist`，先运行
+  `node apps/docs/scripts/add-pages-transition-mount.mjs`，再运行
+  `node apps/docs/scripts/copy-pages-peer-assets.mjs transition <过渡对端目录>`。同一包分别从域名根目录及项目子目录提供，
   项目路径入口模拟边缘层剥除初始项目名前缀。例如在另一个临时 Web 根目录里，将
   `fastapi-react-admin` 链接到过渡包目录，用 `python3 -m http.server --bind 127.0.0.1 --directory <Web根目录>`
   提供项目路径入口。独立端口直接提供过渡包目录可测试域名根路径。反向恢复时，用同一包先验证根目录，再验证项目子目录。
   两种挂载均检查首页、深页及锚点、资源、搜索、E2E 报告和 tar 包。过渡期站内链接统一使用旧前缀，
   深链直接提供页面，canonical 仍指向旧 Pages，旧前缀入口没有重定向脚本。
-- 独立域产物拼入报告和压缩包后运行 `node apps/docs/scripts/add-pages-legacy-paths.mjs`。
+- 独立域先运行 `bash apps/docs/scripts/build-pages.sh root <尚未创建的根站对端目录>`。
+  拼入报告和压缩包，再运行 `node apps/docs/scripts/add-pages-legacy-paths.mjs` 与
+  `node apps/docs/scripts/copy-pages-peer-assets.mjs root <根站对端目录>`。
   以域名根目录提供产物，测试旧前缀双语首页、深链和 E2E 入口。
   浏览器启用 JS 时应保留 `?check=1#_top` 等参数和锚点。兼容入口只在根路径产物中生成。
+- 在同一 HTTP 源保留标签并切换完整产物目录，双向覆盖首次搜索、已打开搜索、结果点击和延迟资源。
+  测试应核对换包后文档的 `performance.timeOrigin` 在点击结果前保持不变。
 
 ## 开发验证记录
 
@@ -73,7 +79,12 @@ pnpm --filter @admin/docs preview stop
 | 下载包及发布条件 | 新域根路径、旧前缀和旧项目入口所下 tar 包的 SHA-256 一致。旧、过渡、根站模式的部署判断用本地 Pages API 响应样例覆盖八种允许或拒绝情形 |
 | 上下文 | `pnpm ctx:check` 为 0 错误，根说明与脚本分册各有一条原有篇幅警告 |
 
-复验仍需覆盖真正的 Playwright 报告和附件、真实 GitHub Actions 运行与 Pages 边缘路由，以及 DNS 和 TLS 的公网行为。
+PR #574 的换包回归使用同一个 HTTP 源和端口，保留已打开标签，通过 `performance.timeOrigin` 确认没有刷新。
+返修前实际产物双向出现 404，分别为旧路径的 `pagefind.js` 和根路径 Redis 查询的索引分片。
+返修后双向、双语、首次和已初始化搜索共八组通过，点击结果进入相应语言的数据库或监控深页，
+延迟图片请求返回 200。同一挂载的索引及其分片在两份产物中一致，语言元数据允许 JSON 键顺序不同。
+实际自托管产物的 Markdown、LLM 索引和 sitemap 各加漏前缀探针，前一提交放行，返修版拦截。
+真正的 Actions 发布及 Pages 边缘路由、DNS 和 TLS 的公网行为仍待窗口验收。
 
 
 ## 切换窗口
@@ -89,7 +100,10 @@ pnpm --filter @admin/docs preview stop
 2. 记录旧 Pages SHA、run、artifact ID、DNS 和配置快照。下载完整的 `github-pages` artifact，
    保存原始文件大小及 SHA-256，确认解包有双语首页、`_astro`、`pagefind`、`e2e` 与 `docs-site.tar.gz`。
    对过渡包也执行同样留存和完整性检查，核对 Pages 大小上限，报告和静态文件会复制一份。
-3. 绑定前以 `transition` 部署过渡包，先在旧域验证双语首页、深链、搜索、报告和下载。
+3. 使用同一个冻结的 main SHA 完成过渡发布、根站发布和必要的反向过渡。发布 job 从该 SHA 构建两种挂载，
+   根站索引在 `/pagefind-root/`，旧索引在项目路径的 `pagefind/`，两种包保留对方的延迟资源。
+   已打开标签跨不同源码 SHA 的长期兼容不在这对产物的保证范围内。
+   绑定前以 `transition` 部署过渡包，先在旧域验证双语首页、深链、搜索、报告和下载。
    确认 TXT Verified 后，在仓库 Pages 保存 `docs-fra.qihanglabs.com`，保留 Actions 发布源，
    再添加 CNAME 指向 `yile2020.github.io.`。参见 [GitHub 子域配置](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)。
 4. 对照权威 DNS 和至少两个公共解析器，检查 CNAME、TLS 握手和证书域名，启用 Enforce HTTPS。

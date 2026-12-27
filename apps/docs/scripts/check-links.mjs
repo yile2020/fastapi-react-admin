@@ -28,22 +28,21 @@ const REPO_SRC = /^https:\/\/github\.com\/yile2020\/fastapi-react-admin\/(?:blob
 const REPO_ROOT = resolve(PROJECT, '../..')
 
 const pages = []
+const knownRoutes = new Set()
 ;(function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
     if (e.isDirectory()) {
       if (e.name !== '_astro' && e.name !== 'pagefind') walk(p)
-    } else if (e.name.endsWith('.html') && e.name !== '404.html') {
+    } else if (/\.(?:html|md|txt|xml)$/.test(e.name) && e.name !== '404.html') {
       // 404 页的 canonical / hreflang 指向不存在的 /404/，它本来就不是一个可导航的页面
-      pages.push(p)
+      const path = '/' + relative(DIST, p).replaceAll('\\', '/')
+      knownRoutes.add(path)
+      knownRoutes.add(path.replace(/\/index\.html$/, ''))
+      if (e.name.endsWith('.html')) pages.push(p)
     }
   }
 })(DIST)
-
-const knownRoutes = new Set(pages.flatMap((file) => {
-  const path = '/' + relative(DIST, file).replaceAll('\\', '/')
-  return [path, path.replace(/\/index\.html$/, '')]
-}))
 
 const idCache = new Map()
 function idsOf(file) {

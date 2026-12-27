@@ -834,7 +834,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter @admin/docs
       - run: pnpm --filter @admin/docs build
-      - run: node --test apps/docs/scripts/check-links.test.mjs
+      - run: node --test apps/docs/scripts/*.test.mjs
 
   # 把文档站（`apps/docs`）和 E2E 报告一起发到 GitHub Pages：文档站在根路径，
   # E2E 报告在 `/e2e/`，给它一个每次跑完都刷新、不用手动下载 zip 的固定链接。
@@ -910,9 +910,8 @@ jobs:
       # 变量由切换人员在域名和 TLS 就绪后启用。默认合并仍发布旧项目子路径。
       - name: 构建 Pages 文档
         env:
-          DOCS_SITE: ${{ vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true' && 'https://docs-fra.qihanglabs.com' || 'https://yile2020.github.io' }}
-          DOCS_BASE: ${{ vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true' && '/' || '/fastapi-react-admin' }}
-        run: pnpm --filter @admin/docs build
+          PAGES_MODE: ${{ vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true' && 'root' || vars.DOCS_PAGES_CUSTOM_DOMAIN == 'transition' && 'transition' || 'legacy' }}
+        run: bash apps/docs/scripts/build-pages.sh "$PAGES_MODE" "$RUNNER_TEMP/pages-peer"
 
       - run: cp "$RUNNER_TEMP/docs-site.tar.gz" apps/docs/dist/
 
@@ -938,11 +937,15 @@ jobs:
 
       - name: 组装同时支持两种挂载的过渡包
         if: vars.DOCS_PAGES_CUSTOM_DOMAIN == 'transition'
-        run: node apps/docs/scripts/add-pages-transition-mount.mjs
+        run: |
+          node apps/docs/scripts/add-pages-transition-mount.mjs
+          node apps/docs/scripts/copy-pages-peer-assets.mjs transition "$RUNNER_TEMP/pages-peer"
 
       - name: 为旧项目路径生成兼容入口
         if: vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true'
-        run: node apps/docs/scripts/add-pages-legacy-paths.mjs
+        run: |
+          node apps/docs/scripts/add-pages-legacy-paths.mjs
+          node apps/docs/scripts/copy-pages-peer-assets.mjs root "$RUNNER_TEMP/pages-peer"
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
