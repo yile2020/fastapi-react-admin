@@ -10,11 +10,11 @@
 
 权限细到数据行 · 多页签真保状态 · 飞书式审批 · 不越权的 MCP 接入 · S3 存储与断点续传 · Web / 桌面 / 移动三端
 
-[在线演示](https://fra.qihanglabs.com/sign-in) · [文档](https://yile2020.github.io/fastapi-react-admin/) · [DeepWiki 项目解析](https://deepwiki.com/yile2020/fastapi-react-admin) · [快速开始](#快速开始) · [功能一览](#功能一览) · [更新记录](https://github.com/yile2020/fastapi-react-admin/releases)
+[在线演示](https://fra.qihanglabs.com/sign-in) · [文档](https://docs-fra.qihanglabs.com/) · [DeepWiki 项目解析](https://deepwiki.com/yile2020/fastapi-react-admin) · [快速开始](#快速开始) · [功能一览](#功能一览) · [更新记录](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)
-[![E2E 报告](https://img.shields.io/badge/E2E_报告-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://yile2020.github.io/fastapi-react-admin/e2e/)
+[![E2E 报告](https://img.shields.io/badge/E2E_报告-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://docs-fra.qihanglabs.com/e2e/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/yile2020/fastapi-react-admin)
 [![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-yile2020%2Ffastapi--react--admin-blue?style=flat-square&logo=readthedocs&logoColor=white)](https://deepwiki.com/yile2020/fastapi-react-admin)
@@ -75,7 +75,7 @@ packages/      依赖单向：i18n / api ← ui ← platform ← web
 
 AI 改代码很快，所以每一处改动都得有东西兜底：
 
-- **测试兜底** —— 1600+ 条测试连真实数据库、跑真实浏览器，不用 mock；CI 每次全量跑，[E2E 报告](https://yile2020.github.io/fastapi-react-admin/e2e/)公开
+- **测试兜底** —— 1600+ 条测试连真实数据库、跑真实浏览器，不用 mock；CI 每次全量跑，[E2E 报告](https://docs-fra.qihanglabs.com/e2e/)公开
 - **类型兜底** —— 前后端契约由 OpenAPI 生成；移动端的请求全部从它推断类型，接口改了而页面没跟上，类型检查直接报错（网页端还在迁移，请求的返回类型目前在各调用点手写）
 - **规矩写给 AI 看** —— 50 多份按目录拆分的 `CLAUDE.md` / `AGENTS.md` 记着实测踩过的坑，编码助手改到哪个目录，就读到哪一份
 - **后端就在 AI 生态里** —— Python + FastAPI；系统能力经 MCP 开放给外部 agent 中枢，审批里的 AI 预审走任意 OpenAI 兼容接口
@@ -174,7 +174,7 @@ pnpm dev                                                # 打开 http://127.0.0.
 
 后端 1400+ 条 pytest 打真实数据库和 Redis，前端 150+ 条 Playwright 打真实浏览器、真实接口和真实库 —— **不 mock**。
 数据权限是拿 41 个真账号逐个登录验证出来的；关键防线都做过变异检验（故意把代码改坏，确认测试会红）。
-`main` 每次跑完的 [E2E 报告](https://yile2020.github.io/fastapi-react-admin/e2e/) 都公开，失败用例带截图和录像。
+`main` 每次跑完的 [E2E 报告](https://docs-fra.qihanglabs.com/e2e/) 都公开，失败用例带截图和录像。
 
 ## 安全与性能
 
@@ -185,7 +185,7 @@ pnpm dev                                                # 打开 http://127.0.0.
 - 审计：登录日志、操作日志（敏感字段先打码再落库）、字段级数据变更记录（配了签名密钥后是 HMAC 签名链，改删插一行都校验得出来），默认留存 180 天
 - 部署：`ENVIRONMENT=prod` 时弱密钥、关掉接口限流、用数据库超级用户连接，后端都**拒绝启动**（验证码按参数走，不强制）
 
-逐条说明、对应测试和已知不足见[安全总览](https://yile2020.github.io/fastapi-react-admin/getting-started/security/)。
+逐条说明、对应测试和已知不足见[安全总览](https://docs-fra.qihanglabs.com/getting-started/security/)。
 
 **性能**：每个请求都走完整链路（鉴权 · 会话 · 权限 · 数据范围 · 查库 · 操作日志），普通用户、12 个常用读接口混合实测：
 
@@ -198,13 +198,13 @@ pnpm dev                                                # 打开 http://127.0.0.
 差出来的部分是鉴权、会话、权限、数据范围和审计 —— 安全的代价，换来的是越权进不来、事后查得到；在容量以内 p95 仍在 100 毫秒以内。
 
 在一台笔记本（WSL2）上测的，不是生产服务器基准。怎么换算成能支撑多少人、怎么扩容、怎么用 `pnpm loadtest` 自己复测，
-见[性能与容量](https://yile2020.github.io/fastapi-react-admin/getting-started/performance/)。
+见[性能与容量](https://docs-fra.qihanglabs.com/getting-started/performance/)。
 
 ## 文档
 
 | 想做什么 | 看这里 |
 |---|---|
-| 从零上手：快速开始、部署、写第一个业务模块、常见问题、版本升级 | [文档站](https://yile2020.github.io/fastapi-react-admin/)（演示站上也有一份：[fra.qihanglabs.com/docs](https://fra.qihanglabs.com/docs/)） |
+| 从零上手：快速开始、部署、写第一个业务模块、常见问题、版本升级 | [文档站](https://docs-fra.qihanglabs.com/)（演示站上也有一份：[fra.qihanglabs.com/docs](https://fra.qihanglabs.com/docs/)） |
 | 借助 AI 理解项目结构和代码 | [DeepWiki](https://deepwiki.com/yile2020/fastapi-react-admin) · [Zread](https://zread.ai/yile2020/fastapi-react-admin) |
 | 本地开发、跑测试、提 PR、发版 | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | 了解工程约定和踩过的坑 | [CLAUDE.md](./CLAUDE.md) —— 按任务导航，40 多份模块分册，每条结论都带实测证据 |
@@ -212,8 +212,8 @@ pnpm dev                                                # 打开 http://127.0.0.
 | 桌面端 | [apps/desktop/README.md](./apps/desktop/README.md) |
 | 对接开放接口 | [apps/api/backend/plugin/open/README.md](./apps/api/backend/plugin/open/README.md) |
 | 把组件库搬进别的项目 | [packages/ui/PORTING.md](./packages/ui/PORTING.md) |
-| 安全须知 | [安全总览](https://yile2020.github.io/fastapi-react-admin/getting-started/security/) · 报告漏洞见 [SECURITY.md](./SECURITY.md) |
-| 性能与容量规划 | [性能与容量](https://yile2020.github.io/fastapi-react-admin/getting-started/performance/) |
+| 安全须知 | [安全总览](https://docs-fra.qihanglabs.com/getting-started/security/) · 报告漏洞见 [SECURITY.md](./SECURITY.md) |
+| 性能与容量规划 | [性能与容量](https://docs-fra.qihanglabs.com/getting-started/performance/) |
 
 ## 参与贡献
 

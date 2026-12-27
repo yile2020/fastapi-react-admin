@@ -10,11 +10,11 @@
 
 Satır düzeyinde izinler · durumunu koruyan çoklu sekme · onay iş akışı · yapay zekâ ajanları için yetkisini aşamayan MCP erişimi · devam ettirilebilir yüklemelerle S3 depolama · web, masaüstü ve mobil
 
-[Canlı demo](https://fra.qihanglabs.com/sign-in) · [Belgeler](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki proje rehberi](https://deepwiki.com/yile2020/fastapi-react-admin) · [Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Sürümler](https://github.com/yile2020/fastapi-react-admin/releases)
+[Canlı demo](https://fra.qihanglabs.com/sign-in) · [Belgeler](https://docs-fra.qihanglabs.com/en/) · [DeepWiki proje rehberi](https://deepwiki.com/yile2020/fastapi-react-admin) · [Hızlı başlangıç](#hızlı-başlangıç) · [Özellikler](#özellikler) · [Sürümler](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)
-[![E2E report](https://img.shields.io/badge/E2E_report-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://yile2020.github.io/fastapi-react-admin/e2e/)
+[![E2E report](https://img.shields.io/badge/E2E_report-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://docs-fra.qihanglabs.com/e2e/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/yile2020/fastapi-react-admin)
 [![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-yile2020%2Ffastapi--react--admin-blue?style=flat-square&logo=readthedocs&logoColor=white)](https://deepwiki.com/yile2020/fastapi-react-admin)
@@ -77,7 +77,7 @@ packages/      tek yönlü bağımlılıklar: i18n / api ← ui ← platform ←
 
 Yapay zekâ kodu hızlı değiştirir, bu nedenle her değişikliğin onu yakalayacak bir şeye ihtiyacı vardır:
 
-- **Testler** — her CI çalıştırmasında gerçek bir veritabanına ve gerçek bir tarayıcıya karşı mock olmadan 1.600+ test; [E2E raporu](https://yile2020.github.io/fastapi-react-admin/e2e/) herkese açıktır
+- **Testler** — her CI çalıştırmasında gerçek bir veritabanına ve gerçek bir tarayıcıya karşı mock olmadan 1.600+ test; [E2E raporu](https://docs-fra.qihanglabs.com/e2e/) herkese açıktır
 - **Tipler** — ön uç/arka uç sözleşmesi OpenAPI'den üretilir; mobil her isteğin tiplerini buradan çıkarır, bu nedenle ekranların takip etmediği bir API değişikliği tip kontrolünde başarısız olur (web istemcisi hâlâ geçiş aşamasındadır ve çağrı noktaları şu anda yanıt tiplerini elle bildirmektedir)
 - **Yapay zekâ için yazılmış kurallar** — dizin başına 50+ `CLAUDE.md` / `AGENTS.md` dosyası testlerle bulunan tuzakları kaydeder; bir kodlama asistanı düzenlediği dizin için olanını okur
 - **Yapay zekâ ekosistemi içinde bir arka uç** — Python + FastAPI; yetenekler MCP üzerinden harici bir ajan merkezine açılır, onaylardaki yapay zekâ ön incelemesi herhangi bir OpenAI uyumlu API ile çalışır
@@ -170,7 +170,7 @@ pnpm dev                                                # open http://127.0.0.1:
 
 1.400+ arka uç pytest testi gerçek bir veritabanına ve Redis'e karşı çalışır; 150+ Playwright testi gerçek API ve veritabanına karşı gerçek bir tarayıcıyı sürer — **mock yoktur**.
 Veri izinleri 41 gerçek hesapla tek tek oturum açılarak doğrulanmıştır; temel korumalar mutasyon testinden geçirilmiştir (kodu bilerek boz, testlerin kırmızıya döndüğünü doğrula).
-Her `main` çalıştırmasından gelen [E2E raporu](https://yile2020.github.io/fastapi-react-admin/e2e/), başarısızlıkların ekran görüntüleri ve videolarıyla birlikte herkese açıktır.
+Her `main` çalıştırmasından gelen [E2E raporu](https://docs-fra.qihanglabs.com/e2e/), başarısızlıkların ekran görüntüleri ve videolarıyla birlikte herkese açıktır.
 
 ## Güvenlik ve performans
 
@@ -181,7 +181,7 @@ Her `main` çalıştırmasından gelen [E2E raporu](https://yile2020.github.io/f
 - Denetim: oturum açma günlüğü, işlem günlüğü (hassas alanlar depolanmadan önce gizlenir), alan düzeyinde veri değişiklik kayıtları (imzalama anahtarı ayarlandığında bir HMAC imza zinciri, böylece bir satırın değiştirilmesi, silinmesi veya eklenmesi tespit edilir), varsayılan olarak 180 gün saklanır
 - Dağıtım: `ENVIRONMENT=prod` ile arka uç zayıf gizli anahtarlarda, devre dışı bırakılmış bir hız sınırlayıcıda veya bir veritabanı süper kullanıcı hesabında **başlamayı reddeder** (captcha kendi ayarını izler ve zorlanmaz)
 
-Madde madde ayrıntılar, arkalarındaki testler ve bilinen boşluklar: [Güvenlik genel görünümü](https://yile2020.github.io/fastapi-react-admin/en/getting-started/security/).
+Madde madde ayrıntılar, arkalarındaki testler ve bilinen boşluklar: [Güvenlik genel görünümü](https://docs-fra.qihanglabs.com/en/getting-started/security/).
 
 **Performans**: her istek tam yolu izler (kimlik doğrulama · oturum · izinler · veri kapsamı · sorgu · işlem günlüğü). 12 günlük okuma uç noktasından oluşan bir karışım üzerinde sıradan bir kullanıcıyla ölçüldü:
 
@@ -194,21 +194,21 @@ Referans için: aynı makinede tek bir sayfalı sorgu çalıştıran yalın Fast
 Aradaki fark kimlik doğrulama, oturumlar, izinler, veri kapsamları ve denetimdir — yetkisiz erişim olmamasını ve sonrasında tam bir iz kalmasını satın alan güvenliğin bedeli; kapasite dâhilinde p95 100 ms'nin altında kalır.
 
 Bir dizüstü bilgisayarda (WSL2) ölçülmüştür, bir üretim sunucusu kıyaslaması değildir. Bunun kullanıcılara nasıl karşılık geldiği, nasıl ölçekleneceği ve `pnpm loadtest` ile nasıl yeniden çalıştırılacağı:
-[Performans ve kapasite](https://yile2020.github.io/fastapi-react-admin/en/getting-started/performance/).
+[Performans ve kapasite](https://docs-fra.qihanglabs.com/en/getting-started/performance/).
 
 ## Belgeler
 
 | Şunu yapmak için… | Okuyun |
 |---|---|
-| adım adım başlayın: hızlı başlangıç, dağıtım, ilk modülünüz, SSS, yükseltme | [belge sitesi](https://yile2020.github.io/fastapi-react-admin/en/) |
+| adım adım başlayın: hızlı başlangıç, dağıtım, ilk modülünüz, SSS, yükseltme | [belge sitesi](https://docs-fra.qihanglabs.com/en/) |
 | yerelde geliştirin, testleri çalıştırın, PR açın, sürüm çıkarın | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | mühendislik kurallarını ve tuzakları öğrenin | [CLAUDE.md](./CLAUDE.md) — görev dizinli, 40+ modül notu, her iddia bir test veya ölçümle desteklenir |
 | bir sunucuya dağıtın | [deploy/README.md](./deploy/README.md) |
 | masaüstü uygulaması | [apps/desktop/README.md](./apps/desktop/README.md) |
 | açık API ile entegre edin | [apps/api/backend/plugin/open/README.md](./apps/api/backend/plugin/open/README.md) |
 | bileşen kütüphanesini yeniden kullanın | [packages/ui/PORTING.md](./packages/ui/PORTING.md) |
-| güvenlik notları | [Güvenlik genel görünümü](https://yile2020.github.io/fastapi-react-admin/en/getting-started/security/) · bir güvenlik açığını [SECURITY.md](./SECURITY.md) üzerinden bildirin |
-| kapasite planlaması | [Performans ve kapasite](https://yile2020.github.io/fastapi-react-admin/en/getting-started/performance/) |
+| güvenlik notları | [Güvenlik genel görünümü](https://docs-fra.qihanglabs.com/en/getting-started/security/) · bir güvenlik açığını [SECURITY.md](./SECURITY.md) üzerinden bildirin |
+| kapasite planlaması | [Performans ve kapasite](https://docs-fra.qihanglabs.com/en/getting-started/performance/) |
 
 ## Lisans
 
