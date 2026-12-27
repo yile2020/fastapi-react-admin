@@ -56,5 +56,5 @@ export const BRAND = {
    * 文档站地址（以 `/` 结尾，英文版在其下的 `en/`）。顶栏的文档图标（`components/docs-link.tsx`）读它，
    * fork 出去改这一处就行。DeepWiki 的入口在文档站顶栏上，后台不再单独挂
    */
-  docsUrl: "https://yile2020.github.io/fastapi-react-admin/",
+  docsUrl: "https://docs-fra.qihanglabs.com/",
 } as const

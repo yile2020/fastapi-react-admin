@@ -228,11 +228,17 @@ cd apps/web && pnpm e2e tests/dept-crud.spec.ts
 
 **现象**：文档站构建报 `Node.js v22.23.3 is not supported by Astro!`
 
-**原因**：文档站（`apps/docs`）锁在 Astro 7.3.x。`astro@7.4.4` 要求 Node ≥ 22.23.4，而仓库 `engines` 写的是 ≥ 22.13。如果依赖被升到了 7.4（比如跑了 `pnpm update`），在较老的 Node 22 上就会报这一句。`pnpm build` 会经 turbo 构建文档站，所以整仓构建也会挂。
+**原因**：文档站锁定的 Astro 版本是 `7.4.12`，要求 Node `>=22.23.4`。仓库通用的 Node 22.13 最低版本低于文档构建要求。根目录的 `pnpm build` 也会构建文档站。
 
-**处理**：回到锁文件里的版本（`pnpm install --frozen-lockfile`），或者把 Node 升到 22.23.4 以上。要正式升级 Astro，得先在根 `package.json` 的 `engines` 和 CI 的 Node 版本上做决定。
+**处理**：先切换到 Node 22.23.4 或更高版本，再从仓库根目录核对 Node 版本、按锁文件安装依赖并构建文档。
 
-出处：[`apps/docs/AGENTS.md`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/docs/AGENTS.md)「Astro 锁在 7.3.x」
+```bash
+node --version
+pnpm install --frozen-lockfile --filter @admin/docs
+pnpm --filter @admin/docs build
+```
+
+参见 [Astro 构建所需的 Node 版本](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/docs/AGENTS.md#astro-构建所需的-node-版本)。
 
 ## 部署与运维
 
