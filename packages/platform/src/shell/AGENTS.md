@@ -126,6 +126,7 @@ inset（SidebarInset）       content-scroll:min-h-0
   「你上次看它是几秒前」，是最反直觉的那种坏（issue #36）。
   用 `refetchType: 'active'`：只有当前可见页面立刻重取，隐藏 tab 的 query 没有观察者
   （`<Activity>` 销毁了 effects），只标记过期、等切回来再取。
+  工作台例外，用 `refetchType: 'none'` 先标记过期，重挂后复核权限再发起卡片查询，避免旧卡片抢发请求。
   **刻意不改全局 `staleTime`** —— 30 秒是为了「多页签切来切去不打后端」，那条理由仍然成立
 - 活动 tab 自动滚入视区时，`querySelector` **必须从标签条自己的 ref 往下找** ——
   隐藏 tab 的页面 DOM 还在文档树里（见硬纪律 5）

@@ -1,3 +1,4 @@
+from backend.app.admin.model.dashboard_default import DashboardDefault as DashboardDefault
 from backend.app.admin.model.data_change import DataChange as DataChange
 from backend.app.admin.model.data_change import DataChangeChain as DataChangeChain
 from backend.app.admin.model.data_rule import DataRule as DataRule

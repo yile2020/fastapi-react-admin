@@ -4,6 +4,7 @@ import { getDisplayTimeZone } from '@admin/i18n'
 import { presetRangeAtTimeZone } from '@admin/ui/components/datetime-picker'
 
 import { api, type PageData } from '../../api-client/client'
+import { ApiError } from '../../api-client/errors'
 import { workflowKeys, type InstanceRow } from '../workflow/api'
 
 /**
@@ -17,6 +18,17 @@ import { workflowKeys, type InstanceRow } from '../workflow/api'
  */
 
 const WF = '/api/v1/sys/workflow'
+
+export function isAccessDenied(error: unknown) {
+  return error instanceof ApiError && (error.isForbidden || error.isUnauthorized)
+}
+
+function restrictedCard(dashboardCard: string) {
+  return {
+    meta: { dashboardCard },
+    retry: (count: number, error: Error) => !isAccessDenied(error) && count < 1,
+  }
+}
 
 export const dashKeys = {
   all: ['dashboard'] as const,
@@ -157,6 +169,7 @@ export type AttentionItem =
 export const attentionQuery = () => {
   const tz = getDisplayTimeZone()
   return queryOptions({
+    ...restrictedCard('attention'),
     queryKey: dashKeys.attention(tz),
     queryFn: () => api.GET<AttentionItem[]>(`/api/v1/sys/dashboard/attention?tz=${encodeURIComponent(tz)}`),
   })
@@ -173,6 +186,7 @@ export type ServicesStatus = {
 }
 
 export const servicesQuery = queryOptions({
+  ...restrictedCard('services'),
   queryKey: dashKeys.services(),
   queryFn: () => api.GET<ServicesStatus>('/api/v1/sys/dashboard/services'),
   staleTime: 20_000,
@@ -189,6 +203,7 @@ export const VISIT_DAYS = 14
 export const visitsQuery = () => {
   const tz = getDisplayTimeZone()
   return queryOptions({
+    ...restrictedCard('visits'),
     queryKey: dashKeys.visits(VISIT_DAYS, tz),
     queryFn: () =>
       api.GET<{ tz: string; points: VisitPoint[] }>(

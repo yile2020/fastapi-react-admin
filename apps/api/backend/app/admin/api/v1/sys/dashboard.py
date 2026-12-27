@@ -1,15 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 
-from backend.app.admin.service import dashboard_service
+from backend.app.admin.schema.dashboard_default import (
+    DashboardDraft,
+    DashboardRevision,
+    PublishedDashboard,
+    SaveDashboardDraft,
+)
+from backend.app.admin.service import dashboard_default_service, dashboard_service
 from backend.common.build_info import build_info
-from backend.common.response.response_schema import ResponseModel, response_base
+from backend.common.response.response_schema import ResponseModel, ResponseSchemaModel, response_base
 from backend.common.schema import IanaTimeZone
 from backend.common.security.jwt import DependsJwtAuth, DependsSuperUser
-from backend.common.security.permission import RequestPermission
+from backend.common.security.permission import RequestAnyPermission, RequestPermission
 from backend.common.security.rbac import DependsRBAC
-from backend.database.db import CurrentSession
+from backend.database.db import CurrentSession, CurrentSessionTransaction
 
 router = APIRouter()
 
@@ -50,3 +56,50 @@ async def get_visits(
     tz: Annotated[IanaTimeZone | None, Query(description='按哪个时区切「哪一天」，不传 = 服务端时区')] = None,
 ) -> ResponseModel:
     return response_base.success(data=await dashboard_service.visits(db, days=days, tz=tz))
+
+
+@router.get('/default', summary='当前已发布工作台（未发布时布局为空）', dependencies=[DependsJwtAuth])
+async def get_dashboard_default(
+    db: CurrentSession, request: Request, response: Response
+) -> ResponseSchemaModel[PublishedDashboard]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response_base.success(data=await dashboard_default_service.published(db, user=request.user))
+
+
+@router.delete('/personal', summary='移除本人的工作台覆盖，重新跟随默认', dependencies=[DependsJwtAuth])
+async def reset_dashboard(db: CurrentSessionTransaction, request: Request) -> ResponseSchemaModel[PublishedDashboard]:
+    return response_base.success(data=await dashboard_default_service.reset(db, user=request.user))
+
+
+@router.get(
+    '/draft',
+    summary='读取或预览工作台草稿',
+    dependencies=[Depends(RequestAnyPermission('sys:dashboard:edit', 'sys:dashboard:publish')), DependsRBAC],
+)
+async def get_dashboard_draft(db: CurrentSession, response: Response) -> ResponseSchemaModel[DashboardDraft]:
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response_base.success(data=await dashboard_default_service.draft(db))
+
+
+@router.put(
+    '/draft',
+    summary='保存工作台草稿',
+    dependencies=[Depends(RequestPermission('sys:dashboard:edit')), DependsRBAC],
+)
+async def save_dashboard_draft(
+    db: CurrentSessionTransaction, obj: SaveDashboardDraft
+) -> ResponseSchemaModel[DashboardDraft]:
+    return response_base.success(data=await dashboard_default_service.save(db, obj))
+
+
+@router.post(
+    '/publish',
+    summary='按版本发布已保存的工作台草稿',
+    dependencies=[Depends(RequestPermission('sys:dashboard:publish')), DependsRBAC],
+)
+async def publish_dashboard(
+    db: CurrentSessionTransaction, request: Request, obj: DashboardRevision
+) -> ResponseSchemaModel[DashboardDraft]:
+    return response_base.success(
+        data=await dashboard_default_service.publish(db, revision=obj.revision, user_id=request.user.id)
+    )

@@ -11,9 +11,10 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
-import { codesQuery, meQuery, sidebarQuery } from '../../auth/queries'
+import { tokenStore } from '../../api-client/token-store'
 import { usePerm } from '../../auth/use-perm'
 import { useSaveUserPreference, userPreferenceQuery } from '../../auth/user-preferences'
+import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { usePlatform } from '../../shell/platform-context'
 import { useSidebar } from '../../shell/sidebar/use-sidebar'
 import { PageHeader } from '../../shell/page-header'
@@ -22,15 +23,18 @@ import { invalidateInbox } from '../notification/api'
 import { NoticeReaderSheet } from '../notice/reader-sheet'
 import { InstanceSheet } from '../workflow/instance-sheet'
 import { workflowKeys } from '../workflow/api'
-import { attentionQuery, dashKeys, deskTodoQuery, servicesQuery, visitsQuery } from './api'
+import { useDashboardAccess } from './access'
+import { attentionQuery, deskTodoQuery, isAccessDenied, servicesQuery, visitsQuery } from './api'
 import { todoCounts } from './card-rules'
 import { flattenPages } from './cards/quick-links'
 import { DASHBOARD_CARDS } from './cards/registry'
 import type { CardContext, CardProps, DashboardCardDef, TodoTab } from './cards/types'
+import { DefaultManager, type DefaultEdit } from './default-manager'
+import { publishedQuery, useResetDashboard } from './defaults'
 import { DashboardEditor } from './editor'
 import {
   LAYOUT_PREF_KEY,
-  defaultLayout,
+  resolveDashboard,
   resolveLayout,
   sameLayout,
   toStoredLayout,
@@ -47,6 +51,7 @@ export type DashboardSearch = {
   wf?: string
   /** 编辑工作台（硬纪律 2：刷新之后还在编辑模式） */
   edit?: boolean
+  manage?: 'edit' | 'preview'
   /** 「待我处理」的分段；不写 = 全部 */
   todo?: Exclude<TodoTab, 'all'>
 }
@@ -69,7 +74,7 @@ const SPAN: Record<CardWidth, string> = {
  *
  * - 卡片是**注册表**（`cards/registry.ts`）：每张卡片声明自己要什么权限，没权限的不进候选也不渲染
  * - 两组：每个人的（待办 / 发起 / 消息 / 入口）在上；「系统运行」区在下，有对应管理权限的人才有
- * - 布局按人存在服务端（个人偏好 `dashboard.layout`），换设备 / 从网页换到桌面端都一样；没存过就按权限算默认布局
+ * - 布局按人存在服务端（个人偏好 `dashboard.layout`），换设备 / 从网页换到桌面端都一样；没存过则跟随发布版，未发布时用内置默认
  * - 编辑模式进 URL（`edit`），草稿只在这一页的 state 里，「保存」才写服务端
  *
  * 硬纪律 1：组件 router-独立 —— 这里只用 `<Link>`（走 router context 而非 match context，隐藏 tab 里照样可用），
@@ -84,33 +89,49 @@ export function DashboardPage({
 }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const me = useQuery(meQuery)
-  const codes = useQuery(codesQuery)
-  const sidebarQ = useQuery(sidebarQuery)
+  const { me, ready: ctxReady, checking, refresh, error: contextError, denied } = useDashboardAccess()
   const { can, canAny, isSuperuser } = usePerm()
   const { isValidPath } = usePlatform()
   const sidebarOpts = React.useMemo(() => ({ isValidPath }), [isValidPath])
   const sidebar = useSidebar(sidebarOpts)
-  const pref = useQuery(userPreferenceQuery(LAYOUT_PREF_KEY))
+  const canEditDefault = Boolean(isSuperuser || (me.data?.is_staff && can('sys:dashboard:edit')))
+  const canPublish = Boolean(isSuperuser || (me.data?.is_staff && can('sys:dashboard:publish')))
+  const canManage = canEditDefault || canPublish
+  const managing = Boolean(search.manage && canManage && ctxReady)
+  // 页签切回时管理器会在复核期间卸载。把未保存内容和编辑起点一起留在当前页签，不能随新查询换版。
+  const session = React.useSyncExternalStore(tokenStore.subscribeIdentity, tokenStore.getSessionUuid)
+  const [defaultEdit, setDefaultEdit] = React.useState<DefaultEdit | null>(null)
+  const discardEdit =
+    search.manage !== 'edit' || (ctxReady && !canEditDefault) || isAccessDenied(contextError)
+  if (defaultEdit && (discardEdit || defaultEdit.session !== session)) setDefaultEdit(null)
+
+  const pref = useQuery({
+    ...userPreferenceQuery(LAYOUT_PREF_KEY),
+    enabled: !managing,
+    staleTime: 0,
+  })
+  const published = useQuery({ ...publishedQuery, enabled: ctxReady && !managing })
+  const reset = useResetDashboard()
+  const [confirmReset, setConfirmReset] = React.useState(false)
   const save = useSaveUserPreference(LAYOUT_PREF_KEY)
 
   const patch = (p: Partial<DashboardSearch>) => onSearchChange?.({ ...search, ...p })
   const systemTitleId = React.useId()
 
   // ── 这个人能用哪些卡片 ──
-  // 🔴 权限码 / 「我是谁」/ 侧边栏**有数据**之前不算：`usePerm().can` 在 codes 还没回来时恒为 false，
-  // 那时算出来的「默认布局」只有人人都有的那几张，等 codes 回来又多出系统运行区 —— 页面先画一版再跳一版。
-  // 三者一律只看 `.data`，不看 `.error`：后台重取失败时 React Query 保留上一次的数据、同时置上 error ——
-  // 看 error 的话，侧边栏一次重取失败，整个工作台（连同正在编辑的编辑器）就没了
   const pages = React.useMemo(() => flattenPages(sidebar.nav), [sidebar.nav])
-  const ctxReady = Boolean(me.data && codes.data && sidebarQ.data)
   const available = React.useMemo<DashboardCardDef[]>(() => {
     if (!ctxReady) return []
     const inSidebar = new Set(pages.map((p) => p.path))
     // 权限判定直接用 `usePerm` 那一份，不在这里另写一遍（两份迟早漂移）
-    const ctx: CardContext = { can, canAny, isSuperuser, inSidebar: (path) => inSidebar.has(path) }
-    return DASHBOARD_CARDS.filter((c) => c.available(ctx))
-  }, [ctxReady, can, canAny, isSuperuser, pages])
+    const ctx: CardContext = {
+      can,
+      canAny,
+      isSuperuser,
+      inSidebar: (path) => inSidebar.has(path),
+    }
+    return DASHBOARD_CARDS.filter((c) => !denied.has(c.id) && c.available(ctx))
+  }, [ctxReady, can, canAny, isSuperuser, pages, denied])
   const byId = React.useMemo(() => new Map(available.map((c) => [c.id, c])), [available])
   const titleOf = React.useCallback((id: string) => byId.get(id)?.title(t) ?? id, [byId, t])
   const groupOf = React.useCallback((id: string) => byId.get(id)?.group ?? 'work', [byId])
@@ -119,20 +140,23 @@ export function DashboardPage({
   // 能用的卡片还没算出来时（`ctxReady` 之前 `available` 是空的）不合并 —— 拿空集合并出来的是「一张卡片都没有」，
   // 会先闪一下「所有卡片都隐藏了」
   const resolved = React.useMemo(
-    () => (pref.data && ctxReady ? resolveLayout(pref.data.value, available) : null),
-    [pref.data, ctxReady, available]
+    () =>
+      pref.data && ctxReady && (published.data || published.error)
+        ? resolveDashboard(pref.data.value, published.data?.layout, available)
+        : null,
+    [pref.data, published.data, published.error, ctxReady, available]
   )
   /**
    * 🔴 读失败时显示默认布局，但**页面上要说出来**、而且不让编辑（硬纪律 9）：
    * 静默退回默认 = 让人以为「我存的布局没了」；而这时允许编辑保存，会拿默认布局覆盖掉他服务端那份
    */
   const baseline: DashboardLayout | null =
-    resolved?.layout ?? (pref.error && ctxReady ? defaultLayout(available) : null)
-  const canEdit = Boolean(resolved)
+    resolved?.layout ?? (pref.error && ctxReady ? resolveLayout(published.data?.layout, available).layout : null)
+  const canEdit = Boolean(resolved && !pref.error && !published.error)
   const editing = Boolean(search.edit) && canEdit
   const [draft, setDraft] = React.useState<DashboardLayout | null>(null)
   // 草稿写成 `draft ?? baseline` 两层：后台重取回来不会冲掉还没保存的改动
-  const shown = editing ? (draft ?? baseline) : baseline
+  const shown = editing && draft ? { ...draft, items: draft.items.filter((item) => byId.has(item.id)) } : baseline
   const dirty = Boolean(editing && draft && baseline && !sameLayout(draft, baseline))
 
   const enterEdit = () => {
@@ -147,7 +171,7 @@ export function DashboardPage({
     patch({ edit: undefined })
   }
   const saveLayout = () => {
-    if (!shown) return
+    if (!canEdit || !shown) return
     save.mutate(toStoredLayout(shown, pref.data?.value ?? null), {
       onSuccess: () => {
         toast.success(t('工作台布局已保存'))
@@ -156,50 +180,91 @@ export function DashboardPage({
     })
   }
 
-  // 「刷新」：只重取卡片的数据（布局不动）。卡片的查询各自在卡片里，按 key 前缀失效；
-  // 收件箱 + 公告读者列表那一组用铃铛同一个 `invalidateInbox`，别在这里抄一份 key 清单
-  const [refreshing, setRefreshing] = React.useState(false)
+  // 先卸载受限卡片，重新授权后由查询启用和挂载触发取数。
   const refreshAll = () => {
-    if (refreshing) return
-    setRefreshing(true)
-    void Promise.all([
-      invalidateInbox(qc),
-      qc.invalidateQueries({ queryKey: dashKeys.all }),
-      qc.invalidateQueries({ queryKey: workflowKeys.all }),
-    ]).finally(() => setRefreshing(false))
+    refresh()
+    void pref.refetch()
+    void invalidateInbox(qc)
+    void qc.invalidateQueries({ queryKey: workflowKeys.all, refetchType: 'none' })
   }
 
-  const cardProps: CardProps = {
-    openNotice: (id) => patch({ notice: id }),
-    openApproval: (id) => patch({ wf: id }),
-    todoTab: search.todo ?? 'all',
-    onTodoTab: (tab) => patch({ todo: tab === 'all' ? undefined : tab }),
-    onCustomize: enterEdit,
-    editing,
-    quickLinks: shown?.quickLinks ?? null,
-    pages,
+  const renderCards = (layout: DashboardLayout) => {
+    const cardProps: CardProps = {
+      openNotice: (id) => patch({ notice: id }),
+      openApproval: (id) => patch({ wf: id }),
+      todoTab: search.todo ?? 'all',
+      onTodoTab: (tab) => patch({ todo: tab === 'all' ? undefined : tab }),
+      onCustomize: enterEdit,
+      editing: editing || managing || !canEdit,
+      quickLinks: layout.quickLinks,
+      pages,
+    }
+
+    const visible = layout.items.filter((i) => i.visible && byId.has(i.id))
+    const workItems = visible.filter((i) => groupOf(i.id) === 'work')
+    const systemItems = visible.filter((i) => groupOf(i.id) === 'system')
+
+    const renderGrid = (items: LayoutItem[], testId: string) => (
+      <div className="grid grid-cols-12 gap-5" data-testid={testId}>
+        {items.map((item) => {
+          const def = byId.get(item.id)
+          if (!def) return null
+          return (
+            <div
+              key={item.id}
+              className={cn('min-w-0', SPAN[item.width])}
+              data-testid={`dash-card-${item.id}`}
+              data-width={item.width}
+            >
+              <def.Component {...cardProps} />
+            </div>
+          )
+        })}
+      </div>
+    )
+
+    return visible.length === 0 ? (
+      <p
+        className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground"
+        data-testid="dash-empty"
+      >
+        {managing ? t('当前没有可见卡片') : t('所有卡片都隐藏了。点「自定义」把需要的卡片打开。')}
+      </p>
+    ) : (
+      <>
+        {workItems.length > 0 && renderGrid(workItems, 'dash-grid')}
+        {systemItems.length > 0 && (
+          <section className="mt-1 flex flex-col gap-5" data-testid="dash-system" aria-labelledby={systemTitleId}>
+            <SystemHeader items={systemItems} titleId={systemTitleId} />
+            {renderGrid(systemItems, 'dash-grid-system')}
+          </section>
+        )}
+      </>
+    )
   }
 
-  // 只在「还没有数据」时算失败（有上一次的数据就照常用，同上面 `ctxReady` 的判据）
-  const contextError =
-    (!me.data && me.error) || (!codes.data && codes.error) || (!sidebarQ.data && sidebarQ.error) || null
-  const visible = shown?.items.filter((i) => i.visible) ?? []
-  const workItems = visible.filter((i) => groupOf(i.id) === 'work')
-  const systemItems = visible.filter((i) => groupOf(i.id) === 'system')
-
-  const renderGrid = (items: LayoutItem[], testId: string) => (
-    <div className="grid grid-cols-12 gap-5" data-testid={testId}>
-      {items.map((item) => {
-        const def = byId.get(item.id)
-        if (!def) return null
-        return (
-          <div key={item.id} className={cn('min-w-0', SPAN[item.width])} data-testid={`dash-card-${item.id}`} data-width={item.width}>
-            <def.Component {...cardProps} />
-          </div>
-        )
-      })}
-    </div>
-  )
+  if (managing) {
+    return (
+      <PageShell className="flex-1 gap-5 md:gap-5">
+        <PageHeader title={t('仪表盘')} description={t('管理默认布局')} />
+        <DefaultManager
+          key={search.manage}
+          local={defaultEdit}
+          setLocal={setDefaultEdit}
+          session={session}
+          available={available}
+          preview={search.manage === 'preview' || !canEditDefault}
+          canEdit={canEditDefault}
+          canPublish={canPublish}
+          titleOf={titleOf}
+          groupOf={groupOf}
+          pages={pages}
+          changeMode={(manage) => patch({ manage, edit: undefined })}
+          renderCards={renderCards}
+        />
+      </PageShell>
+    )
+  }
 
   return (
     <PageShell className="flex-1 gap-5 md:gap-5">
@@ -215,7 +280,22 @@ export function DashboardPage({
         </div>
         {!editing && (
           <div className="flex items-center gap-2">
-            <RefreshButton onClick={refreshAll} busy={refreshing} testId="dash-refresh" />
+            <RefreshButton onClick={refreshAll} busy={checking || published.isFetching || pref.isFetching} testId="dash-refresh" />
+            {ctxReady && canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="dash-manage"
+                onClick={() =>
+                  patch({
+                    manage: canEditDefault ? 'edit' : 'preview',
+                    edit: undefined,
+                  })
+                }
+              >
+                {t('管理默认布局')}
+              </Button>
+            )}
             <Button variant="outline" size="sm" data-testid="dash-edit" disabled={!canEdit} onClick={enterEdit}>
               <IconAdjustmentsHorizontal className="size-4" />
               {t('自定义')}
@@ -225,18 +305,10 @@ export function DashboardPage({
       </div>
 
       {Boolean(contextError) && (
-        <QueryError
-          error={contextError}
-          onRetry={() => {
-            void me.refetch()
-            void codes.refetch()
-            void sidebarQ.refetch()
-          }}
-          testId="dash-context-error"
-        />
+        <QueryError error={contextError} onRetry={refresh} testId="dash-context-error" />
       )}
 
-      {/* 只在「一份都没读到」时说「先按默认布局显示」：读到过之后一次后台重取失败，屏幕上仍是他自己的布局、也能编辑 */}
+      {/* 只在「一份都没读到」时说「先按默认布局显示」：读到过之后一次后台重取失败，显示上一次的数据，暂停编辑直到重试成功 */}
       {Boolean(pref.error) && !pref.data && (
         <QueryError
           error={pref.error}
@@ -244,6 +316,18 @@ export function DashboardPage({
           detail={t('下面先按默认布局显示；重试成功后会换成你自己的布局。读取成功之前不能编辑。')}
           onRetry={() => void pref.refetch()}
           testId="dash-layout-error"
+        />
+      )}
+
+      {Boolean(pref.error && pref.data) && (
+        <QueryError error={pref.error} onRetry={() => void pref.refetch()} testId="dash-layout-error" />
+      )}
+      {Boolean(published.error) && (
+        <QueryError
+          error={published.error}
+          title={t('读取默认布局失败，重试后才能编辑')}
+          onRetry={() => void published.refetch()}
+          testId="dash-default-error"
         />
       )}
 
@@ -263,29 +347,35 @@ export function DashboardPage({
           saving={save.isPending}
           saveError={save.error}
           onChange={setDraft}
-          onReset={() => setDraft(defaultLayout(available))}
+          onReset={() => {
+            reset.reset()
+            setConfirmReset(true)
+          }}
           onCancel={leaveEdit}
           onSave={saveLayout}
         />
       )}
 
-      {!shown ? (
-        !contextError && <GridSkeleton />
-      ) : visible.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted-foreground" data-testid="dash-empty">
-          {t('所有卡片都隐藏了。点「自定义」把需要的卡片打开。')}
-        </p>
-      ) : (
-        <>
-          {workItems.length > 0 && renderGrid(workItems, 'dash-grid')}
-          {systemItems.length > 0 && (
-            <section className="mt-1 flex flex-col gap-5" data-testid="dash-system" aria-labelledby={systemTitleId}>
-              <SystemHeader items={systemItems} titleId={systemTitleId} />
-              {renderGrid(systemItems, 'dash-grid-system')}
-            </section>
-          )}
-        </>
-      )}
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={t('恢复默认布局？')}
+        description={t('将删除你的工作台布局，以后自动跟随管理员发布的版本。其他偏好保持不变。')}
+        confirmText={t('恢复默认')}
+        pending={reset.isPending}
+        blocked={!canEdit}
+        error={reset.error?.message}
+        onConfirm={() =>
+          reset.mutate(undefined, {
+            onSuccess: () => {
+              setConfirmReset(false)
+              leaveEdit()
+            },
+          })
+        }
+      />
+
+      {shown ? renderCards(shown) : !contextError && <GridSkeleton />}
 
       {/* 开在 URL 上 → 抽屉 portal 挂进本 tab 的根节点（reader-sheet / instance-sheet 的注释） */}
       <NoticeReaderSheet

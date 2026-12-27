@@ -61,7 +61,8 @@ export function useTabActions() {
        * 切去不打后端」，那个理由仍然成立。
        */
       reload: (key: string) => {
-        void qc.invalidateQueries({ refetchType: 'active' })
+        // 工作台重挂后会先复核授权。不能让旧页面的卡片在此之前抢先取数。
+        void qc.invalidateQueries({ refetchType: key === '/_auth/dashboard' ? 'none' : 'active' })
         s().reload(key)
       },
       openInNewWindow: (tab: Tab) => window.open(tab.href, '_blank', 'noopener,noreferrer'),

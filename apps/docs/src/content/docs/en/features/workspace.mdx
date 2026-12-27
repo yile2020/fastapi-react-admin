@@ -44,6 +44,16 @@ Make the dashboard your own, about three minutes:
 4. Sign in with the same account in another browser (or a private window): the layout is the same.
 5. Press ⌘K (Ctrl+K on Windows), type "user" and press Enter to jump to Users; press `?` for all shortcuts.
 
+## Publishing a default layout
+
+Under Dashboard in role management, grant staff accounts `sys:dashboard:edit` to edit the shared draft or `sys:dashboard:publish` to publish it. You can grant either permission independently. Upgrading leaves existing role assignments unchanged.
+
+1. Open **Manage default layout** on the dashboard. Pick cards and shortcuts, reorder cards within each group and adjust widths. **Use built-in layout** changes the current edit only.
+2. Select **Save draft**, then **Preview draft**. The preview uses your permissions and ignores your personal layout.
+3. A publisher reviews the saved draft, selects **Publish default layout** and confirms. If another window has already saved or published, a conflict appears. Keep a note of your changes before retrying, as retry reloads the shared draft.
+
+Until the first publication, the built-in layout applies. People without personal settings see the latest release when they next load the dashboard. People with saved layouts keep their visibility, order, widths and shortcuts even when an administrator adds an existing card to the default.
+
 ## Card display order
 
 When the dashboard opens, it decides which cards to show in this order:
@@ -52,7 +62,7 @@ When the dashboard opens, it decides which cards to show in this order:
 
 ## Cards and visibility
 
-| Card | Content | Who sees it | Default |
+| Card | Content | Who sees it | Built-in default |
 |---|---|---|---|
 | Waiting on me | Up to 6 items, tabs All / To approve / Returned to me / Draft | People with the approval center in their sidebar | 2/3 width, shown |
 | My requests | Progress bars for the last 3 requests; **Remind** after a day without movement | same | 1/3, shown |
@@ -74,7 +84,8 @@ Click **Custom** at the top right to enter edit mode (the URL gains `edit=true`,
 - Drag to reorder, or use the keyboard (space to pick up, arrow keys to move, space to drop); each group is ordered separately
 - Four widths: 1/3, 1/2, 2/3, Full
 - Choose which pages go in **Shortcuts**
-- **Restore defaults**
+- Hide every card and save to keep an empty dashboard. Choose **Custom** to add cards again.
+- Confirm **Restore defaults** to remove your dashboard override. Reloading on any device follows the current and future published defaults. Your theme, density and other preferences stay unchanged.
 
 The layout is stored per user on the server (table `sys_user_preference`, key `dashboard.layout`), the same in any browser on any computer. Compatibility rules keep upgrades from breaking it: unknown cards are ignored, new cards are appended at the end, and one bad field falls back for that field only; a layout that cannot be read at all shows a warning and the default layout. **If loading the layout fails**, an error is shown with the default layout and **editing is disabled** (otherwise saving would overwrite the real layout on the server); if saving fails, the error stays in the editor and the draft is kept.
 
@@ -138,7 +149,7 @@ Every 10 minutes, and whenever the browser tab regains focus (at most once a min
 
 ## Adding a dashboard card
 
-1. Add an entry to [`dashboard/cards/registry.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/pages/dashboard/cards/registry.ts): `id`, group, title, `available` (who sees it), default width, default visibility.
+1. Add an entry to [`dashboard/cards/registry.ts`](https://github.com/yile2020/fastapi-react-admin/blob/main/packages/platform/src/pages/dashboard/cards/registry.ts): `id`, group, title, `available` (who sees it), default width, default visibility. Register the same ID and group in the backend’s `CARD_GROUPS` in `app/admin/schema/dashboard_default.py`. Match the visibility rule in `service/dashboard_default_service.py` when filtering published layouts.
 2. Write the component under `cards/`, wrapped in `DashboardCard`.
 3. **Make `available` match the permission check of the endpoint it reads**, one endpoint per card; otherwise the card shows and the request gets a 403.
 4. Add strings to both locale files.

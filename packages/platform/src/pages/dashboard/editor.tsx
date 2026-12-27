@@ -44,6 +44,7 @@ import { QUICK_LINKS_MAX, chosenQuickLinks, moveItem, patchItem, type CardWidth,
  * 跨组拖过去也画不到那里 —— 干脆不让拖过组界
  */
 export function DashboardEditor({
+  global = false,
   layout,
   titleOf,
   groupOf,
@@ -56,6 +57,7 @@ export function DashboardEditor({
   onCancel,
   onSave,
 }: {
+  global?: boolean
   layout: DashboardLayout
   titleOf: (id: string) => string
   groupOf: (id: string) => 'work' | 'system'
@@ -83,44 +85,50 @@ export function DashboardEditor({
     { key: 'work' as const, label: t('我的工作') },
     { key: 'system' as const, label: t('系统运行') },
   ]
-    .map((g) => ({ ...g, items: layout.items.filter((i) => groupOf(i.id) === g.key) }))
+    .map((g) => ({
+      ...g,
+      items: layout.items.filter((i) => groupOf(i.id) === g.key),
+    }))
     .filter((g) => g.items.length > 0)
 
   return (
     <section
       className="flex flex-col gap-3 rounded-[14px] border border-primary/40 bg-muted/20 px-4 py-3"
       data-testid="dash-editor"
-      aria-label={t('自定义工作台')}
+      aria-label={global ? t('编辑默认布局') : t('自定义工作台')}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-bold">{t('自定义工作台')}</h2>
+        <h2 className="text-sm font-bold">{global ? t('编辑默认布局') : t('自定义工作台')}</h2>
         <span className="text-xs text-muted-foreground">
-          {t('拖动手柄调整顺序（键盘：空格拿起、方向键移动、空格放下）。下面的卡片按这里实时预览，保存后才生效。')}
+          {global
+            ? t('拖动手柄或用空格和方向键排序。保存草稿后可预览，发布后才会生效。')
+            : t('拖动手柄调整顺序（键盘：空格拿起、方向键移动、空格放下）。下面的卡片按这里实时预览，保存后才生效。')}
         </span>
       </div>
 
-      {groups.map((g) => (
-        <div key={g.key} className="flex flex-col gap-1.5">
-          {groups.length > 1 && <h3 className="text-xs font-semibold text-muted-foreground">{g.label}</h3>}
-          <SortableGroup
-            group={g.key}
-            items={g.items}
-            titleOf={titleOf}
-            widthOptions={widthOptions}
-            onMove={(from, to) => onChange(moveItem(layout, from, to))}
-            onPatch={(id, p) => onChange(patchItem(layout, id, p))}
+      <div inert={saving} className="flex flex-col gap-3">
+        {groups.map((g) => (
+          <div key={g.key} className="flex flex-col gap-1.5">
+            {groups.length > 1 && <h3 className="text-xs font-semibold text-muted-foreground">{g.label}</h3>}
+            <SortableGroup
+              group={g.key}
+              items={g.items}
+              titleOf={titleOf}
+              widthOptions={widthOptions}
+              onMove={(from, to) => onChange(moveItem(layout, from, to))}
+              onPatch={(id, p) => onChange(patchItem(layout, id, p))}
+            />
+          </div>
+        ))}
+
+        {layout.items.some((i) => i.id === 'quick-links') && (
+          <QuickLinksPicker
+            pages={pages}
+            value={layout.quickLinks}
+            onChange={(quickLinks) => onChange({ ...layout, quickLinks })}
           />
-        </div>
-      ))}
-
-      {layout.items.some((i) => i.id === 'quick-links') && (
-        <QuickLinksPicker
-          pages={pages}
-          value={layout.quickLinks}
-          onChange={(quickLinks) => onChange({ ...layout, quickLinks })}
-        />
-      )}
-
+        )}
+      </div>
       {Boolean(saveError) && (
         <QueryError error={saveError} title={t('保存失败，布局没有改动')} testId="dash-editor-save-error" />
       )}
@@ -128,7 +136,7 @@ export function DashboardEditor({
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" onClick={onReset} disabled={saving} data-testid="dash-editor-reset">
           <IconRotate className="size-4" />
-          {t('恢复默认')}
+          {global ? t('使用内置布局') : t('恢复默认')}
         </Button>
         <div className="ms-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={onCancel} disabled={saving} data-testid="dash-editor-cancel">
@@ -136,7 +144,7 @@ export function DashboardEditor({
           </Button>
           <Button size="sm" onClick={onSave} disabled={!canSave || saving} data-testid="dash-editor-save">
             {saving && <IconLoader2 className="size-4 animate-spin" />}
-            {t('保存')}
+            {global ? t('保存草稿') : t('保存')}
           </Button>
         </div>
       </div>

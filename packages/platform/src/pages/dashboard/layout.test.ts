@@ -6,6 +6,9 @@ import {
   QUICK_LINKS_STORED_MAX,
   chosenQuickLinks,
   defaultLayout,
+  defaultSnapshot,
+  mergeDefaultEdit,
+  resolveDashboard,
   moveItem,
   patchItem,
   resolveLayout,
@@ -128,10 +131,28 @@ describe('工作台布局：存回去的那一份', () => {
     const previous = { v: 1, cards: [{ id: 'secret', visible: false, width: 'full' }, { id: 'a', visible: true, width: 'full' }] }
     const { layout } = resolveLayout(previous, AVAILABLE)
     const stored = toStoredLayout(patchItem(layout, 'a', { width: 'half' }), previous)
-    expect(stored.cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'secret'])
+    expect(stored.cards.map((c) => c.id)).toEqual(['secret', 'a', 'b', 'c'])
     expect(stored.cards.find((c) => c.id === 'secret')).toEqual({ id: 'secret', visible: false, width: 'full' })
     // 往返一遍：带回去的那张在「能用」之前照样被忽略
     expect(ids(resolveLayout(stored, AVAILABLE))).toEqual(['a', 'b', 'c'])
+  })
+
+  it('重排并隐藏可用卡片时保留受限卡片的位置和属性，忽略重复项并补齐新增卡片', () => {
+    const visits = { id: 'visits', visible: true, width: 'half' }
+    const previous = { cards: [
+      { id: 'a', visible: true, width: 'full' },
+      visits,
+      { id: 'b', visible: true, width: 'half' },
+      { ...visits, width: 'full' },
+    ] }
+    const { layout } = resolveLayout(previous, AVAILABLE)
+    const edited = patchItem(moveItem(layout, 'b', 'a'), 'a', { visible: false })
+    expect(toStoredLayout(edited, previous).cards).toEqual([
+      { id: 'b', visible: true, width: 'half' },
+      visits,
+      { id: 'a', visible: false, width: 'full' },
+      { id: 'c', visible: false, width: 'half' },
+    ])
   })
 
   it('形状不全的旧项不带回去（带回去也读不出原样）', () => {
@@ -178,5 +199,58 @@ describe('chosenQuickLinks（编辑器里勾着的常用入口）', () => {
 
   it('没挑过时是默认的前几个', () => {
     expect(chosenQuickLinks(null, visible)).toEqual(visible.slice(0, QUICK_LINKS_DEFAULT))
+  })
+})
+
+describe('全局默认布局与旧快照（#565）', () => {
+  const published = { cards: [{ id: 'c', visible: true, width: 'full' }, { id: 'a', visible: false }], quickLinks: ['/admin'] }
+
+  it('没有记录跟随发布，坏记录提示后用发布版，未发布用内置', () => {
+    expect(resolveDashboard(null, null, AVAILABLE).layout).toEqual(defaultLayout(AVAILABLE))
+    expect(ids(resolveDashboard(null, published, AVAILABLE))).toEqual(['c', 'a', 'b'])
+    expect(resolveDashboard('broken', published, AVAILABLE)).toEqual({
+      layout: resolveLayout(published, AVAILABLE).layout, unreadable: true,
+    })
+  })
+
+  it('旧快照没有的卡片按代码默认补在最后，不按管理员设置合并', () => {
+    const old = { cards: [{ id: 'gone' }, { id: 'b', visible: true, width: 'third' }] }
+    const result = resolveDashboard(old, published, AVAILABLE)
+    expect(result).toEqual(resolveLayout(old, AVAILABLE))
+    expect(result.layout.items[2]?.visible).toBe(false)
+    expect(result.layout.quickLinks).toBeNull()
+    expect(resolveDashboard({ cards: [] }, published, AVAILABLE).layout).toEqual(defaultLayout(AVAILABLE))
+  })
+
+  it('明确全隐藏、权限过滤后零可见卡片都不回退', () => {
+    const empty = { cards: AVAILABLE.map(({ id }) => ({ id, visible: false })), quickLinks: [] }
+    const result = resolveDashboard(empty, published, AVAILABLE)
+    expect(result.layout.items.some((c) => c.visible)).toBe(false)
+    expect(result.layout.quickLinks).toEqual([])
+    expect(resolveDashboard(null, empty, AVAILABLE).layout).toEqual(result.layout)
+    const onlyRestricted = { cards: empty.cards.map((c) => ({ ...c, visible: c.id === 'b' })) }
+    expect(resolveDashboard(onlyRestricted, published, AVAILABLE.filter((c) => c.id !== 'b')).layout.items.some((c) => c.visible)).toBe(false)
+  })
+
+  it('共享草稿按原修订补齐授权项，保留排序与手动修改，移除失权项，撤销后与基准一致', () => {
+    const source = { cards: [{ id: 'a' }, { id: 'b', width: 'third', visible: false }, { id: 'c' }] }
+    const baseline = resolveLayout(source, AVAILABLE).layout
+    const initial = resolveLayout(source, AVAILABLE.filter((c) => c.id !== 'b')).layout
+    const edited = patchItem(moveItem(initial, 'c', 'a'), 'a', { visible: false })
+    const merged = mergeDefaultEdit(edited, baseline)
+    expect(merged.items).toEqual([edited.items[0], { id: 'b', width: 'third', visible: false }, edited.items[1]])
+    expect(mergeDefaultEdit(merged, baseline)).toEqual(merged)
+    expect(mergeDefaultEdit(merged, initial)).toEqual(edited)
+    const undone = patchItem(moveItem(edited, 'a', 'c'), 'a', { visible: true })
+    expect(sameLayout(mergeDefaultEdit(undone, baseline), baseline)).toBe(true)
+  })
+
+  it('受限编辑者排序保留不可用卡片的位置和宽度，去掉退役标识', () => {
+    const registry = AVAILABLE.map((c) => ({ ...c, group: 'work' as const }))
+    const previous = { cards: [{ id: 'a' }, { id: 'gone' }, { id: 'b', width: 'third', visible: false }, { id: 'c' }] }
+    const shown = resolveLayout(previous, AVAILABLE.filter((c) => c.id !== 'b')).layout
+    const saved = defaultSnapshot(moveItem(shown, 'c', 'a'), previous, registry)
+    expect(saved.cards.map((c) => c.id)).toEqual(['c', 'b', 'a'])
+    expect(saved.cards[1]).toEqual({ id: 'b', group: 'work', width: 'third', visible: false })
   })
 })

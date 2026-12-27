@@ -168,6 +168,8 @@ VALUES
 (2049629108253622331, N'查询', 'QuerySysConfig', NULL, 11, NULL, 2, 'sys:config:list', 1, 0, '', NULL, 2049629108245233667, '2026-08-26 00:00:00', NULL),
 (2049629108253622332, N'查询', 'QuerySysDataRule', NULL, 6, NULL, 2, 'data:rule:list', 1, 0, '', NULL, 2049629108249427969, '2026-08-26 00:00:00', NULL),
 (2049629108253622333, N'查询', 'QuerySysMenu', NULL, 4, NULL, 2, 'sys:menu:list', 1, 0, '', NULL, 2049629108245233680, '2026-08-26 00:00:00', NULL),
+(2056556500000000001, N'编辑工作台默认布局', 'EditDashboardDefault', NULL, 1, NULL, 2, 'sys:dashboard:edit', 1, 0, '', NULL, 2049629108245233664, '2026-12-27 00:00:00', NULL),
+(2056556500000000002, N'发布工作台默认布局', 'PublishDashboardDefault', NULL, 2, NULL, 2, 'sys:dashboard:publish', 1, 0, '', NULL, 2049629108245233664, '2026-12-27 00:00:00', NULL),
 (2049629108253622334, N'查询', 'QueryLoginLog', NULL, 2, NULL, 2, 'log:login:list', 1, 0, '', NULL, 2049629108249427984, '2026-08-26 00:00:00', NULL),
 (2049629108253622335, N'查询', 'QueryOperaLog', NULL, 3, NULL, 2, 'log:opera:list', 1, 0, '', NULL, 2049629108249427987, '2026-08-26 00:00:00', NULL),
 (2049629108253622336, N'查询', 'QuerySysRole', NULL, 4, NULL, 2, 'sys:role:list', 1, 0, '', NULL, 2049629108245233674, '2026-08-30 00:00:00', NULL),

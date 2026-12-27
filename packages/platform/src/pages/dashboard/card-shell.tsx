@@ -4,6 +4,8 @@ import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 import { cn } from '@admin/ui/lib/utils'
 
+import { isAccessDenied } from './api'
+
 /**
  * 工作台卡片的**外壳** —— 全部卡片共用这一份（#202）：标题行、动作区、加载 / 错误 / 空态。
  *
@@ -60,6 +62,8 @@ export function DashboardCard({
   children?: React.ReactNode
 }) {
   const titleId = React.useId()
+  // 权限错误时标题区的计数、动作和旧图表也不能保留。
+  if (isAccessDenied(error)) return null
   const failed = Boolean(error)
   const showBody = !failed || hasData
   const tile = variant === 'tile'
