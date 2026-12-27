@@ -9,7 +9,9 @@ export function copyPeerAssets(mode, peer, dist) {
   const target = root ? join(dist, 'fastapi-react-admin') : dist
   const index = root ? 'pagefind' : 'pagefind-root'
   for (const dir of ['_astro', index]) copyDirectory(join(peer, dir), join(target, dir))
-  if (root) copyTree(join(peer, 'favicon.svg'), join(target, 'favicon.svg'))
+  if (root) {
+    for (const file of ['favicon.svg', 'og.png']) copyTree(join(peer, file), join(target, file))
+  }
 }
 
 function copyTree(source, target) {

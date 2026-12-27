@@ -230,11 +230,17 @@ Source: [`apps/web/e2e/AGENTS.md`](https://github.com/yile2020/fastapi-react-adm
 
 **Symptom**: Docs build fails with `Node.js v22.23.3 is not supported by Astro!`
 
-**Cause**: the docs site (`apps/docs`) is locked to Astro 7.3.x. `astro@7.4.4` needs Node ≥ 22.23.4, while the repository's `engines` field says ≥ 22.13. If the dependency was bumped to 7.4 (for example by `pnpm update`), older Node 22 releases fail with this message. `pnpm build` builds the docs site through turbo, so the whole-repo build fails as well.
+**Cause**: the docs site locks Astro to `7.4.12`, which requires Node `>=22.23.4`. The repository-wide minimum of Node 22.13 does not cover the docs build. The root `pnpm build` also builds the docs.
 
-**Fix**: go back to the version in the lockfile (`pnpm install --frozen-lockfile`) or upgrade Node to 22.23.4 or later. Upgrading Astro for real means deciding on the `engines` field in the root `package.json` and the Node version in CI first.
+**Fix**: first switch to Node 22.23.4 or later. Then verify Node, install the locked dependencies, and rebuild the docs from the repository root.
 
-Source: [`apps/docs/AGENTS.md`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/docs/AGENTS.md)
+```bash
+node --version
+pnpm install --frozen-lockfile --filter @admin/docs
+pnpm --filter @admin/docs build
+```
+
+See [Astro build Node requirements](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/docs/AGENTS.md#astro-构建所需的-node-版本).
 
 ## Deployment and operations
 
