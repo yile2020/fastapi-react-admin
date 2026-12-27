@@ -11,6 +11,7 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
+import { tokenStore } from '../../api-client/token-store'
 import { usePerm } from '../../auth/use-perm'
 import { useSaveUserPreference, userPreferenceQuery } from '../../auth/user-preferences'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
@@ -23,12 +24,12 @@ import { NoticeReaderSheet } from '../notice/reader-sheet'
 import { InstanceSheet } from '../workflow/instance-sheet'
 import { workflowKeys } from '../workflow/api'
 import { useDashboardAccess } from './access'
-import { attentionQuery, deskTodoQuery, servicesQuery, visitsQuery } from './api'
+import { attentionQuery, deskTodoQuery, isAccessDenied, servicesQuery, visitsQuery } from './api'
 import { todoCounts } from './card-rules'
 import { flattenPages } from './cards/quick-links'
 import { DASHBOARD_CARDS } from './cards/registry'
 import type { CardContext, CardProps, DashboardCardDef, TodoTab } from './cards/types'
-import { DefaultManager } from './default-manager'
+import { DefaultManager, type DefaultEdit } from './default-manager'
 import { publishedQuery, useResetDashboard } from './defaults'
 import { DashboardEditor } from './editor'
 import {
@@ -97,6 +98,13 @@ export function DashboardPage({
   const canPublish = Boolean(isSuperuser || (me.data?.is_staff && can('sys:dashboard:publish')))
   const canManage = canEditDefault || canPublish
   const managing = Boolean(search.manage && canManage && ctxReady)
+  // 页签切回时管理器会在复核期间卸载。把未保存内容和编辑起点一起留在当前页签，不能随新查询换版。
+  const session = React.useSyncExternalStore(tokenStore.subscribeIdentity, tokenStore.getSessionUuid)
+  const [defaultEdit, setDefaultEdit] = React.useState<DefaultEdit | null>(null)
+  const discardEdit =
+    search.manage !== 'edit' || (ctxReady && !canEditDefault) || isAccessDenied(contextError)
+  if (defaultEdit && (discardEdit || defaultEdit.session !== session)) setDefaultEdit(null)
+
   const pref = useQuery({
     ...userPreferenceQuery(LAYOUT_PREF_KEY),
     enabled: !managing,
@@ -241,6 +249,9 @@ export function DashboardPage({
         <PageHeader title={t('仪表盘')} description={t('管理默认布局')} />
         <DefaultManager
           key={search.manage}
+          local={defaultEdit}
+          setLocal={setDefaultEdit}
+          session={session}
           available={available}
           preview={search.manage === 'preview' || !canEditDefault}
           canEdit={canEditDefault}

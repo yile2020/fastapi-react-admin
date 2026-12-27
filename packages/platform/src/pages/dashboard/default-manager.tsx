@@ -9,13 +9,19 @@ import { toast } from '@admin/ui/components/toast'
 
 import { api } from '../../api-client/client'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
+import { isAccessDenied } from './api'
 import { DASHBOARD_CARDS } from './cards/registry'
 import type { DashboardCardDef } from './cards/types'
 import { DASHBOARD_BASE, publishedQuery, type Draft } from './defaults'
 import { DashboardEditor } from './editor'
 import { defaultLayout, defaultSnapshot, resolveLayout, sameLayout, type DashboardLayout } from './layout'
 
+export type DefaultEdit = { session: string | null; base: Draft; layout: DashboardLayout }
+
 type Props = Pick<React.ComponentProps<typeof DashboardEditor>, 'titleOf' | 'groupOf' | 'pages'> & {
+  local: DefaultEdit | null
+  setLocal: (edit: DefaultEdit | null) => void
+  session: string | null
   available: DashboardCardDef[]
   preview: boolean
   canEdit: boolean
@@ -24,24 +30,33 @@ type Props = Pick<React.ComponentProps<typeof DashboardEditor>, 'titleOf' | 'gro
   renderCards: (layout: DashboardLayout) => React.ReactNode
 }
 
-export function DefaultManager({ available, preview, canEdit, canPublish, changeMode, renderCards, ...editor }: Props) {
+export function DefaultManager({
+  local,
+  setLocal,
+  session,
+  available,
+  preview,
+  canEdit,
+  canPublish,
+  changeMode,
+  renderCards,
+  ...editor
+}: Props) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   // 每次进入管理或预览都重新鉴权。编辑中的版本只随显式保存、发布或刷新前进。
-  const queryKey = ['dashboard-draft', preview]
+  const queryKey = ['dashboard-draft', session, preview]
   const source = useQuery({
     queryKey,
     queryFn: () => api.GET<Draft>(DASHBOARD_BASE + '/draft'),
     gcTime: 0,
     staleTime: Infinity,
+    refetchOnMount: 'always',
     retry: false,
   })
-  const [local, setLocal] = React.useState<{
-    base: Draft
-    layout: DashboardLayout
-  } | null>(null)
   const [confirm, setConfirm] = React.useState(false)
-  const base = local?.base ?? source.data
+  // 重新进入时必须等受保护的草稿接口也成功，拒绝访问后不能继续展示上一次的内容。
+  const base = source.isSuccess && !source.isFetching ? local?.base ?? source.data : undefined
   const baseline = resolveLayout(base?.layout, available).layout
   const allowed = new Set(available.map((card) => card.id))
   const shown = local ? { ...local.layout, items: local.layout.items.filter((item) => allowed.has(item.id)) } : baseline
@@ -57,6 +72,9 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
             },
           }),
     meta: { suppressErrorToast: true },
+    onError: (error) => {
+      if (isAccessDenied(error)) setLocal(null)
+    },
     onSuccess: async (saved, { action }) => {
       qc.setQueryData(queryKey, saved)
       setLocal(null)
@@ -67,10 +85,14 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
       } else toast.success(t('草稿已保存'))
     },
   })
+  React.useEffect(() => {
+    if (isAccessDenied(source.error)) setLocal(null)
+  }, [source.error, setLocal])
+  const denied = isAccessDenied(write.error)
   const busy = write.isPending || source.isFetching
   const reload = () => {
+    if (write.error) setLocal(null)
     write.reset()
-    setLocal(null)
     void source.refetch()
   }
   return (
@@ -98,7 +120,7 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
               variant="outline"
               size="sm"
               data-testid="dash-preview"
-              disabled={busy || !base?.layout || dirty}
+              disabled={busy || denied || !base?.layout || dirty}
               onClick={() => changeMode('preview')}
             >
               {t('预览草稿')}
@@ -108,7 +130,7 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
             <Button
               size="sm"
               data-testid="dash-publish"
-              disabled={busy || !base?.layout || dirty || !!source.error}
+              disabled={busy || denied || !base?.layout || dirty || !!source.error}
               onClick={() => setConfirm(true)}
             >
               {t('发布默认布局')}
@@ -124,8 +146,8 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
           testId="dash-draft-error"
         />
       )}
-      {!base ? (
-        !source.error && <Skeleton className="h-80" />
+      {!base || denied ? (
+        !source.error && !write.error && <Skeleton className="h-80" />
       ) : (
         <>
           {!preview && canEdit && (
@@ -136,8 +158,8 @@ export function DefaultManager({ available, preview, canEdit, canPublish, change
               canSave={!source.error && (dirty || !base.layout)}
               saving={busy}
               saveError={null}
-              onChange={(layout) => setLocal({ base, layout })}
-              onReset={() => setLocal({ base, layout: defaultLayout(available) })}
+              onChange={(layout) => setLocal({ session, base, layout })}
+              onReset={() => setLocal({ session, base, layout: defaultLayout(available) })}
               onCancel={() => changeMode()}
               onSave={() => write.mutate({ action: 'save', revision: base.revision })}
             />

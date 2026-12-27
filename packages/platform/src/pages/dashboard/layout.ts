@@ -132,24 +132,26 @@ function readQuickLinks(raw: unknown): string[] | null {
   return out
 }
 
-/**
- * 要存回服务端的那一份。
- *
- * 🔴 **存的里面「现在不能用」的卡片原样带回去**，排在后面：权限临时被收走（或者另一台设备上是更新的版本、
- * 多认识一张卡片）的时候保存一次，那张卡片的设置不能跟着丢 —— 权限还回来时它应该还在原来的样子，
- * 而不是退回默认值排到最后。渲染时它们照样被 `resolveLayout` 忽略
- */
+/** 按旧卡片 id 识别可编辑的位置，依次填入编辑后的顺序。暂不可用的卡片留在原位。 */
 export function toStoredLayout(layout: DashboardLayout, previous: unknown): StoredLayout {
-  const cards: LayoutItem[] = layout.items.map((i) => ({ id: i.id, visible: i.visible, width: i.width }))
-  const kept = new Set(cards.map((c) => c.id))
+  const edited = layout.items.map(({ id, visible, width }) => ({ id, visible, width }))
+  const editable = new Set(edited.map((item) => item.id))
+  const seen = new Set<string>()
+  const cards: LayoutItem[] = []
+  let next = 0
   if (isRecord(previous) && Array.isArray(previous.cards)) {
     for (const raw of previous.cards) {
       const item = readItem(raw)
-      if (!item || kept.has(item.id) || item.visible === undefined || item.width === undefined) continue
-      kept.add(item.id)
-      cards.push({ id: item.id, visible: item.visible, width: item.width })
+      if (!item || seen.has(item.id)) continue
+      if (editable.has(item.id)) {
+        cards.push(edited[next++]!)
+      } else if (item.visible !== undefined && item.width !== undefined) {
+        cards.push({ id: item.id, visible: item.visible, width: item.width })
+      } else continue
+      seen.add(item.id)
     }
   }
+  cards.push(...edited.slice(next))
   const stored: StoredLayout = { v: 1, cards }
   if (layout.quickLinks) stored.quickLinks = layout.quickLinks.slice(0, QUICK_LINKS_STORED_MAX)
   return stored

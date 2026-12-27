@@ -130,10 +130,28 @@ describe('工作台布局：存回去的那一份', () => {
     const previous = { v: 1, cards: [{ id: 'secret', visible: false, width: 'full' }, { id: 'a', visible: true, width: 'full' }] }
     const { layout } = resolveLayout(previous, AVAILABLE)
     const stored = toStoredLayout(patchItem(layout, 'a', { width: 'half' }), previous)
-    expect(stored.cards.map((c) => c.id)).toEqual(['a', 'b', 'c', 'secret'])
+    expect(stored.cards.map((c) => c.id)).toEqual(['secret', 'a', 'b', 'c'])
     expect(stored.cards.find((c) => c.id === 'secret')).toEqual({ id: 'secret', visible: false, width: 'full' })
     // 往返一遍：带回去的那张在「能用」之前照样被忽略
     expect(ids(resolveLayout(stored, AVAILABLE))).toEqual(['a', 'b', 'c'])
+  })
+
+  it('重排并隐藏可用卡片时保留受限卡片的位置和属性，忽略重复项并补齐新增卡片', () => {
+    const visits = { id: 'visits', visible: true, width: 'half' }
+    const previous = { cards: [
+      { id: 'a', visible: true, width: 'full' },
+      visits,
+      { id: 'b', visible: true, width: 'half' },
+      { ...visits, width: 'full' },
+    ] }
+    const { layout } = resolveLayout(previous, AVAILABLE)
+    const edited = patchItem(moveItem(layout, 'b', 'a'), 'a', { visible: false })
+    expect(toStoredLayout(edited, previous).cards).toEqual([
+      { id: 'b', visible: true, width: 'half' },
+      visits,
+      { id: 'a', visible: false, width: 'full' },
+      { id: 'c', visible: false, width: 'half' },
+    ])
   })
 
   it('形状不全的旧项不带回去（带回去也读不出原样）', () => {
