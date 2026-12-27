@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  IconArrowsSplit2, IconCopy, IconGitBranch, IconPlus, IconSend, IconUserCheck, IconX,
+  IconGripVertical, IconLock, IconArrowsSplit2, IconCopy, IconGitBranch, IconPlus, IconSend, IconUserCheck, IconX,
 } from '@tabler/icons-react'
 
 import { Button } from '@admin/ui/components/button'
@@ -24,6 +24,7 @@ import type { AssigneeRule, Branch, Cond, FlowModel, FlowNode, FormSchema } from
  */
 type Ctx = {
   editable: boolean
+  drag?: { id: string; target?: string; by?: number }
   target?: string | null
   form?: FormSchema
   selected?: string | null
@@ -75,6 +76,7 @@ function Pill({ tone, id, children }: { tone: 'start' | 'end'; id?: string; chil
         ctx.target === (id ?? '$end') && 'ring-4 ring-emerald-500/40',
         clickable && ctx.selected === id && 'ring-3 ring-primary/30'
       )}
+      data-fixed={ctx.editable || undefined}
       data-flow-id={id ?? '$end'}
       data-testid={tone === 'start' ? 'flow-start' : 'flow-end'}
     >
@@ -95,10 +97,15 @@ function Chain({ node }: { node: FlowNode | null }) {
 
 /** 连线 + 插入按钮 */
 function Connector({ at, short }: { at: InsertAt; short?: boolean }) {
-  const { editable, onInsert } = React.useContext(FlowCtx)
+  const { editable, onInsert, drag } = React.useContext(FlowCtx)
+  const key = 'after' in at ? at.after : `${at.cond}:${at.branch}`
+  const landing = drag && !drag.id.includes(':') && drag.target === key
   const { t } = useTranslation()
   return (
-    <div className={cn('relative flex flex-col items-center', short ? 'h-6' : 'h-12')}>
+    <div data-flow-drop={editable ? key : undefined} data-landing={landing || undefined}
+      className={cn('relative flex flex-col items-center', editable && 'w-40', short ? 'h-6' : 'h-12',
+        landing && 'rounded-lg bg-primary/10')}>
+      {landing && <div className="absolute top-1/2 h-0.5 w-full bg-primary" />}
       <div className="h-full w-px bg-border" />
       {editable && onInsert && (
         <DropdownMenu>
@@ -107,7 +114,9 @@ function Connector({ at, short }: { at: InsertAt; short?: boolean }) {
               <Button
                 variant="outline"
                 size="icon"
-                className="absolute top-1/2 size-6 -translate-y-1/2 rounded-full bg-background shadow-xs"
+                className={cn('absolute top-1/2 size-6 -translate-y-1/2 rounded-full bg-background shadow-xs',
+                  drag && !drag.id.includes(':') && 'border-primary/60 text-primary',
+                  landing && 'border-primary bg-primary text-primary-foreground')}
                 aria-label={t('添加节点')}
                 data-testid={'after' in at ? `flow-add-after-${at.after}` : `flow-add-in-${at.branch}`}
               />
@@ -177,12 +186,14 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
       className={cn(
         ctx.target === node.id && 'ring-4 ring-emerald-500/40',
         'group relative w-64 overflow-hidden rounded-xl border bg-card text-start shadow-sm transition-shadow',
-        ctx.editable && 'cursor-pointer hover:shadow-md',
-        ctx.selected === node.id && 'border-primary ring-3 ring-primary/20',
+        ctx.editable && 'cursor-grab outline-none hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring',
+        ctx.drag?.id === node.id && 'opacity-50',
+        ctx.selected === node.id && 'border-primary bg-primary/5',
         ctx.issues?.has(node.id) && 'border-destructive ring-3 ring-destructive/20',
         !ctx.editable && ctx.state && !state && 'opacity-50',
         state && STATE_RING[state]
       )}
+      title={ctx.editable ? t('拖到连线上的加号插入节点') : undefined}
       data-flow-id={node.id}
       data-testid={`flow-node-${node.id}`}
       data-state={state}
@@ -193,6 +204,7 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
           isApproval ? 'text-foreground' : 'text-sky-700 dark:text-sky-300'
         )}
       >
+        {ctx.editable && <IconGripVertical className="-ms-1 size-3.5 shrink-0 text-muted-foreground" />}
         {isApproval ? <IconUserCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
         <span className="truncate">{node.name}</span>
         <span className="ms-auto shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
@@ -287,7 +299,10 @@ function BranchColumn({
   const taken = ctx.state?.[`branch:${branch.id}`] === 'taken'
   const selectKey = `${cond.id}:${branch.id}`
   return (
-    <div className="relative flex flex-col items-center px-6">
+    <div className={cn('relative flex flex-col items-center px-6', ctx.drag?.id === selectKey && 'opacity-50')}>
+      {ctx.drag?.by && ctx.drag.target === selectKey && (
+        <div data-landing="true" className={cn('absolute inset-y-4 w-1 rounded-full bg-primary', ctx.drag.by < 0 ? 'left-2' : 'right-2')} />
+      )}
       {/* 分叉和汇合的横线：首列只画右半、末列只画左半，拼出「凹」形。
           画真的线而不是用背景色盖掉一半 —— 画布是点阵底，盖上去会留一道白条 */}
       <div aria-hidden className="absolute top-0 h-px bg-border" style={{ left: first ? '50%' : 0, right: last ? '50%' : 0 }} />
@@ -300,19 +315,25 @@ function BranchColumn({
         onKeyDown={(e) => e.key === 'Enter' && ctx.onSelect?.(selectKey)}
         className={cn(
           'group w-60 rounded-xl border bg-card px-3.5 py-2.5 text-start shadow-sm',
-          ctx.editable && 'cursor-pointer hover:border-emerald-500/60',
+          ctx.editable && 'outline-none hover:border-emerald-500/60 focus-visible:ring-2 focus-visible:ring-ring',
+          ctx.editable && (branch.default ? 'cursor-pointer' : 'cursor-grab'),
+          ctx.drag?.by && ctx.drag.target === selectKey && 'border-primary bg-primary/10',
           ctx.target === cond.id && 'ring-4 ring-emerald-500/40',
-          ctx.selected === selectKey && 'border-emerald-500 ring-3 ring-emerald-500/20',
+          ctx.selected === selectKey && 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950',
           ctx.issues?.has(cond.id) && 'border-destructive',
           taken && 'border-emerald-500 ring-3 ring-emerald-500/20',
           !ctx.editable && ctx.state && !taken && 'opacity-50'
         )}
+        title={ctx.editable ? (branch.default ? t('默认分支固定在最后') : t('拖到同组条件卡上调整优先级')) : undefined}
+        data-fixed={ctx.editable && branch.default || undefined}
+        data-flow-branch={ctx.editable ? selectKey : undefined}
         data-flow-id={selectKey}
         data-testid={`flow-branch-${branch.id}`}
       >
         <div className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          {ctx.editable && (branch.default ? <IconLock className="size-3.5 shrink-0" /> : <IconGripVertical className="size-3.5 shrink-0" />)}
           <span className="truncate">{branch.name}</span>
-          {!branch.default && <span className="ms-auto text-muted-foreground">{t('优先级 {{n}}', { n: index + 1 })}</span>}
+          {!branch.default && <span className="ms-auto shrink-0 text-muted-foreground">{t('优先级 {{n}}', { n: index + 1 })}</span>}
           {ctx.editable && !branch.default && cond.branches.length > 2 && (
             <button
               type="button"

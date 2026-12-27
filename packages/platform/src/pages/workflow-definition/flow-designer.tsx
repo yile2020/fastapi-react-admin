@@ -20,7 +20,8 @@ import {
   moveBranch, newAction, type InsertKind, addBranch, blankNode, findNode, insertAfter, insertBranchHead, patchBranch, patchNode, removeBranch, removeNode,
 } from '../workflow/flow-edit'
 import { BusinessEditor } from './business-editor'
-import { nodeList } from './route-preview'
+import { FlowDirectory } from './flow-directory'
+import { useFlowDrag } from './use-flow-drag'
 import { FlowView, type InsertAt } from '../workflow/flow-view'
 import { DeptSelect, UserSelect } from '../workflow/pickers'
 
@@ -69,19 +70,26 @@ export function FlowDesigner({
 
   const canvas = React.useRef<HTMLDivElement>(null)
   const [target, setTarget] = React.useState<string | null>(null)
-  const outline = nodeList(model)
-  const selectedNode = outline.find(n => n.id === selected)
+  const selectedNode = selected ? findNode(model, selected) : null
   const focus = selectedNode?.type === 'condition' ? `${selectedNode.id}:${selectedNode.branches[0]?.id}` : selected
   const center = React.useCallback(() => {
     const area = canvas.current
     if (!area) return
-    const item = Array.from(area.querySelectorAll<HTMLElement>('[data-flow-id]')).find(el => el.dataset.flowId === (focus ?? model.root.id))
+    const item = Array.from(area.querySelectorAll<HTMLElement>('[data-flow-id]')).find(el => el.dataset.flowId === focus)
+      ?? area.querySelector<HTMLElement>('[data-testid=flow-start]')
     if (!item) return
     const frame = area.getBoundingClientRect()
     const rect = item.getBoundingClientRect()
-    area.scrollBy(rect.left + rect.width / 2 - frame.left - frame.width / 2, rect.top + rect.height / 2 - frame.top - frame.height / 2)
+    const top = item.dataset.flowId === model.root.id ? 74 : frame.height * 0.4
+    area.scrollBy(rect.left + rect.width / 2 - frame.left - frame.width / 2, rect.top + rect.height / 2 - frame.top - top)
   }, [focus, model.root.id])
-  React.useLayoutEffect(center, [center, zoom])
+  const [locate, relocate] = React.useReducer(n => n + 1, 0)
+  React.useLayoutEffect(center, [center, zoom, locate])
+  const { drag, start } = useFlowDrag(model, (m, id) => {
+    onChange(m)
+    onSelect(id)
+    relocate()
+  })
   const isStart = focus === model.root.id
   const [condId, branchId] = focus?.includes(':') ? focus.split(':') : [null, null]
   const node = selected && !condId ? findNode(model, selected) : null
@@ -89,52 +97,49 @@ export function FlowDesigner({
   const branch = cond?.type === 'condition' ? cond.branches.find((b) => b.id === branchId) : undefined
 
   return (
-    <div className="grid min-h-[36rem] gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid min-h-[36rem] grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="relative overflow-hidden rounded-xl border bg-muted/40">
-        <select className="absolute start-3 top-3 z-20 h-8 max-w-[44%] rounded-lg border bg-card px-2 text-xs shadow-xs"
-          aria-label={t('节点目录')} value={condId ?? selected ?? ''} onChange={e => onSelect(e.target.value)}>
-          <option value="" disabled>{t('节点目录')}</option>
-          {outline.map(n => <option key={n.id} value={n.id}>{n.type === 'start' ? t('发起人') : n.name}</option>)}
-        </select>
+        <FlowDirectory selected={focus} model={model} onSelect={onSelect} />
+        {drag && <div aria-hidden data-drag-label className="pointer-events-none absolute z-30 max-w-44 truncate rounded-md border border-primary/50 bg-card px-3 py-1.5 text-xs font-medium shadow-md"
+          style={{ left: 'var(--drag-x)', top: 'var(--drag-y)' }}>{drag.name}</div>}
+        {drag && <div role="status" className={cn(
+          'pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-[90%] -translate-x-1/2 rounded-lg px-3 py-2 text-xs font-medium shadow-md',
+          drag.invalid ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'
+        )}>{drag.text}</div>}
         <Button size="sm" className="absolute bottom-3 start-3 z-20" variant="outline" onClick={center}>{t('定位节点')}</Button>
         <ZoomBar zoom={zoom} onZoom={setZoom} />
         <div
-          className="h-full max-h-[calc(100svh-15rem)] min-h-[36rem] overflow-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px]"
+          className="h-full cursor-grab select-none [overflow-anchor:none] data-grabbing:cursor-grabbing data-grabbing:[&_*]:cursor-grabbing max-h-[calc(100svh-15rem)] min-h-[36rem] overflow-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px]"
           ref={canvas}
-          onPointerDown={e => {
-            if (!e.currentTarget.contains(e.target as Node) || e.button !== 0 || e.pointerType !== 'mouse' || (e.target as HTMLElement).closest('button, [role=button]')) return
-            e.currentTarget.setPointerCapture(e.pointerId)
-          }}
-          onPointerMove={e => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId) && e.pointerType === 'mouse') e.currentTarget.scrollBy(-e.movementX, -e.movementY)
-          }}
+          onPointerDown={start}
           data-testid="flow-canvas"
         >
-          <div style={{ zoom }} className="flex w-max min-w-full justify-center py-10">
-        <FlowView
-          model={model}
-          form={form}
-          editable
-          selected={focus}
-          target={target}
-          onSelect={onSelect}
-          onInsert={onInsert}
-          onRemove={(id) => {
-            onChange(removeNode(model, id))
-            if (selected?.startsWith(id)) onSelect(null)
-          }}
-          onAddBranch={id => {
-            const condition = findNode(model, id)
-            if (condition?.type === 'condition') onChange(addBranch(model, id, t('条件 {{n}}', { n: condition.branches.length })))
-          }}
-          onRemoveBranch={(c, b) => {
-            onChange(removeBranch(model, c, b))
-            if (selected === `${c}:${b}`) onSelect(null)
-          }}
-          issues={issueNodes}
-          userName={userName}
-          roleName={roleName}
-        />
+          <div style={{ zoom }} className="flex w-max justify-center px-[125vw] py-[160vh]">
+            <FlowView
+              model={model}
+              form={form}
+              editable
+              drag={drag}
+              selected={focus}
+              target={target}
+              onSelect={onSelect}
+              onInsert={onInsert}
+              onRemove={(id) => {
+                onChange(removeNode(model, id))
+                if (selected?.startsWith(id)) onSelect(null)
+              }}
+              onAddBranch={id => {
+                const condition = findNode(model, id)
+                if (condition?.type === 'condition') onChange(addBranch(model, id, t('条件 {{n}}', { n: condition.branches.length })))
+              }}
+              onRemoveBranch={(c, b) => {
+                onChange(removeBranch(model, c, b))
+                if (selected === `${c}:${b}`) onSelect(null)
+              }}
+              issues={issueNodes}
+              userName={userName}
+              roleName={roleName}
+            />
           </div>
         </div>
       </div>
@@ -165,11 +170,12 @@ export function FlowDesigner({
           <CcProps node={node} form={form} onChange={(p) => onChange(patchNode<CcNode>(model, node.id, p))} />
         ) : branch && cond?.type === 'condition' ? (
           <>
+          {branch.default && <p className="text-xs text-muted-foreground">{t('默认分支固定在最后')}</p>}
           {!branch.default && cond.branches.length > 2 && <div className="flex items-center gap-2">
             {([-1, 1] as const).map(by => {
               const adjacent = cond.branches[cond.branches.indexOf(branch) + by]
               return <Button key={by} variant="outline" size="sm" disabled={!adjacent || !!adjacent.default}
-                onClick={() => onChange(moveBranch(model, cond.id, branch.id, by))}>{by === -1 ? t('上移') : t('下移')}</Button>
+                onClick={() => { onChange(moveBranch(model, cond.id, branch.id, by)); relocate() }}>{by === -1 ? t('左移') : t('右移')}</Button>
             })}
           </div>}
           <BranchProps

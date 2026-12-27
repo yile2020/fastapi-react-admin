@@ -127,13 +127,13 @@ export function patchNode<T extends FlowNode>(model: FlowModel, id: string, patc
 }
 
 /** 兜底分支不参与优先级排序。 */
-export function moveBranch(model: FlowModel, condId: string, branchId: string, by: 1 | -1): FlowModel {
+export function moveBranch(model: FlowModel, condId: string, branchId: string, by: number): FlowModel {
   const m = structuredClone(model)
   const cond = findNode(m, condId)
   if (cond?.type !== 'condition') return model
   const list = cond.branches
   const index = list.findIndex(b => b.id === branchId)
-  if (index < 0 || list[index].default || !list[index + by] || list[index + by].default) return model
+  if (!Number.isInteger(by) || !by || index < 0 || list[index].default || !list[index + by] || list[index + by].default) return model
   const [item] = list.splice(index, 1)
   list.splice(index + by, 0, item)
   return m
