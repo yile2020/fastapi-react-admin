@@ -143,7 +143,7 @@ function AuthLayout() {
         <TabBar />
         {/* 这一层是 div 不是 main —— `SidebarInset` 自己渲染的就是 <main>，
             再嵌一个会出现两个 main 地标，读屏「跳到主内容」不知道该去哪个。
-            四边内边距统一在这里给，上下左右同一个 16px（页面级块一律不加 px-* / py-*，
+            四边内边距统一从账号的页面边距偏好读取（默认 8px，页面级块一律不加 px-* / py-*，
             见 CLAUDE.md；页面最外层走 `pages/_shared/page-shell.tsx`）。
             原来这里只给 px-4，上下由每页手抄 `py-4 md:py-6` —— 桌面上顶 24 / 左右 16，
             抄漏的页贴着标签条、抄成 py-3 的是 12（#209）。 */}
@@ -154,7 +154,7 @@ function AuthLayout() {
             10px 并让表格右边缘比页头短一截。理由见 globals.css 里那段。 */}
         <div
           data-slot="content-scroll"
-          className="flex flex-1 flex-col p-4 content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden"
+          className="flex flex-1 flex-col p-(--app-page-padding) content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden"
         >
           <TabOutlet registry={pageRegistry} escalate={isStaleAssetError} />
         </div>

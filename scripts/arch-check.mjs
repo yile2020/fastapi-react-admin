@@ -312,14 +312,14 @@ for (const dir of ['packages/platform/src', 'packages/ui/src', 'apps/web/src', '
   }
 }
 
-// ── 页面外壳：四边 16px 只有一个来源（#209） ──────────────────────────
+// ── 页面外壳：四边留白只有一个来源（#209、#575） ──────────────────────────
 //
-// 内容列（`routes/_auth.tsx` 的 `data-slot="content-scroll"`）给 `p-4`，
+// 内容列（`routes/_auth.tsx` 的 `data-slot="content-scroll"`）使用 `--app-page-padding`，
 // 页面最外层走 `pages/_shared/page-shell.tsx`，**页面自己不写上下 padding**。
 //
 // 原来三层外壳是每页手抄的，`py-4 md:py-6` 写在第三层 —— 抄漏一层的三页
 // （短信日志 / 投递记录 / AI 调用日志）查询区直接贴着标签条，另有五页抄成 `py-3`，
-// 全站三种顶距。少 16px 不会让任何测试变红，修过两次都只修了当时那一页。
+// 全站三种顶距。少一截留白不会让任何测试变红，修过两次都只修了当时那一页。
 //
 // 三条：
 // - `page-shell-handwritten` —— 页面里出现 `@container/main`：说明又在手抄外壳
@@ -458,7 +458,7 @@ for (const dir of ['packages/platform/src', 'packages/ui/src', 'apps/web/src', '
             'error',
             `${rel(file)}:${src.slice(0, at).split('\n').length}`,
             'page-root-padding',
-            `${page} 的根元素 <${name}> 带了 ${bad.join(' ')} —— 上下左右 16px 由外壳内容列统一给，页面不写（#209）`,
+            `${page} 的根元素 <${name}> 带了 ${bad.join(' ')} —— 上下左右留白由外壳内容列统一提供，页面不写（#209）`,
           )
         }
         // 第二层也查：`py-4 md:py-6` 历史上就写在里层 div 上

@@ -34,6 +34,8 @@ import {
   type ThemeColor,
   type ThemeMode,
 } from "../../shell/preferences"
+import { usePagePadding } from "../../shell/page-padding"
+import { PagePaddingSetting } from "./page-padding-setting"
 import type { SettingsPanel } from "./settings-shell"
 import {
   ColorSwatches,
@@ -46,11 +48,11 @@ import {
  * 界面偏好的面板集合。
  *
  * 放在「个人中心」下 —— 这些是**每个人自己的**界面口味，不是系统配置。
- * 所有项即时生效、即时持久化（localStorage `admin:prefs`），没有「保存」按钮：
+ * 所有项即时生效并保存在当前浏览器，其中页面边距按账号保存。没有「保存」按钮：
  * 偏好改完立刻看得到效果，再点一次保存是多余的一步。
  *
  * 只放**真的接通了的**开关。界面密度通过根节点令牌即时生效；布局模式（经典侧栏/嵌入式/浮动式）
- * 仍没有侧边栏变体支撑，所以「布局」这一节现在只有滚动方式和侧边栏子菜单展开方式两项。
+ * 仍没有侧边栏变体支撑。「布局」提供页面边距、滚动方式和侧边栏子菜单展开方式。
  *
  * ⚠️ 这里导出的是**面板描述数组**而不是一个完整组件：外壳（左侧竖导航 + 内容列封顶）
  * 由调用方 `profile/index.tsx` 统一持有，账号类面板和外观类面板要并进**同一条**导航。
@@ -244,6 +246,7 @@ export function usePreferencePanels(): SettingsPanel[] {
         icon: <IconLayout />,
         content: (
           <div className="flex flex-col gap-4">
+            <PagePaddingSetting />
             <SettingRow
               label={t("滚动方式")}
               description={t(
@@ -355,7 +358,10 @@ export function usePreferencePanels(): SettingsPanel[] {
               variant="outline"
               size="sm"
               data-testid="pref-reset"
-              onClick={() => reset()}
+              onClick={() => {
+                reset()
+                usePagePadding.getState().reset()
+              }}
             >
               <IconRotate2 className="size-4" />
               {t("恢复默认")}

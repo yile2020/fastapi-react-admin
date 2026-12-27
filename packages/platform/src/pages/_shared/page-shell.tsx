@@ -5,8 +5,8 @@ import { cn } from '@admin/ui/lib/utils'
 /**
  * 页面外壳：所有业务页最外面那几层 div，收在这一个地方（#209）。
  *
- * ⚠️ **这里不给上下 padding，页面里也不给。** 四边 16px 统一由外壳的内容列
- * （`apps/web/src/routes/_auth.tsx` 上 `data-slot="content-scroll"` 那层的 `p-4`）
+ * ⚠️ **这里不给上下 padding，页面里也不给。** 四边留白统一由外壳的内容列
+ * （`apps/web/src/routes/_auth.tsx` 上 `data-slot="content-scroll"` 那层的 `--app-page-padding`）
  * 一次给齐 —— 和「页面级块一律不加 `px-*`」是同一条纪律，补上了竖直方向。
  * 原来每页手抄 `py-4 md:py-6`（shadcn dashboard 模板带来的，那个模板没有标签条），
  * 抄漏的页查询区直接贴标签条、抄成 `py-3` 的又是 12px，全站三种顶距。
