@@ -69,3 +69,16 @@ export function moveCard(model: FlowModel, id: string, target: string): Drop {
   else holder.next = item
   return returnsValid(next) ? { model: next } : { reason: 'return' }
 }
+
+/** Click targets are a preview only. Recheck against the live tree when committing. */
+export function moveTargets(model: FlowModel, id: string) {
+  const targets = new Map<string, string>()
+  const links = slots(model)
+  const source = links.get(id)
+  if (!source) return targets
+  for (const [key, { owner, group }] of links) {
+    if (group !== source.group || !('model' in moveCard(model, id, key))) continue
+    targets.set(key, 'type' in owner && owner.type === 'start' ? '' : owner.name)
+  }
+  return targets
+}

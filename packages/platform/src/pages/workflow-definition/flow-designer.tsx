@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { IconMinus, IconPlus, IconTrash } from '@tabler/icons-react'
 
 import { Button } from '@admin/ui/components/button'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from '@admin/ui/components/sheet'
 import { Input } from '@admin/ui/components/input'
 import { MultiSelect } from '@admin/ui/components/multi-select'
 import { Switch } from '@admin/ui/components/switch'
@@ -17,10 +18,11 @@ import {
   type ApprovalMode, type FlowModel, type FormSchema, type OptionalAction,
 } from '../workflow/api'
 import {
-  moveBranch, newAction, type InsertKind, addBranch, blankNode, findNode, insertAfter, insertBranchHead, patchBranch, patchNode, removeBranch, removeNode,
+  newAction, type InsertKind, addBranch, blankNode, findNode, insertAfter, insertBranchHead, patchBranch, patchNode, removeBranch, removeNode,
 } from '../workflow/flow-edit'
 import { BusinessEditor } from './business-editor'
 import { FlowDirectory } from './flow-directory'
+import { moveCard, moveTargets } from './flow-move'
 import { useFlowDrag } from './use-flow-drag'
 import { FlowView, type InsertAt } from '../workflow/flow-view'
 import { DeptSelect, UserSelect } from '../workflow/pickers'
@@ -37,6 +39,7 @@ export function FlowDesigner({
   selected,
   onSelect,
   issueNodes,
+  locationRequest,
 }: {
   model: FlowModel
   form: FormSchema
@@ -44,6 +47,7 @@ export function FlowDesigner({
   selected: string | null
   onSelect: (id: string | null) => void
   issueNodes: Set<string>
+  locationRequest?: { id: string }
 }) {
   const { t } = useTranslation()
   const roles = useQuery(directoryRolesQuery()).data
@@ -56,7 +60,27 @@ export function FlowDesigner({
   // 缩放用 CSS `zoom` 而不是 transform：transform 不改占位尺寸，缩小后滚动区还是原来那么大
   const [zoom, setZoom] = React.useState(1)
 
-  const onInsert = (at: InsertAt, type: InsertKind) => {
+  const [editor, setEditor] = React.useState<{ id: string; draft: FlowModel; adding: boolean; base: FlowModel } | null>(null)
+  const portal = React.useRef<HTMLDivElement>(null)
+  const returnTo = React.useRef<HTMLElement | null>(null)
+  const [target, setTarget] = React.useState<string | null>(null)
+  function open(id: string, trigger: HTMLElement | null, draft = model) {
+    returnTo.current = trigger
+    setEditor({ id, draft, adding: draft !== model, base: model })
+    if (draft === model) onSelect(id)
+  }
+  function close() {
+    setEditor(null)
+    setTarget(null)
+  }
+  function confirm() {
+    if (!editor) return
+    if (JSON.stringify(editor.draft) !== JSON.stringify(editor.base)) onChange(editor.draft)
+    if (editor.adding) onSelect(editor.id)
+    close()
+  }
+
+  const onInsert = (at: InsertAt, type: InsertKind, trigger: HTMLElement | null) => {
     const node = blankNode(type)
     node.name = { approval: t('审批人'), fill: t('填写'), confirm: t('确认'), handle: t('办理'), data: t('数据操作'), cc: t('抄送人'), condition: t('条件分支') }[type]
     if (node.type === 'approval' && node.businessActions?.length) node.businessActions[0].name = t('完成')
@@ -64,62 +88,107 @@ export function FlowDesigner({
       node.branches[0].name = t('条件 {{n}}', { n: 1 })
       node.branches[1].name = t('其他情况')
     }
-    onChange('after' in at ? insertAfter(model, at.after, node) : insertBranchHead(model, at.cond, at.branch, node))
-    onSelect(node.type === 'condition' ? `${node.id}:${node.branches[0].id}` : node.id)
+    const draft = 'after' in at ? insertAfter(model, at.after, node) : insertBranchHead(model, at.cond, at.branch, node)
+    open(node.type === 'condition' ? `${node.id}:${node.branches[0].id}` : node.id, trigger, draft)
   }
 
   const canvas = React.useRef<HTMLDivElement>(null)
-  const [target, setTarget] = React.useState<string | null>(null)
   const selectedNode = selected ? findNode(model, selected) : null
   const focus = selectedNode?.type === 'condition' ? `${selectedNode.id}:${selectedNode.branches[0]?.id}` : selected
-  const center = React.useCallback(() => {
+  // Selection is also reflected in the URL. Never subscribe the resize observer to selection changes.
+  const current = React.useRef(focus)
+  React.useLayoutEffect(() => { current.current = focus }, [focus])
+  const center = React.useCallback((id = current.current) => {
     const area = canvas.current
     if (!area) return
-    const item = Array.from(area.querySelectorAll<HTMLElement>('[data-flow-id]')).find(el => el.dataset.flowId === focus)
+    const item = cardFor(area, id)
+      ?? Array.from(area.querySelectorAll<HTMLElement>('[data-flow-branch]')).find(el => el.dataset.flowBranch?.startsWith(`${id}:`))
       ?? area.querySelector<HTMLElement>('[data-testid=flow-start]')
     if (!item) return
     const frame = area.getBoundingClientRect()
     const rect = item.getBoundingClientRect()
     const top = item.dataset.flowId === model.root.id ? 74 : frame.height * 0.4
     area.scrollBy(rect.left + rect.width / 2 - frame.left - frame.width / 2, rect.top + rect.height / 2 - frame.top - top)
-  }, [focus, model.root.id])
-  const [locate, relocate] = React.useReducer(n => n + 1, 0)
-  React.useLayoutEffect(center, [center, zoom, locate])
-  // 视口切到窄屏时，画布的平移空间也会改变，原 scrollLeft 可能落在整片空白上。
+  }, [model.root.id])
+  React.useLayoutEffect(() => { center() }, [center, zoom])
   React.useLayoutEffect(() => {
     const area = canvas.current
     if (!area) return
-    const observer = new ResizeObserver(center)
+    const observer = new ResizeObserver(() => center())
     observer.observe(area)
     return () => observer.disconnect()
   }, [center])
-  const { drag, start } = useFlowDrag(model, (m, id) => {
-    onChange(m)
+  const lastRequest = React.useRef(locationRequest)
+  React.useLayoutEffect(() => {
+    if (locationRequest && locationRequest !== lastRequest.current) center(locationRequest.id)
+    lastRequest.current = locationRequest
+  }, [center, locationRequest])
+
+  const [move, setMove] = React.useState<{ id: string; name: string; trigger: HTMLElement; base: FlowModel } | null>(null)
+  if (move && move.base !== model) setMove(null)
+  const cancelButton = React.useRef<HTMLButtonElement>(null)
+  const targets = React.useMemo(() => move && move.base === model ? moveTargets(model, move.id) : null, [move, model])
+  const cancelMove = React.useCallback(() => {
+    setMove(null)
+    requestAnimationFrame(() => move?.trigger.focus({ preventScroll: true }))
+  }, [move])
+  React.useEffect(() => {
+    if (!move || !targets) return
+    cancelButton.current?.focus({ preventScroll: true })
+    function escape(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !e.defaultPrevented) cancelMove()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [move, targets, cancelMove])
+  function commit(next: FlowModel, id: string) {
+    setMove(null)
+    onChange(next)
     onSelect(id)
-    relocate()
-  })
-  const isStart = focus === model.root.id
-  const [condId, branchId] = focus?.includes(':') ? focus.split(':') : [null, null]
-  const node = selected && !condId ? findNode(model, selected) : null
-  const cond = condId ? findNode(model, condId) : null
-  const branch = cond?.type === 'condition' ? cond.branches.find((b) => b.id === branchId) : undefined
+    requestAnimationFrame(() => {
+      const area = canvas.current
+      if (!area) return
+      const card = cardFor(area, id)
+      if (!card) return
+      const rect = card.getBoundingClientRect()
+      const frame = area.getBoundingClientRect()
+      if (rect.right > frame.right || rect.left < frame.left || rect.top < frame.top || rect.bottom > frame.bottom) center(id)
+      card.querySelector<HTMLElement>('[data-flow-open]')?.focus({ preventScroll: true })
+    })
+  }
+  function place(id: string, to: string) {
+    const result = moveCard(model, id, to)
+    if ('model' in result) commit(result.model, id)
+  }
+  const { drag, start, guardClick } = useFlowDrag(model, commit)
+  const moving = move && targets ? { id: move.id, targets, place: (to: string) => place(move.id, to) } : undefined
 
   return (
-    <div className="grid min-h-[36rem] grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="min-w-0">
       <div className="relative overflow-hidden rounded-xl border bg-muted/40">
-        <FlowDirectory selected={focus} model={model} onSelect={onSelect} />
+        <FlowDirectory selected={moving?.id ?? focus} model={model} onSelect={id => { onSelect(id); center(id) }} />
         {drag && <div aria-hidden data-drag-label className="pointer-events-none absolute z-30 max-w-44 truncate rounded-md border border-primary/50 bg-card px-3 py-1.5 text-xs font-medium shadow-md"
           style={{ left: 'var(--drag-x)', top: 'var(--drag-y)' }}>{drag.name}</div>}
         {drag && <div role="status" className={cn(
           'pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-[90%] -translate-x-1/2 rounded-lg px-3 py-2 text-xs font-medium shadow-md',
           drag.invalid ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'
         )}>{drag.text}</div>}
-        <Button size="sm" className="absolute bottom-3 start-3 z-20" variant="outline" onClick={center}>{t('定位节点')}</Button>
+        {moving && move ? (
+          <div className="absolute inset-x-3 bottom-3 z-20 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-card px-3 py-2 text-xs shadow-md">
+            <span role="status" className="min-w-0 break-words">
+              {moving.targets.size ? t('正在移动「{{name}}」，请选择高亮位置', { name: move.name }) : t('「{{name}}」没有可移动的位置', { name: move.name })}
+            </span>
+            <Button ref={cancelButton} size="sm" variant="outline" onClick={cancelMove} data-testid="flow-cancel-move">{t('取消')}</Button>
+          </div>
+        ) : <Button size="sm" className="absolute bottom-3 start-3 z-20" variant="outline" onClick={() => center()}>{t('定位节点')}</Button>}
         <ZoomBar zoom={zoom} onZoom={setZoom} />
         <div
           className="h-full cursor-grab select-none [overflow-anchor:none] data-grabbing:cursor-grabbing data-grabbing:[&_*]:cursor-grabbing max-h-[calc(100svh-15rem)] min-h-[36rem] overflow-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px]"
           ref={canvas}
-          onPointerDown={start}
+          onClickCapture={guardClick}
+          onPointerDown={e => {
+            if (!moving || !(e.target as HTMLElement).closest('[data-flow-id]')) start(e)
+          }}
           data-testid="flow-canvas"
         >
           <div style={{ zoom }} className="flex w-max justify-center px-[125vw] py-[160vh]">
@@ -128,17 +197,24 @@ export function FlowDesigner({
               form={form}
               editable
               drag={drag}
-              selected={focus}
+              selected={moving ? null : focus}
               target={target}
-              onSelect={onSelect}
+              onSelect={open}
+              onShift={place}
+              moving={moving}
+              onMove={(id, name, trigger) => setMove({ id, name, trigger, base: model })}
               onInsert={onInsert}
               onRemove={(id) => {
                 onChange(removeNode(model, id))
-                if (selected?.startsWith(id)) onSelect(null)
+                if (selected === id || selected?.startsWith(`${id}:`)) onSelect(null)
               }}
-              onAddBranch={id => {
+              onAddBranch={(id, trigger) => {
                 const condition = findNode(model, id)
-                if (condition?.type === 'condition') onChange(addBranch(model, id, t('条件 {{n}}', { n: condition.branches.length })))
+                if (condition?.type !== 'condition') return
+                const draft = addBranch(model, id, t('条件 {{n}}', { n: condition.branches.length }))
+                const next = findNode(draft, id)
+                const added = next?.type === 'condition' && next.branches.find(b => !condition.branches.some(old => old.id === b.id))
+                if (added) open(`${id}:${added.id}`, trigger, draft)
               }}
               onRemoveBranch={(c, b) => {
                 onChange(removeBranch(model, c, b))
@@ -151,52 +227,76 @@ export function FlowDesigner({
           </div>
         </div>
       </div>
-      <aside
-        className="flex max-h-[calc(100svh-15rem)] flex-col gap-4 overflow-y-auto rounded-xl border bg-card p-4 lg:sticky lg:top-4 content-scroll:lg:top-0"
-        key={focus}
-        data-testid="flow-props"
-      >
-        {isStart ? (
-          <Permissions node={model.root} form={form} onChange={p => onChange({ ...model, root: { ...model.root, ...p } })} />
-        ) : node?.type === 'approval' ? (
-          <ApprovalProps
-            model={model}
-            onTarget={setTarget}
-            node={node}
-            form={form}
-            reviewOn={!!model.aiReview?.enabled}
-            onChange={(p) => onChange(patchNode<ApprovalNode>(model, node.id, p))}
-          />
-        ) : node?.type === 'data' ? (
-          <>
-            <Row label={t('节点名称')}><Input maxLength={64} value={node.name} onChange={e => onChange(patchNode(model, node.id, { name: e.target.value }))} /></Row>
-            <Row label={t('写入业务状态')} required hint={t('仅更新当前实例的业务状态。')}>
-              <Input maxLength={64} value={node.businessStatus} onChange={e => onChange(patchNode(model, node.id, { businessStatus: e.target.value }))} />
-            </Row>
-          </>
-        ) : node?.type === 'cc' ? (
-          <CcProps node={node} form={form} onChange={(p) => onChange(patchNode<CcNode>(model, node.id, p))} />
-        ) : branch && cond?.type === 'condition' ? (
-          <>
-          {branch.default && <p className="text-xs text-muted-foreground">{t('默认分支固定在最后')}</p>}
-          {!branch.default && cond.branches.length > 2 && <div className="flex items-center gap-2">
-            {([-1, 1] as const).map(by => {
-              const adjacent = cond.branches[cond.branches.indexOf(branch) + by]
-              return <Button key={by} variant="outline" size="sm" disabled={!adjacent || !!adjacent.default}
-                onClick={() => { onChange(moveBranch(model, cond.id, branch.id, by)); relocate() }}>{by === -1 ? t('左移') : t('右移')}</Button>
-            })}
-          </div>}
-          <BranchProps
-            branch={branch}
-            form={form}
-            onChange={(p) => onChange(patchBranch(model, cond.id, branch.id, p))}
-          />
-          </>
-        ) : (
-          <p className="py-10 text-center text-sm text-muted-foreground">{t('点画布上的节点编辑它；点连线上的「+」添加节点；点「发起人」配发起人能填哪些字段')}</p>
-        )}
-      </aside>
+      <div ref={portal} className="contents [&_[data-slot=sheet-overlay]]:backdrop-blur-none" />
+      <Sheet open={!!editor} onOpenChange={shown => { if (!shown) close() }}>
+        <SheetContent container={portal} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+          finalFocus={() => {
+            returnTo.current?.focus({ preventScroll: true })
+            return false
+          }}>
+          <SheetHeader className="border-b pe-14">
+            <SheetTitle>{editor?.adding ? t('添加节点') : editor?.id.includes(':') ? t('分支设置') : t('节点设置')}</SheetTitle>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4" data-testid="flow-props">
+            {editor && <NodeSettings key={editor.id} focus={editor.id} model={editor.draft} form={form}
+              setTarget={setTarget} onChange={draft => setEditor({ ...editor, draft })} />}
+          </div>
+          <SheetFooter className="flex-row justify-end border-t">
+            <Button variant="outline" onClick={close} data-testid="flow-cancel">{t('取消')}</Button>
+            {editor && editor.base !== model && <span role="alert" className="text-destructive">{t('流程已更新，请取消后重新编辑')}</span>}
+            <Button disabled={editor?.base !== model} onClick={confirm} data-testid="flow-confirm">{t('确认')}</Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </div>
+  )
+}
+
+function cardFor(area: HTMLElement, id: string | null) {
+  return Array.from(area.querySelectorAll<HTMLElement>('[data-flow-id]')).find(el => el.dataset.flowId === id)
+}
+
+function NodeSettings({ focus, model, form, onChange, setTarget }: {
+  focus: string
+  model: FlowModel
+  form: FormSchema
+  onChange: (draft: FlowModel) => void
+  setTarget: (id: string | null) => void
+}) {
+  const { t } = useTranslation()
+  const isStart = focus === model.root.id
+  const [nodeId, branchId] = focus.split(':')
+  const node = findNode(model, nodeId)
+  const branch = node?.type === 'condition' ? node.branches.find(b => b.id === branchId) : undefined
+  return (
+    <>
+      {isStart ? (
+        <Permissions node={model.root} form={form} onChange={p => onChange({ ...model, root: { ...model.root, ...p } })} />
+      ) : node?.type === 'approval' ? (
+        <ApprovalProps
+          model={model}
+          onTarget={setTarget}
+          node={node}
+          form={form}
+          reviewOn={!!model.aiReview?.enabled}
+          onChange={(p) => onChange(patchNode<ApprovalNode>(model, node.id, p))}
+        />
+      ) : node?.type === 'data' ? (
+        <>
+          <Row label={t('节点名称')}><Input maxLength={64} value={node.name} onChange={e => onChange(patchNode(model, node.id, { name: e.target.value }))} /></Row>
+          <Row label={t('写入业务状态')} required hint={t('仅更新当前实例的业务状态。')}>
+            <Input maxLength={64} value={node.businessStatus} onChange={e => onChange(patchNode(model, node.id, { businessStatus: e.target.value }))} />
+          </Row>
+        </>
+      ) : node?.type === 'cc' ? (
+        <CcProps node={node} form={form} onChange={(p) => onChange(patchNode<CcNode>(model, node.id, p))} />
+      ) : branch && node?.type === 'condition' ? (
+        <>
+          {branch.default && <p className="text-xs text-muted-foreground">{t('默认分支固定在最后')}</p>}
+          <BranchProps branch={branch} form={form} onChange={p => onChange(patchBranch(model, node.id, branch.id, p))} />
+        </>
+      ) : null}
+    </>
   )
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ConditionNode, FlowModel } from '../workflow/api'
 import { addBranch, blankNode, EMPTY_MODEL, findNode, insertAfter, insertBranchHead } from '../workflow/flow-edit'
-import { moveCard } from './flow-move'
+import { moveCard, moveTargets } from './flow-move'
 import { sample } from './samples'
 
 function move(model: FlowModel, id: string, to: string) {
@@ -22,6 +22,7 @@ describe('flow canvas', () => {
         fieldPerms: { amount: 'editable' },
         requiredFields: ['amount'],
         businessStatus: 'working',
+        businessActions: [{ id: 'done', name: 'Done', target: 'next', businessStatus: 'closed' }],
         future: { value: 2 },
       }
       const model = insertAfter(
@@ -33,6 +34,7 @@ describe('flow canvas', () => {
         first
       )
       const old = structuredClone(model)
+      expect([...moveTargets(model, item.id).keys()]).toEqual(['start', tail.id])
       const last = move(model, item.id, tail.id)
       expect(model).toEqual(old)
       expect(last.root.next?.next?.id).toBe(tail.id)
@@ -50,6 +52,9 @@ describe('flow canvas', () => {
 
   it('rejects unsafe return edges in either direction and fixed endpoints', () => {
     const { model } = sample('safety', (k) => k, '')
+    expect(moveTargets(model, 'review').size).toBe(0)
+    expect(moveTargets(model, 'fix').size).toBe(0)
+    expect(moveTargets(model, 'start').size).toBe(0)
     expect(moveCard(model, 'review', 'start')).toEqual({ reason: 'return' })
     expect(moveCard(model, 'fix', 'review')).toEqual({ reason: 'return' })
     expect(moveCard(model, 'start', 'review')).toEqual({ reason: 'fixed' })
@@ -63,6 +68,14 @@ describe('flow canvas', () => {
     const third = group.branches[2]
     const leaf = blankNode('data')
     const tree = insertBranchHead(nested, inner.id, inner.branches[0].id, leaf)
+    const nestedTarget = `${inner.id}:${inner.branches[1].id}`
+    expect([...moveTargets(tree, leaf.id).keys()]).toEqual([nestedTarget])
+    expect(moveTargets(tree, 'director').has(nestedTarget)).toBe(false)
+    const relocated = move(tree, leaf.id, nestedTarget)
+    const movedInner = findNode(relocated, inner.id) as ConditionNode
+    expect(movedInner.branches[0].child).toBeNull()
+    expect(movedInner.branches[1].child).toEqual(leaf)
+    expect(movedInner.next?.id).toBe('director')
     const before = structuredClone(tree)
     const moved = move(tree, 'budget:high', `budget:${third.id}`)
     const after = moved.root.next as ConditionNode

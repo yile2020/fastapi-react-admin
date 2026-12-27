@@ -91,7 +91,10 @@ test("生成的结果只进草稿：表单 / 流程换掉、AI 预审设置不�
   await scope.getByTestId("wfd-issues").getByRole("button", { name: /APPROVER_EMPTY/ }).click()
   await expect(page).toHaveURL(/step=flow/)
   await expect(page).toHaveURL(/sel=cfo/)
+  await expect(scope.getByTestId("flow-node-cfo")).toBeInViewport()
+  await scope.getByTestId("flow-node-cfo").locator("[data-flow-open]").click()
   await expect(scope.getByTestId("node-name")).toHaveValue("财务总监")
+  await scope.getByTestId("flow-cancel").click()
 
   // 基础信息里管理员定的 AI 预审不被生成结果换掉
   await scope.getByTestId("wfd-step-basic").click()

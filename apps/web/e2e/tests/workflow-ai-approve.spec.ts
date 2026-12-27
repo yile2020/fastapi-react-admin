@@ -53,9 +53,11 @@ test("设计器：没开 AI 预审时开不了；开了之后能开、门槛存�
   await loginPageAs(page, "admin", "123456")
   await page.goto(`/workflow/definition?id=${definitionId}&step=flow&sel=n1`)
   const scope = page.locator('[data-tab="/_auth/workflow/definition"]')
+  await scope.getByTestId("flow-node-n1").locator("[data-flow-open]").click()
   await expect(scope.getByTestId("node-ai-approve-switch")).toBeDisabled()
   await expect(scope.getByTestId("node-ai-approve")).toBeVisible()
 
+  await scope.getByTestId("flow-cancel").click()
   await scope.getByTestId("wfd-step-basic").click()
   await scope.getByTestId("wfd-ai-enabled").click()
   await scope.getByTestId("wfd-step-flow").click()
@@ -72,6 +74,7 @@ test("设计器：没开 AI 预审时开不了；开了之后能开、门槛存�
     await box.pressSequentially(typed, { delay: 50 })
     await expect(box).toHaveValue(typed)
   }
+  await scope.getByTestId("flow-confirm").click()
   // 保存中按钮也会禁用。等本定义写入成功且设计器完成回读，再刷新检查持久化。
   await expect(scope.getByTestId("wfd-dirty")).toBeVisible()
   const saved = page.waitForResponse(
@@ -85,6 +88,7 @@ test("设计器：没开 AI 预审时开不了；开了之后能开、门槛存�
   await expect(scope.getByText("草稿已保存", { exact: true })).toBeVisible()
 
   await page.reload()
+  await scope.getByTestId("flow-node-n1").locator("[data-flow-open]").click()
   await expect(scope.getByTestId("node-ai-approve-samples")).toHaveValue("50")
   await expect(scope.getByTestId("node-ai-approve-precision")).toHaveValue("90")
 })

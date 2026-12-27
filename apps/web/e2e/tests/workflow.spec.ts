@@ -172,10 +172,12 @@ test("设计器：打开定义、选中节点出属性面板、发布校验能�
   await scope.getByTestId("flow-start").click()
   await expect(scope.getByTestId("start-props")).toBeVisible()
   await expect(scope.getByTestId("start-perm-f_reason-editable")).toHaveClass(/border-primary/)
+  await scope.getByTestId("flow-cancel").click()
   await scope.getByTestId("flow-add-after-start").click()
   await page.getByTestId("flow-add-approval").click()
   await expect(scope.getByTestId("node-name")).toHaveValue("审批人")
   // 新节点还没选审批人规则（画布上也是红字「未设置审批人」）
+  await scope.getByTestId("flow-confirm").click()
   await scope.getByTestId("wfd-publish").click()
   await expect(scope.getByTestId("wfd-issues")).toContainText("APPROVER_EMPTY")
   // 保存成功了（草稿），未保存提示消失
@@ -733,6 +735,7 @@ test("设计器：在表单这一步点流程节点的发布问题，跳到流�
   await scope.getByTestId("wfd-step-flow").click()
   await scope.getByTestId("flow-add-after-start").click()
   await page.getByTestId("flow-add-approval").click()
+  await scope.getByTestId("flow-confirm").click()
   await scope.getByTestId("wfd-publish").click()
   await expect(scope.getByTestId("wfd-issues")).toContainText("APPROVER_EMPTY")
   // 回到表单这一步，再点那条问题（原来连着改 step 和 sel，第二次把 step 写回 form，看起来点了没反应）
@@ -740,6 +743,10 @@ test("设计器：在表单这一步点流程节点的发布问题，跳到流�
   await expect(page).toHaveURL(/step=form/)
   await scope.getByTestId("wfd-issues").getByRole("button", { name: /APPROVER_EMPTY/ }).first().click()
   await expect(page).toHaveURL(/step=flow/)
+  const selected = new URL(page.url()).searchParams.get("sel")
+  expect(selected).toBeTruthy()
+  await expect(scope.getByTestId(`flow-node-${selected}`)).toBeInViewport()
+  await scope.getByTestId(`flow-node-${selected}`).locator("[data-flow-open]").click()
   await expect(scope.getByTestId("node-name")).toBeVisible()
 })
 

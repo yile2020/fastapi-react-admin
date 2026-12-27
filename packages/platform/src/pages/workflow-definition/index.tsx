@@ -392,6 +392,7 @@ function Designer({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [draft])
+  const [locationRequest, setLocationRequest] = React.useState<{ id: string }>()
   const [issues, setIssues] = React.useState<Issue[]>([])
   const [leaving, setLeaving] = React.useState(false)
   const [aiOpen, setAiOpen] = React.useState(false)
@@ -584,8 +585,10 @@ function Designer({
                 type="button"
                 className="flex items-center gap-2 text-start hover:underline"
                 onClick={() => {
-                  if (i.nodeId) onLocate('flow', i.nodeId)
-                  else if (i.fieldId) onLocate('form', i.fieldId)
+                  if (i.nodeId) {
+                    if (step === 'flow') setLocationRequest({ id: i.nodeId })
+                    onLocate('flow', i.nodeId)
+                  } else if (i.fieldId) onLocate('form', i.fieldId)
                   else onStep('basic')
                 }}
               >
@@ -680,6 +683,7 @@ function Designer({
           onChange={(model) => edit({ model })}
           selected={sel}
           onSelect={onSel}
+          locationRequest={locationRequest}
           issueNodes={issueNodes}
         />
       )}

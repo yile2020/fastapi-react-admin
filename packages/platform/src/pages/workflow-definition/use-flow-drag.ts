@@ -15,13 +15,16 @@ function scrollSpeed(distance: number, length: number) {
 export function useFlowDrag(model: FlowModel, commit: (m: FlowModel, id: string) => void) {
   const { t } = useTranslation()
   const [drag, setDrag] = React.useState<Feedback>()
+  // Escape releases pointer capture before mouseup. Suppress that gesture's trailing click only.
+  const dragged = React.useRef(false)
   const cleanup = React.useRef<(() => void) | null>(null)
   React.useEffect(() => () => cleanup.current?.(), [model])
 
   function start(e: React.PointerEvent<HTMLDivElement>) {
+    dragged.current = false
     const area = e.currentTarget
     const hit = e.target as HTMLElement
-    if (e.pointerType !== 'mouse' || e.button !== 0 || !area.contains(hit) || hit.closest('button, input, [role=menu]')) return
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !area.contains(hit) || hit.closest('button:not([data-flow-open]), input, [role=menu]')) return
     const card = hit.closest<HTMLElement>('[data-flow-id]')
     const id = card?.dataset.flowId ?? ''
     const name = card?.querySelector('.truncate')?.textContent ?? card?.textContent ?? ''
@@ -84,6 +87,7 @@ export function useFlowDrag(model: FlowModel, commit: (m: FlowModel, id: string)
       if (!active) {
         if (Math.hypot(x - original.x, y - original.y) < 5) return
         active = true
+        dragged.current = true
         area.setPointerCapture(pointer)
         area.dataset.grabbing = 'true'
         if (id) frame = requestAnimationFrame(tick)
@@ -140,5 +144,11 @@ export function useFlowDrag(model: FlowModel, commit: (m: FlowModel, id: string)
     window.addEventListener('blur', cancel)
     area.addEventListener('lostpointercapture', cancel)
   }
-  return { drag, start }
+  function guardClick(e: React.MouseEvent) {
+    if (!dragged.current || !e.detail) return
+    dragged.current = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return { drag, start, guardClick }
 }
