@@ -200,8 +200,17 @@ test("设计器：基础信息里关掉预审，保存后刷新还是关的，�
   await expect(scope.getByTestId("wfd-ai-points")).toHaveValue("事由要写清楚具体原因")
   await scope.getByTestId("wfd-ai-enabled").click()
   await expect(scope.getByTestId("wfd-ai-points")).toHaveCount(0)
+  // 保存中按钮也会禁用。等本定义写入成功且设计器完成回读，再刷新检查持久化。
+  await expect(scope.getByTestId("wfd-dirty")).toBeVisible()
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/api/v1/sys/workflow/definitions/${definitionId}`
+  )
   await scope.getByTestId("wfd-save").click()
   await expect(scope.getByTestId("wfd-save")).toBeDisabled()
+  const response = await saved
+  expect(response.status()).toBe(200)
+  expect((await response.json()).code).toBe(200)
+  await expect(scope.getByText("草稿已保存", { exact: true })).toBeVisible()
 
   await page.reload()
   await expect(scope.getByTestId("wfd-ai-enabled")).not.toBeChecked()

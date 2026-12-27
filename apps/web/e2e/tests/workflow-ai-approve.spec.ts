@@ -72,8 +72,17 @@ test("设计器：没开 AI 预审时开不了；开了之后能开、门槛存�
     await box.pressSequentially(typed, { delay: 50 })
     await expect(box).toHaveValue(typed)
   }
+  // 保存中按钮也会禁用。等本定义写入成功且设计器完成回读，再刷新检查持久化。
+  await expect(scope.getByTestId("wfd-dirty")).toBeVisible()
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PUT" && new URL(r.url()).pathname === `/api/v1/sys/workflow/definitions/${definitionId}`
+  )
   await scope.getByTestId("wfd-save").click()
   await expect(scope.getByTestId("wfd-save")).toBeDisabled()
+  const response = await saved
+  expect(response.status()).toBe(200)
+  expect((await response.json()).code).toBe(200)
+  await expect(scope.getByText("草稿已保存", { exact: true })).toBeVisible()
 
   await page.reload()
   await expect(scope.getByTestId("node-ai-approve-samples")).toHaveValue("50")
