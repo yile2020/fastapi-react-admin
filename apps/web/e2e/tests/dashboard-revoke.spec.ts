@@ -633,3 +633,92 @@ for (const scenario of ["切回后修改", "入库前切回修改", "取消重�
     expect(published.layout.cards[0]!.width).toBe("full")
   })
 }
+
+for (const action of ["发布", "保存", "保存后撤权", "保存后补读仍过旧"] as const) {
+  test(`管理草稿 · 写入确认后才返回的旧读取不回退修订 · ${action}`, async ({ page, account }) => {
+    test.slow()
+    const { edit, publish, workflow, grant, signIn } = account
+    await grant(edit, publish, ...workflow)
+    await signIn(true)
+    const dash = page.locator('[data-tab="/_auth/dashboard"]')
+    const save = dash.getByTestId("dash-editor-save")
+    const publishing = action === "发布"
+    const revoked = action === "保存后撤权"
+    const stale = action === "保存后补读仍过旧"
+    const layout = { v: 1, cards: [{ id: "todo", visible: true, width: "full" }] }
+    let server = { revision: 8, version: 1, layout }
+    const writes: number[] = []
+    let releaseWrite!: () => void
+    let releaseRead!: () => void
+    const writing = new Promise<void>((resolve) => (releaseWrite = resolve))
+    const reading = new Promise<void>((resolve) => (releaseRead = resolve))
+    let reads = 0
+    let captured = false
+    // 只模拟全局写入和读取。切回时先拍下旧稿，等写入成功处理完才交付旧响应。
+    await page.route(/\/sys\/dashboard\/(draft|publish)$/, async (route) => {
+      const req = route.request()
+      if (req.method() === "GET") {
+        reads++
+        if (revoked && captured) return route.continue()
+        const snapshot = stale && captured ? { revision: 8, version: 1, layout } : server
+        if (writes.length && !captured) {
+          captured = true
+          await reading
+        }
+        return route.fulfill({ json: { code: 200, msg: "ok", data: snapshot } })
+      }
+      const body = req.postDataJSON()
+      writes.push(body.revision)
+      if (writes.length === 1) await writing
+      if (body.revision !== server.revision) return route.fulfill({ status: 409, json: { code: 409, msg: "冲突" } })
+      server = req.method() === "POST"
+        ? { ...server, revision: server.revision + 1, version: server.version + 1 }
+        : { ...server, revision: server.revision + 1, layout: body.layout }
+      return route.fulfill({ json: { code: 200, msg: "ok", data: server } })
+    })
+    await page.goto("/dashboard")
+    await dash.getByTestId("dash-manage").click()
+    if (publishing) {
+      await dash.getByTestId("dash-publish").click()
+      await page.getByTestId("confirm-ok").click()
+    } else {
+      await dash.getByTestId("dash-editor-width-todo-half").click()
+      await save.click()
+    }
+    await expect.poll(() => writes).toEqual([8])
+    await page.getByTestId("notification-bell").click()
+    await page.getByTestId("notification-view-all").click()
+    await expect(page).toHaveURL(/\/notification$/)
+    await page.getByTestId("tab-/_auth/dashboard").click()
+    await expect.poll(() => captured).toBe(true)
+    releaseWrite()
+    await expect(page.getByText(publishing ? "默认布局已发布为 V2" : "草稿已保存")).toBeVisible()
+    await expect(dash.getByTestId("dash-editor")).toHaveCount(0)
+    const readsBefore = reads
+    if (revoked) await grant(...workflow)
+    const denied = revoked ? page.waitForResponse((r) => r.url().endsWith("/dashboard/draft") && r.status() === 403) : null
+    releaseRead()
+    if (revoked || stale) {
+      // 仅撤权场景的补读走真实后端。补读失败或再次命中过期快照均不能展示，也不能重发写入。
+      if (denied) await denied
+      await expect(dash.getByTestId("dash-draft-error")).toBeVisible()
+      await expect(dash.getByTestId("dash-editor")).toHaveCount(0)
+      await expect(dash.getByTestId("dash-draft-grid")).toHaveCount(0)
+      expect(reads).toBe(readsBefore + 1)
+      expect(writes).toEqual([8])
+      return
+    }
+    await expect(dash.getByTestId("dash-editor")).toBeVisible()
+    await expect.soft(dash.getByTestId("dash-management")).toContainText(publishing ? "当前生效 V2" : "当前生效 V1")
+    await expect.soft(dash.getByTestId("dash-card-todo")).toHaveAttribute("data-width", publishing ? "full" : "half")
+    await expect(save).toBeDisabled()
+    await dash.getByTestId("dash-editor-width-todo-third").click()
+    const next = page.waitForResponse((r) => r.url().endsWith("/dashboard/draft") && r.request().method() === "PUT")
+    await save.click()
+    expect((await next).status()).toBe(200)
+    await expect(save).toBeDisabled()
+    expect(writes).toEqual([8, 9])
+    expect(server.revision).toBe(10)
+    expect(server.version).toBe(publishing ? 2 : 1)
+  })
+}

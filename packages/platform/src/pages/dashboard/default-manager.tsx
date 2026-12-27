@@ -47,6 +47,9 @@ export function DefaultManager({
   const qc = useQueryClient()
   // 每次进入管理或预览都重新鉴权。编辑中的版本只随显式保存、发布或刷新前进。
   const queryKey = ['dashboard-draft', session, preview]
+  // 草稿随管理器卸载清空。跨重挂只记本会话写入确认的修订号，不复用上一次授权的布局。
+  const revisionKey = ['dashboard-draft-revision', session]
+  const confirmedRevision = () => qc.getQueryData<number>(revisionKey) ?? 0
   // 同一轮修改（包括重置、改回原值）共用标识。取消或换会话后重新编辑才开始新一轮。
   const edit = (base: Draft, layout: DashboardLayout): DefaultEdit => ({
     session,
@@ -63,7 +66,14 @@ export function DefaultManager({
     queryKey,
     queryFn: async () => {
       try {
-        return await api.GET<Draft>(DASHBOARD_BASE + '/draft')
+        const read = () => api.GET<Draft>(DASHBOARD_BASE + '/draft')
+        let draft = await read()
+        // 切回页签时的 GET 可能在写入前取数、成功写入后才返回。只补读一次，仍旧则拒绝回填。
+        if (session === tokenStore.getSessionUuid() && draft.revision < confirmedRevision()) draft = await read()
+        if (session !== tokenStore.getSessionUuid() || draft.revision < confirmedRevision()) {
+          throw new Error(t('加载失败，请重试'))
+        }
+        return draft
       } catch (error) {
         clearIfDenied(error, local)
         throw error
@@ -93,10 +103,15 @@ export function DefaultManager({
     meta: { suppressErrorToast: true },
     onError: (error, { pending }) => clearIfDenied(error, pending),
     onSuccess: async (saved, { action, pending }) => {
-      // 重新进入时可能已经读到更新的修订，旧响应不能回退缓存或重建已清理的草稿。
-      qc.setQueryData<Draft>(queryKey, (current) =>
-        current && current.revision < saved.revision ? saved : undefined,
-      )
+      if (session && session === tokenStore.getSessionUuid()) {
+        qc.setQueryData(revisionKey, Math.max(confirmedRevision(), saved.revision))
+        // 只更新仍有效的缓存，不能回退更新的读取或把已拒绝的查询改回成功。
+        if (qc.getQueryState(queryKey)?.status === 'success') {
+          qc.setQueryData<Draft>(queryKey, (current) =>
+            current && current.revision < saved.revision ? saved : undefined,
+          )
+        }
+      }
       setLocal((current) => {
         if (!current || current.session !== pending?.session || current.round !== pending.round) return current
         if (current.base.revision >= saved.revision) return current
