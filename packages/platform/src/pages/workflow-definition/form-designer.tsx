@@ -194,8 +194,9 @@ export function FormDesigner({
       <div
         className={cn(
           'grid min-h-[32rem] min-w-0 grid-cols-1 items-start rounded-xl border bg-card',
+          // 78–86rem 之间两侧分别分走新增宽度的 1/8 和 1/4，避免跨断点时中央表单突然变窄。
           !preview &&
-            '@min-[58rem]/studio:grid-cols-[14rem_minmax(0,1fr)_19rem] @min-[78rem]/studio:grid-cols-[15rem_minmax(0,1fr)_21rem]'
+            '@min-[58rem]/studio:grid-cols-[14rem_minmax(0,1fr)_19rem] @min-[78rem]/studio:grid-cols-[clamp(14rem,calc(12.5cqi_+_4.25rem),15rem)_minmax(0,1fr)_clamp(19rem,calc(25cqi_-_0.5rem),21rem)]'
         )}
       >
         {!preview && (
