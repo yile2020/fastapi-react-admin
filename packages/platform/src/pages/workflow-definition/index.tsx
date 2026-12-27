@@ -47,6 +47,7 @@ import { AiDesignDialog } from './ai-design-dialog'
 import { TemplateTile } from '../workflow/track'
 import { FlowDesigner } from './flow-designer'
 import { FormDesigner } from './form-designer'
+import './designer-layout.css'
 
 export type WorkflowDefinitionSearch = {
   keyword?: string
@@ -488,206 +489,227 @@ function Designer({
   const issueNodes = new Set(issues.filter((i) => i.level === 'ERROR' && i.nodeId).map((i) => i.nodeId as string))
   const issueFields = new Set(issues.filter((i) => i.level === 'ERROR' && i.fieldId).map((i) => i.fieldId as string))
   const used = usedFields(cur.model)
+  const editingLayout = step === 'form' || step === 'flow'
 
   return (
-    <div className="flex min-w-0 flex-col gap-3" data-testid="wfd-designer">
+    <div className={cn('workflow-designer @container/studio flex min-w-0 flex-col gap-3', editingLayout && 'flex-1')} data-testid="wfd-designer">
       {query.error && <QueryError error={query.error} onRetry={() => query.refetch()} />}
       <PageHeader title={t('流程设计')} />
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-3 py-2.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t('返回列表')}
-          title={t('返回列表')}
-          onClick={() => (dirty ? setLeaving(true) : onBack())}
-          data-testid="wfd-back"
-        >
-          <IconArrowLeft className="size-4" />
-        </Button>
-        <TemplateTile name={cur.name || '?'} group={cur.category} />
-        <div className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button disabled={!canEdit} size="sm" variant="ghost" className="max-w-48 px-1" data-testid="wfd-samples" title={t('切换业务样例')} />}>
-                <span className="truncate font-medium" data-testid="wfd-title">{cur.name || t('未命名')}</span><IconChevronDown />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                {([['blank', t('空白流程')], ['purchase', t('采购申请')], ['safety', t('隐患整改')], ['visitor', t('访客登记')]] as const).map(([kind, label]) =>
-                  <DropdownMenuItem key={kind} data-testid={`wfd-sample-${kind}`} onClick={() => dirty || cur.form.fields.length || cur.model.root.next ? setReplacement(kind) : replace(kind)}>
-                    {label}
-                  </DropdownMenuItem>)}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <StatusPill tone={STATUS[d.status].tone}>{t(STATUS[d.status].label)}</StatusPill>
-          </span>
-          <span className="text-xs text-muted-foreground" data-testid={dirty ? 'wfd-dirty' : undefined}>
-            {dirty ? t('有未保存的修改') : t('草稿已保存')}
-          </span>
-        </div>
-        <ol className="mx-auto flex max-w-full items-center gap-1 overflow-x-auto whitespace-nowrap" aria-label={t('设计步骤')}>
-          {STEPS.map((s, i) => (
-            <li key={s.value} className="flex items-center gap-1">
-
-              <button
-                type="button"
-                onClick={() => onStep(s.value)}
-                aria-current={step === s.value ? 'step' : undefined}
-                className={cn(
-                  'flex items-center gap-1.5 border-b-2 px-2 py-2 text-sm transition-colors',
-                  step === s.value ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground hover:bg-muted'
-                )}
-                data-testid={`wfd-step-${s.value}`}
-              >
-                <span
-                  className={cn(
-                    'grid size-5 place-items-center rounded-full text-xs tabular-nums',
-                    step === s.value ? 'bg-primary text-primary-foreground' : 'bg-muted'
-                  )}
-                >
-                  {i + 1}
-                </span>
-                {t(s.label)}
-              </button>
-            </li>
-          ))}
-        </ol>
-        <span className="flex flex-wrap items-center gap-1">
-          <Can perm="workflow:definition:edit">
-            <Button variant="ghost" size="icon" aria-label={t('撤销')} title={t('撤销')} disabled={!past.length} onClick={() => move(true)} data-testid="wfd-undo"><IconArrowBackUp /></Button>
-            <Button variant="ghost" size="icon" aria-label={t('重做')} title={t('重做')} disabled={!future.length} onClick={() => move(false)} data-testid="wfd-redo"><IconArrowForwardUp /></Button>
-            <Button variant="ghost" size="sm" onClick={() => setAiOpen(true)} data-testid="wfd-ai-open">
-              <IconSparkles className="size-4 text-primary" />
-              {t('AI 生成')}
-            </Button>
-          </Can>
-          <Can perm="workflow:definition:edit">
-            <Button variant="outline" size="sm" onClick={doSave} disabled={!dirty || busy} data-testid="wfd-save">
-              {save.isPending ? <IconLoader2 className="size-4 animate-spin" /> : <IconDeviceFloppy className="size-4" />}
-              {t('保存草稿')}
-            </Button>
-          </Can>
-          <Button size="sm" variant="outline" onClick={() => startTrial()} data-testid="wfd-trial"><IconPlayerPlay />{t('试跑')}</Button>
-          <Can perm="workflow:definition:publish">
-            <Button size="sm" onClick={doPublish} disabled={busy || (dirty && !canEdit)} data-testid="wfd-publish">
-              {publish.isPending ? <IconLoader2 className="size-4 animate-spin" /> : <IconRocket className="size-4" />}
-              {t('发布')}
-            </Button>
-          </Can>
-        </span>
-      </div>
-
-      {issues.length > 0 && (
-        <ul className="flex flex-col gap-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm" data-testid="wfd-issues">
-          {issues.map((i, k) => (
-            <li key={k}>
-              <button
-                type="button"
-                className="flex items-center gap-2 text-start hover:underline"
-                onClick={() => {
-                  if (i.nodeId) {
-                    if (step === 'flow') setLocationRequest({ id: i.nodeId })
-                    onLocate('flow', i.nodeId)
-                  } else if (i.fieldId) onLocate('form', i.fieldId)
-                  else onStep('basic')
-                }}
-              >
-                {i.level === 'ERROR' ? (
-                  <IconCircleX className="size-4 shrink-0 text-destructive" />
-                ) : (
-                  <IconAlertTriangle className="size-4 shrink-0 text-amber-600" />
-                )}
-                <span>{i.message}</span>
-                <code className="text-xs text-muted-foreground">{i.code}</code>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {step === 'publish' && <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
-        <PublishSettings id={id} busy={busy} dirty={dirty} onCheck={validate} />
-        <Mapping name={cur.name} code={d.code} model={cur.model} form={cur.form} />
-      </div>}
-      <div inert={!canEdit} className="contents">
-      {step === 'basic' && (
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-xl border bg-card p-5">
-          <Row label={t('名称')} required>
-            <Input value={cur.name} maxLength={64} onChange={(e) => edit({ name: e.target.value })} />
-          </Row>
-          <Row label={t('编码')} hint={t('创建后不可改')}>
-            <Input value={d.code} disabled />
-          </Row>
-          <Mapping name={cur.name} code={d.code} model={cur.model} form={cur.form} />
-          <Row label={t('发起方式')} hint={t('定时触发、数据变化及外部事件暂未接入。')}>
-            <Input value={t('手动发起')} readOnly />
-          </Row>
-          <Row label={t('分组')}>
-            <Input value={cur.category ?? ''} maxLength={32} onChange={(e) => edit({ category: e.target.value || null })} />
-          </Row>
-          <Row label={t('说明')}>
-            <Textarea rows={3} maxLength={256} value={cur.description ?? ''} onChange={(e) => edit({ description: e.target.value || null })} />
-          </Row>
-          {/*
-           * AI 预审存在流程模型里（`model.aiReview`），跟着版本发布：改了要点不影响在途的单。
-           * 关掉时保留要点原文 —— 只是不用，重新打开不必再写一遍
-           */}
-          <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">{t('AI 预审')}</span>
-              <span className="text-xs text-muted-foreground">
-                {t('提交后由模型按下面的要点先看一遍，结果显示在审批详情顶部，只给审批人参考，不会自动通过或驳回。')}
-              </span>
-            </div>
-            <Switch
-              data-testid="wfd-ai-enabled"
-              checked={cur.model.aiReview?.enabled ?? false}
-              onCheckedChange={(c) =>
-                edit({ model: { ...cur.model, aiReview: { points: cur.model.aiReview?.points ?? '', enabled: Boolean(c) } } })
-              }
-            />
+      {/* 工具栏和校验消息按内容占高。内容区滚动时，表单长度不参与外框的最小高度计算，
+          留给三列滚动；极短屏和整页模式仍由表单自然撑开。 */}
+      <div
+        className={cn(
+          'grid min-w-0 rounded-xl border bg-card',
+          editingLayout && 'flex-1',
+          step === 'form' && (issues.length
+            ? 'content-scroll:[@media(min-height:40rem)]:grid-rows-[auto_auto_minmax(14rem,1fr)]'
+            : 'content-scroll:[@media(min-height:40rem)]:grid-rows-[auto_minmax(14rem,1fr)]'),
+          step === 'flow' && (issues.length
+            ? 'grid-rows-[auto_auto_minmax(18rem,1fr)]'
+            : 'grid-rows-[auto_minmax(18rem,1fr)]')
+        )}
+        data-testid="wfd-frame"
+      >
+        <div className="flex shrink-0 flex-wrap items-center gap-3 border-b px-3 py-2.5" data-testid="wfd-toolbar">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8"
+            aria-label={t('返回列表')}
+            title={t('返回列表')}
+            onClick={() => (dirty ? setLeaving(true) : onBack())}
+            data-testid="wfd-back"
+          >
+            <IconArrowLeft className="size-4" />
+          </Button>
+          <TemplateTile name={cur.name || '?'} group={cur.category} />
+          <div className="flex min-w-0 flex-col">
+            <span className="flex items-center gap-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button disabled={!canEdit} size="sm" variant="ghost" className="max-w-48 px-1" data-testid="wfd-samples" title={t('切换业务样例')} />}>
+                  <span className="truncate font-medium" data-testid="wfd-title">{cur.name || t('未命名')}</span><IconChevronDown />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  {([['blank', t('空白流程')], ['purchase', t('采购申请')], ['safety', t('隐患整改')], ['visitor', t('访客登记')]] as const).map(([kind, label]) =>
+                    <DropdownMenuItem key={kind} data-testid={`wfd-sample-${kind}`} onClick={() => dirty || cur.form.fields.length || cur.model.root.next ? setReplacement(kind) : replace(kind)}>
+                      {label}
+                    </DropdownMenuItem>)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <StatusPill tone={STATUS[d.status].tone}>{t(STATUS[d.status].label)}</StatusPill>
+            </span>
+            <span className="text-xs text-muted-foreground" data-testid={dirty ? 'wfd-dirty' : undefined}>
+              {dirty ? t('有未保存的修改') : t('草稿已保存')}
+            </span>
           </div>
-          {cur.model.aiReview?.enabled && (
-            <Row label={t('审核要点')} hint={t('用大白话写，一行一条。例如：事由要写清楚具体原因；病假超过 3 天要有证明')}>
-              <Textarea
-                rows={5}
-                maxLength={2000}
-                data-testid="wfd-ai-points"
-                value={cur.model.aiReview.points}
-                onChange={(e) =>
-                  edit({ model: { ...cur.model, aiReview: { enabled: true, points: e.target.value } } })
-                }
-              />
-            </Row>
-          )}
+          <ol className="mx-auto flex min-w-0 max-w-full flex-wrap items-center gap-1 max-sm:grid max-sm:w-full max-sm:grid-cols-2" aria-label={t('设计步骤')}>
+            {STEPS.map((s, i) => (
+              <li key={s.value} className="min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onStep(s.value)}
+                  aria-current={step === s.value ? 'step' : undefined}
+                  className={cn(
+                    'flex items-center gap-1.5 border-b-2 px-2 py-2 text-start text-sm wrap-anywhere transition-colors',
+                    step === s.value ? 'border-primary font-medium text-primary' : 'border-transparent text-muted-foreground hover:bg-muted'
+                  )}
+                  data-testid={`wfd-step-${s.value}`}
+                >
+                  <span
+                    className={cn(
+                      'grid size-5 shrink-0 place-items-center rounded-full text-xs tabular-nums',
+                      step === s.value ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                    )}
+                  >
+                    {i + 1}
+                  </span>
+                  {t(s.label)}
+                </button>
+              </li>
+            ))}
+          </ol>
+          <span className="flex flex-wrap items-center gap-1">
+            <Can perm="workflow:definition:edit">
+              <Button variant="ghost" size="icon" aria-label={t('撤销')} title={t('撤销')} disabled={!past.length} onClick={() => move(true)} data-testid="wfd-undo"><IconArrowBackUp /></Button>
+              <Button variant="ghost" size="icon" aria-label={t('重做')} title={t('重做')} disabled={!future.length} onClick={() => move(false)} data-testid="wfd-redo"><IconArrowForwardUp /></Button>
+              <Button variant="ghost" size="sm" onClick={() => setAiOpen(true)} data-testid="wfd-ai-open">
+                <IconSparkles className="size-4 text-primary" />
+                {t('AI 生成')}
+              </Button>
+            </Can>
+            <Can perm="workflow:definition:edit">
+              <Button variant="outline" size="sm" onClick={doSave} disabled={!dirty || busy} data-testid="wfd-save">
+                {save.isPending ? <IconLoader2 className="size-4 animate-spin" /> : <IconDeviceFloppy className="size-4" />}
+                {t('保存草稿')}
+              </Button>
+            </Can>
+            <Button size="sm" variant="outline" onClick={() => startTrial()} data-testid="wfd-trial"><IconPlayerPlay />{t('试跑')}</Button>
+            <Can perm="workflow:definition:publish">
+              <Button size="sm" onClick={doPublish} disabled={busy || (dirty && !canEdit)} data-testid="wfd-publish">
+                {publish.isPending ? <IconLoader2 className="size-4 animate-spin" /> : <IconRocket className="size-4" />}
+                {t('发布')}
+              </Button>
+            </Can>
+          </span>
         </div>
-      )}
-      {step === 'form' && (
-        <FormDesigner
-          form={cur.form}
-          onChange={(form, model) => edit(model ? { form, model } : { form })}
-          selected={sel}
-          onSelect={onSel}
-          usedByFlow={used}
-          issueFields={issueFields}
-          model={cur.model}
-          onModelChange={(model) => edit({ model })}
-          onLocateFlow={(nodeId) => onLocate('flow', nodeId)}
-          onTrial={startTrial}
-        />
-      )}
-      {step === 'flow' && (
-        <FlowDesigner
-          model={cur.model}
-          form={cur.form}
-          onChange={(model) => edit({ model })}
-          selected={sel}
-          onSelect={onSel}
-          locationRequest={locationRequest}
-          issueNodes={issueNodes}
-        />
-      )}
 
+        {issues.length > 0 && (
+          <ul className="max-h-40 shrink-0 space-y-1 overflow-auto border-b bg-destructive/5 p-3 text-sm wrap-anywhere" data-testid="wfd-issues">
+            {issues.map((i, k) => (
+              <li key={k}>
+                <button
+                  type="button"
+                  className="flex items-center gap-2 text-start hover:underline"
+                  onClick={() => {
+                    if (i.nodeId) {
+                      if (step === 'flow') setLocationRequest({ id: i.nodeId })
+                      onLocate('flow', i.nodeId)
+                    } else if (i.fieldId) onLocate('form', i.fieldId)
+                    else onStep('basic')
+                  }}
+                >
+                  {i.level === 'ERROR' ? (
+                    <IconCircleX className="size-4 shrink-0 text-destructive" />
+                  ) : (
+                    <IconAlertTriangle className="size-4 shrink-0 text-amber-600" />
+                  )}
+                  <span>{i.message}</span>
+                  <code className="text-xs text-muted-foreground">{i.code}</code>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className={cn(
+          'flex min-h-0 min-w-0 flex-col',
+          step === 'form' && 'content-scroll:[@media(min-height:40rem)]:[contain:size]',
+          !editingLayout && 'p-3'
+        )} data-testid="wfd-workspace">
+          {step === 'publish' && <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+            <PublishSettings id={id} busy={busy} dirty={dirty} onCheck={validate} />
+            <Mapping name={cur.name} code={d.code} model={cur.model} form={cur.form} />
+          </div>}
+          <div inert={!canEdit} className="contents">
+            {step === 'basic' && (
+              <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-xl border bg-card p-5">
+                <Row label={t('名称')} required>
+                  <Input value={cur.name} maxLength={64} onChange={(e) => edit({ name: e.target.value })} />
+                </Row>
+                <Row label={t('编码')} hint={t('创建后不可改')}>
+                  <Input value={d.code} disabled />
+                </Row>
+                <Mapping name={cur.name} code={d.code} model={cur.model} form={cur.form} />
+                <Row label={t('发起方式')} hint={t('定时触发、数据变化及外部事件暂未接入。')}>
+                  <Input value={t('手动发起')} readOnly />
+                </Row>
+                <Row label={t('分组')}>
+                  <Input value={cur.category ?? ''} maxLength={32} onChange={(e) => edit({ category: e.target.value || null })} />
+                </Row>
+                <Row label={t('说明')}>
+                  <Textarea rows={3} maxLength={256} value={cur.description ?? ''} onChange={(e) => edit({ description: e.target.value || null })} />
+                </Row>
+                {/*
+                 * AI 预审存在流程模型里（`model.aiReview`），跟着版本发布：改了要点不影响在途的单。
+                 * 关掉时保留要点原文 —— 只是不用，重新打开不必再写一遍
+                 */}
+                <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2.5">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-sm font-medium">{t('AI 预审')}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t('提交后由模型按下面的要点先看一遍，结果显示在审批详情顶部，只给审批人参考，不会自动通过或驳回。')}
+                    </span>
+                  </div>
+                  <Switch
+                    data-testid="wfd-ai-enabled"
+                    checked={cur.model.aiReview?.enabled ?? false}
+                    onCheckedChange={(c) =>
+                      edit({ model: { ...cur.model, aiReview: { points: cur.model.aiReview?.points ?? '', enabled: Boolean(c) } } })
+                    }
+                  />
+                </div>
+                {cur.model.aiReview?.enabled && (
+                  <Row label={t('审核要点')} hint={t('用大白话写，一行一条。例如：事由要写清楚具体原因；病假超过 3 天要有证明')}>
+                    <Textarea
+                      rows={5}
+                      maxLength={2000}
+                      data-testid="wfd-ai-points"
+                      value={cur.model.aiReview.points}
+                      onChange={(e) =>
+                        edit({ model: { ...cur.model, aiReview: { enabled: true, points: e.target.value } } })
+                      }
+                    />
+                  </Row>
+                )}
+              </div>
+            )}
+            {step === 'form' && (
+              <FormDesigner
+                form={cur.form}
+                onChange={(form, model) => edit(model ? { form, model } : { form })}
+                selected={sel}
+                onSelect={onSel}
+                usedByFlow={used}
+                issueFields={issueFields}
+                model={cur.model}
+                onModelChange={(model) => edit({ model })}
+                onLocateFlow={(nodeId) => onLocate('flow', nodeId)}
+                onTrial={startTrial}
+              />
+            )}
+            {step === 'flow' && (
+              <FlowDesigner
+                model={cur.model}
+                form={cur.form}
+                onChange={(model) => edit({ model })}
+                selected={sel}
+                onSelect={onSel}
+                locationRequest={locationRequest}
+                issueNodes={issueNodes}
+              />
+            )}
+          </div>
+        </div>
       </div>
       {trial && <TrialDialog model={cur.model} form={cur.form} initial={trial} onClose={() => setTrial(null)} />}
       <ConfirmDialog

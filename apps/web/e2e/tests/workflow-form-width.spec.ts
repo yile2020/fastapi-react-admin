@@ -39,7 +39,7 @@ test("表单容器在 58rem 切换布局，78rem 附近增宽时画布不收窄"
         const root = document.documentElement
         const right = grid.lastElementChild!
         return {
-          width: grid.offsetWidth,
+          width: grid.closest('[data-testid="wfd-designer"]')!.getBoundingClientRect().width,
           left: left.getBoundingClientRect().width,
           right: right.getBoundingClientRect().width,
           center: section.offsetWidth,

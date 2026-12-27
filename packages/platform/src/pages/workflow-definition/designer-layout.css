@@ -1,0 +1,5 @@
+/* Keep the designer's natural minimum in the tab's layout so the shell's
+ * bottom padding follows the frame when a short viewport has to scroll. */
+:root:not([data-scroll-mode="page"]) [data-tab][data-visible="true"]:has(> .workflow-designer) {
+  min-height: min-content;
+}

@@ -181,9 +181,9 @@ export function FormDesigner({
     if (error) problems.set(f.id, error)
   }
   return (
-    <div className="@container/studio min-w-0">
+    <div className="flex min-w-0 flex-1 flex-col content-scroll:[@media(min-height:40rem)]:min-h-0">
       {!preview && (
-        <div className="mb-2 flex rounded-lg bg-muted p-1 @min-[58rem]/studio:hidden">
+        <div className="flex shrink-0 border-b bg-muted p-1 @min-[58rem]/studio:hidden">
           {panes.map(([key, label]) => (
             <Tab key={key} active={pane === key} onClick={() => setPane(key)}>
               {label}
@@ -193,7 +193,7 @@ export function FormDesigner({
       )}
       <div
         className={cn(
-          'grid min-h-[32rem] min-w-0 grid-cols-1 items-start rounded-xl border bg-card',
+          'grid min-h-0 min-w-0 flex-1 grid-cols-1 content-scroll:[@media(min-height:40rem)]:grid-rows-[minmax(0,1fr)]',
           // 78–86rem 之间两侧分别分走新增宽度的 1/8 和 1/4，避免跨断点时中央表单突然变窄。
           !preview &&
             '@min-[58rem]/studio:grid-cols-[14rem_minmax(0,1fr)_19rem] @min-[78rem]/studio:grid-cols-[clamp(14rem,calc(12.5cqi_+_4.25rem),15rem)_minmax(0,1fr)_clamp(19rem,calc(25cqi_-_0.5rem),21rem)]'
@@ -203,11 +203,11 @@ export function FormDesigner({
           <aside
             data-testid="fd-palette"
             className={cn(
-              'min-w-0 @min-[58rem]/studio:sticky @min-[58rem]/studio:top-0 @min-[58rem]/studio:block',
-              pane !== 'library' && 'hidden'
+              'min-h-0 min-w-0 flex-col @min-[58rem]/studio:flex',
+              pane === 'library' ? 'flex' : 'hidden'
             )}
           >
-            <div className="flex gap-1 border-b px-2">
+            <div className="flex shrink-0 gap-1 border-b px-2">
               <Tab
                 active={!directory}
                 onClick={() => {
@@ -227,7 +227,7 @@ export function FormDesigner({
                 {t('字段目录')}
               </Tab>
             </div>
-            <div className="flex max-h-[calc(100dvh-12rem)] flex-col gap-4 overflow-auto p-3">
+            <div className="flex flex-col gap-4 p-3 content-scroll:[@media(min-height:40rem)]:min-h-0 content-scroll:[@media(min-height:40rem)]:overflow-auto">
               <Input
                 type="search"
                 value={keyword}
@@ -294,12 +294,12 @@ export function FormDesigner({
 
         <section
           className={cn(
-            'min-w-0 self-stretch bg-muted/35 @min-[58rem]/studio:block',
-            !preview && 'border-x',
-            !preview && pane !== 'canvas' && 'hidden'
+            'min-h-0 min-w-0 flex-col @min-[58rem]/studio:flex',
+            !preview && '@min-[58rem]/studio:border-x',
+            preview || pane === 'canvas' ? 'flex' : 'hidden'
           )}
         >
-          <div className="flex flex-wrap items-center justify-between gap-1 border-b bg-card px-2 py-1.5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b bg-card px-2 py-1.5">
             <span className="text-xs text-muted-foreground">{t('共 {{n}} 个字段', { n: fields.length })}</span>
             <div className="flex gap-0.5 rounded-lg bg-muted p-0.5">
               <Device label={t('电脑')} active={!phone} onClick={() => setPhone(false)}>
@@ -320,7 +320,12 @@ export function FormDesigner({
             </p>
           )}
           <div
-            className="min-h-[32rem] p-2 @min-[65rem]/studio:p-5"
+            className={cn(
+              'min-h-48 flex-1 bg-muted/35 p-2 @min-[65rem]/studio:p-5',
+              'content-scroll:[@media(min-height:40rem)]:min-h-0 content-scroll:[@media(min-height:40rem)]:overflow-auto',
+              preview ? 'rounded-b-xl' : 'rounded-b-xl @min-[58rem]/studio:rounded-none'
+            )}
+            data-testid="fd-canvas-body"
             style={{ backgroundImage: 'radial-gradient(var(--border) 1px, transparent 1px)', backgroundSize: '16px 16px' }}
           >
             {preview ? (
@@ -448,19 +453,19 @@ export function FormDesigner({
         {!preview && (
           <aside
             className={cn(
-              'min-w-0 @min-[58rem]/studio:sticky @min-[58rem]/studio:top-0 @min-[58rem]/studio:block',
-              pane !== 'inspector' && 'hidden'
+              'min-h-0 min-w-0 flex-col @min-[58rem]/studio:flex',
+              pane === 'inspector' ? 'flex' : 'hidden'
             )}
             data-testid="fd-props"
           >
-            <div className="flex border-b px-2">
+            <div className="flex shrink-0 border-b px-2">
               {tabs.map(([key, label]) => (
                 <Tab key={key} active={panel === key} onClick={() => setPanel(key)}>
                   {label}
                 </Tab>
               ))}
             </div>
-            <div className="max-h-[calc(100dvh-12rem)] space-y-4 overflow-auto p-4" key={current?.id}>
+            <div className="space-y-4 p-4 content-scroll:[@media(min-height:40rem)]:min-h-0 content-scroll:[@media(min-height:40rem)]:overflow-auto" key={current?.id}>
               {warning && (
                 <p role="alert" className="text-xs text-destructive @min-[58rem]/studio:hidden">
                   {warning}

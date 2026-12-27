@@ -164,8 +164,8 @@ export function FlowDesigner({
   const moving = move && targets ? { id: move.id, targets, place: (to: string) => place(move.id, to) } : undefined
 
   return (
-    <div className="min-w-0">
-      <div className="relative overflow-hidden rounded-xl border bg-muted/40">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <FlowDirectory selected={moving?.id ?? focus} model={model} onSelect={id => {
           onSelect(id)
           // Let the combobox finish restoring focus before scrolling the canvas.
@@ -187,7 +187,7 @@ export function FlowDesigner({
         ) : <Button size="sm" className="absolute bottom-3 start-3 z-20" variant="outline" onClick={() => center()}>{t('定位节点')}</Button>}
         <ZoomBar zoom={zoom} onZoom={setZoom} />
         <div
-          className="h-full cursor-grab select-none [overflow-anchor:none] data-grabbing:cursor-grabbing data-grabbing:[&_*]:cursor-grabbing max-h-[calc(100svh-15rem)] min-h-[36rem] overflow-auto bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px]"
+          className="absolute inset-0 cursor-grab select-none overflow-auto rounded-b-xl bg-muted/40 bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:18px_18px] [overflow-anchor:none] data-grabbing:cursor-grabbing data-grabbing:[&_*]:cursor-grabbing"
           ref={canvas}
           onClickCapture={guardClick}
           onPointerDown={e => {
