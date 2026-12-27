@@ -6,9 +6,12 @@ import { moveCard, type Drop } from './flow-move'
 
 type Feedback = { id: string; name: string; target?: string; by?: number; text: string; invalid?: boolean }
 
-function scrollSpeed(distance: number, length: number) {
+function scrollSpeed(distance: number, length: number, origin: number) {
   const edge = Math.min(48, length / 5)
-  return Math.round((Math.max(0, distance - length + edge) - Math.max(0, edge - distance)) / 3)
+  // 在边缘内起拖时，仅向该边缘继续移动才滚动，避免横拖条件时纵向漂移。
+  const near = Math.min(edge, origin)
+  const far = Math.max(length - edge, origin)
+  return Math.round((Math.max(0, distance - far) - Math.max(0, near - distance)) / 3)
 }
 
 /** 只接管超过点击阈值的鼠标手势，触屏仍用原生滚动。预览过程不写草稿。 */
@@ -70,8 +73,8 @@ export function useFlowDrag(model: FlowModel, commit: (m: FlowModel, id: string)
     function tick() {
       const rect = area.getBoundingClientRect()
       if (!fixed && x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom) {
-        const dx = scrollSpeed(x - rect.left, rect.width)
-        const dy = scrollSpeed(y - rect.top, rect.height)
+        const dx = scrollSpeed(x - rect.left, rect.width, original.x - rect.left)
+        const dy = scrollSpeed(y - rect.top, rect.height, original.y - rect.top)
         if (dx || dy) {
           area.scrollBy(dx, dy)
           update()

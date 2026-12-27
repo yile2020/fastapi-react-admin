@@ -68,6 +68,12 @@ async function point(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+async function expectCanvasReady(page: Page, trigger: Locator) {
+  await expect(page.getByTestId("flow-props")).toHaveCount(0)
+  await expect(page.locator('[data-slot="sheet-overlay"]')).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+}
+
 async function drag(page: Page, start: Locator, end: Locator) {
   const a = await point(start)
   const b = await point(end)
@@ -98,13 +104,16 @@ test("分支移位整列随行，试跑与发布后发起都走先命中的分�
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("Enter")
   await expect(directory).toHaveText("乙审")
-  await page.getByTestId("flow-node-two").locator("[data-flow-open]").click()
+  const approval = page.getByTestId("flow-node-two").locator("[data-flow-open]")
+  await approval.click()
   await expect(page.getByTestId("node-name")).toHaveValue("乙审")
   await page.getByTestId("flow-cancel").click()
-  await second.locator("[data-flow-open]").click()
+  await expectCanvasReady(page, approval)
+  const branch = second.locator("[data-flow-open]")
+  await branch.click()
   await expect(page.getByTestId("branch-name")).toHaveValue("条件 2")
   await page.keyboard.press("Escape")
-  await expect(page.getByTestId("flow-props")).toHaveCount(0)
+  await expectCanvasReady(page, branch)
   await expect(directory).toHaveText("条件 2")
   await expect(page.getByTestId("wfd-undo")).toBeDisabled()
   await drag(page, second, first)
@@ -229,6 +238,31 @@ test("缩放、平移、取消和非法落点不写历史，同组节点跨分�
   await api.del(url)
 })
 
+test("距底边 32px 横拖条件时不纵向滚动，合法落点保持唯一", async ({
+  authedPage: page,
+  api,
+}) => {
+  const { url } = await setup(page, api)
+  const canvas = page.getByTestId("flow-canvas")
+  const second = page.getByTestId("flow-branch-second")
+  const first = page.getByTestId("flow-branch-first")
+  const frame = (await canvas.boundingBox())!
+  const y = frame.y + frame.height - 32
+  const delta = (await point(second)).y - y
+  await canvas.evaluate((el, dy) => el.scrollBy(0, dy), delta)
+  expect((await point(second)).y).toBe(y)
+  const top = await canvas.evaluate((el) => el.scrollTop)
+  await drag(page, second, first)
+  await expect(page.locator("[data-landing]")).toHaveCount(1)
+  expect(await canvas.evaluate((el) => el.scrollTop)).toBe(top)
+  await page.mouse.up()
+  await expect(second).toContainText("优先级 1")
+  await page.getByTestId("wfd-undo").click()
+  await expect(second).toContainText("优先级 2")
+  await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+  await api.del(url)
+})
+
 test("滚轮后沿边缘滚动，Esc 取消，插入弹层可添加和删除嵌套条件", async ({
   authedPage: page,
   api,
@@ -265,12 +299,24 @@ test("滚轮后沿边缘滚动，Esc 取消，插入弹层可添加和删除嵌�
   await expect(page.getByTestId("branch-name")).toBeVisible()
   await page.getByTestId("flow-confirm").click()
   await expect(canvas.locator("[data-flow-branch]")).toHaveCount(5)
+  await expectCanvasReady(page, dest)
+  const order = () =>
+    canvas.locator("[data-flow-branch]").evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-flow-branch"))
+    )
+  const inserted = await order()
   const nested = canvas
     .locator('[data-flow-branch]:not([data-flow-branch^="group:"])')
     .first()
   await drag(page, nested, page.getByTestId("flow-branch-first"))
   await expect(page.getByText("只能在同一条件组内排序")).toBeVisible()
   await page.mouse.up()
+  expect(await order()).toEqual(inserted)
+  await page.getByTestId("wfd-undo").click()
+  await expect(canvas.locator("[data-flow-branch]")).toHaveCount(3)
+  await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+  await page.getByTestId("wfd-redo").click()
+  expect(await order()).toEqual(inserted)
   await canvas.getByRole("button", { name: "删除整个条件分支" }).last().click()
   await expect(canvas.locator("[data-flow-branch]")).toHaveCount(3)
   await api.del(url)
