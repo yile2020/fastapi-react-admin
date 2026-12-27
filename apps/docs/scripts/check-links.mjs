@@ -15,15 +15,17 @@
  * 和代码对上，文件改名或挪目录时这些链接照样 404，而构建全绿。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, posix, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BASE, SITE } from '../site.mjs'
 
-const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../dist')
+const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = resolve(process.argv[2] ?? join(PROJECT, 'dist'))
+const origin = new URL(SITE).origin
 // 本仓库的源码链接 → 本地检出里的路径（dist 在 apps/docs/dist，仓库根在上三层）
 const REPO_SRC = /^https:\/\/github\.com\/yile2020\/fastapi-react-admin\/(?:blob|tree|edit)\/main\/([^?#]+)/
-const REPO_ROOT = resolve(DIST, '../../..')
+const REPO_ROOT = resolve(PROJECT, '../..')
 
 const pages = []
 ;(function walk(dir) {
@@ -37,6 +39,11 @@ const pages = []
     }
   }
 })(DIST)
+
+const knownRoutes = new Set(pages.flatMap((file) => {
+  const path = '/' + relative(DIST, file).replaceAll('\\', '/')
+  return [path, path.replace(/\/index\.html$/, '')]
+}))
 
 const idCache = new Map()
 function idsOf(file) {
@@ -52,9 +59,9 @@ let ok = 0
 let srcOk = 0
 for (const file of pages) {
   const rel = relative(DIST, file).replaceAll('\\', '/')
-  const pageUrl = `${BASE}/${rel.replace(/index\.html$/, '')}`
+  const pageUrl = new URL(`${BASE}/${rel.replace(/index\.html$/, '')}`, origin)
   for (const [, raw] of readFileSync(file, 'utf8').matchAll(/href="([^"]+)"/g)) {
-    let href = raw.replaceAll('&amp;', '&')
+    const href = raw.replaceAll('&amp;', '&')
     const src = REPO_SRC.exec(href)
     if (src) {
       const path = decodeURIComponent(src[1]).replace(/\/$/, '')
@@ -62,14 +69,14 @@ for (const file of pages) {
       else broken.push(`${rel} → ${raw}（仓库里没有 ${path}）`)
       continue
     }
-    // /docs 与演示站共用域名，只有文档挂载点内的绝对 URL 属于本站。
-    if (href === SITE + BASE || href.startsWith(`${SITE}${BASE}/`)) href = href.slice(SITE.length)
-    else if (/^[a-z]+:/i.test(href) || href.startsWith('//')) continue
-    if (href.startsWith('#')) href = pageUrl + href
-
-    const abs = href.startsWith('/') ? href : posix.join(posix.dirname(`${pageUrl}x`), href)
-    const [path, hash] = abs.split('#')
+    const { origin: linkOrigin, pathname: path, hash } = new URL(href, pageUrl)
+    if (linkOrigin !== origin) continue
     if (path !== BASE && !path.startsWith(`${BASE}/`)) {
+      const route = decodeURIComponent(path).replace(/\/$/, '')
+      // 同域的已知文档路由也要检查，演示应用的其他绝对链接仍留给应用。
+      const absolute = /^(?:https?:)?\/\//i.test(href)
+      const demo = origin === 'https://fra.qihanglabs.com' && path === '/sign-in'
+      if (demo || (absolute && !knownRoutes.has(route))) continue
       broken.push(`${rel} → ${raw}（没带 ${BASE}，会落到域名根上）`)
       continue
     }
@@ -81,7 +88,7 @@ for (const file of pages) {
       broken.push(`${rel} → ${raw}（页面不存在）`)
       continue
     }
-    if (hash && hash !== '_top' && target.endsWith('.html') && !idsOf(target).has(decodeURIComponent(hash))) {
+    if (hash && hash !== '#_top' && target.endsWith('.html') && !idsOf(target).has(decodeURIComponent(hash.slice(1)))) {
       broken.push(`${rel} → ${raw}（锚点不存在）`)
       continue
     }

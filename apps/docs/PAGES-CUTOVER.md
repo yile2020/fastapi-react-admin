@@ -13,93 +13,109 @@
 | 新域名 | `docs-fra.qihanglabs.com` 的 CNAME 查询返回 NXDOMAIN，TXT 所有权验证已完成，[见 Issue 记录](https://github.com/yile2020/fastapi-react-admin/issues/572#issuecomment-8116693401) |
 | 演示站 | `https://fra.qihanglabs.com/sign-in` 和 `/docs/` 均返回 200 |
 
-默认构建继续使用旧 Pages 路径。开启仓库 Actions 变量 `DOCS_PAGES_CUSTOM_DOMAIN=true` 后，
-Pages 构建才使用独立域名和根路径。部署前还会核对 Pages API 返回的绑定域名，独立域模式要求启用 Enforce HTTPS。
-`/docs/` 的独立构建和 E2E 报告一起保存在同一 Pages artifact 中，服务器可继续单独更新静态包。
+同一个 Pages artifact 包含文档、E2E 报告与独立的 `/docs/` 静态压缩包。
+
+| `DOCS_PAGES_CUSTOM_DOMAIN` | 产物 | 允许的 Pages 绑定 |
+| --- | --- | --- |
+| 未设置 | 旧项目路径产物 | 无自定义域名 |
+| `transition` | 旧项目路径构建，完整复制到产物的 `fastapi-react-admin/` 下 | 无自定义域名，或 `docs-fra.qihanglabs.com` |
+| `true` | 独立域根路径构建，附旧前缀兼容入口 | `docs-fra.qihanglabs.com`，已启用 Enforce HTTPS |
 
 ## 独立复验
 
-在新工作区检出待评审提交，使用 Node 22.23.4 或更高版本，分别构建和预览三种产物。
-同一个工作区每次构建会覆盖 `apps/docs/dist`，按表逐个执行。
+在新工作区用 Node 22.23.4 或更高版本，逐次设置下表的 `DOCS_SITE` 和 `DOCS_BASE`。
+同一工作区的构建会覆盖 `apps/docs/dist`。PR 阶段的三模式检查只有读取权限，没有发布步骤。
+
+| 模式 | `DOCS_SITE` | `DOCS_BASE` |
+| --- | --- | --- |
+| 旧 Pages | `https://yile2020.github.io` | `/fastapi-react-admin` |
+| 独立域 | `https://docs-fra.qihanglabs.com` | `/` |
+| 自托管 | `https://fra.qihanglabs.com` | `/docs` |
 
 ```sh
 pnpm install --frozen-lockfile --filter @admin/docs
-
-DOCS_SITE=https://docs-fra.qihanglabs.com DOCS_BASE=/ pnpm --filter @admin/docs build
-DOCS_SITE=https://docs-fra.qihanglabs.com DOCS_BASE=/ pnpm --filter @admin/docs preview --host 127.0.0.1
-
-env -u DOCS_SITE -u DOCS_BASE pnpm --filter @admin/docs build
-env -u DOCS_SITE -u DOCS_BASE pnpm --filter @admin/docs preview --host 127.0.0.1
-
-DOCS_SITE=https://fra.qihanglabs.com DOCS_BASE=/docs pnpm --filter @admin/docs build
-DOCS_SITE=https://fra.qihanglabs.com DOCS_BASE=/docs pnpm --filter @admin/docs preview --host 127.0.0.1
+pnpm --filter @admin/docs build
+node --test apps/docs/scripts/check-links.test.mjs
+pnpm --filter @admin/docs preview --host 127.0.0.1
+# 完成当前模式的预览后运行
+pnpm --filter @admin/docs preview stop
 ```
 
-- 按预览地址加上当前 base，访问中英文首页和 `features/databases/`，刷新深层页面并切换语言。
-  搜索「数据库」和「database」，打开对应页面。检查图像、CSS、脚本、Pagefind 请求和浏览器错误。
-- 检查每页的 canonical、zh-CN / en / x-default、分享卡片，以及 sitemap 和中英文 `llms.txt` 中的
-  地址与当前 hostname/base 一致。根路径构建的资源地址应在 `/_astro/`、`/pagefind/` 等根目录下。
-  中英文首页的演示按钮应指向 `https://fra.qihanglabs.com/sign-in`。
-- 本地单独构建时，Pages 的 E2E 报告和 `docs-site.tar.gz` 还未拼入，按 CI 的步骤组装后再验证
-  `/e2e/`、`/docs-site.tar.gz`。根路径产物可运行
-  `node apps/docs/scripts/add-pages-legacy-paths.mjs` 检查别名，再打开
-  `/fastapi-react-admin/en/features/databases/?check=1#_top`，应落到
-  `/en/features/databases/?check=1#_top`。中文版同理。
+- 每种模式预览中英文首页和同语言数据库深链，刷新、切换语言、搜索「数据库」和「database」并打开结果。
+  抽查 CSS、图片、脚本、Pagefind 请求和错误，演示链接应为 `https://fra.qihanglabs.com/sign-in`。
+  检查 canonical、hreflang、OG 图、sitemap 与 `llms.txt`。独立域主页面资源应从根路径加载。
+- 先构建自托管包并打包 `tar -czf /tmp/docs-site.tar.gz -C apps/docs/dist .`，再按旧路径构建。
+  将包与 E2E 报告或 CI 的无报告说明页放入 `apps/docs/dist`，运行
+  `node apps/docs/scripts/add-pages-transition-mount.mjs`。同一包分别从域名根目录及项目子目录提供，
+  项目路径入口模拟边缘层剥除初始项目名前缀。例如在另一个临时 Web 根目录里，将
+  `fastapi-react-admin` 链接到过渡包目录，用 `python3 -m http.server --bind 127.0.0.1 --directory <Web根目录>`
+  提供项目路径入口。独立端口直接提供过渡包目录可测试域名根路径。反向恢复时，用同一包先验证根目录，再验证项目子目录。
+  两种挂载均检查首页、深页及锚点、资源、搜索、E2E 报告和 tar 包。过渡期站内链接统一使用旧前缀，
+  深链直接提供页面，canonical 仍指向旧 Pages，旧前缀入口没有重定向脚本。
+- 独立域产物拼入报告和压缩包后运行 `node apps/docs/scripts/add-pages-legacy-paths.mjs`。
+  以域名根目录提供产物，测试旧前缀双语首页、深链和 E2E 入口。
+  浏览器启用 JS 时应保留 `?check=1#_top` 等参数和锚点。兼容入口只在根路径产物中生成。
 
 ## 开发验证记录
 
-- Node 24.24.0、pnpm 11.21.0。三种 `pnpm --filter @admin/docs build` 均通过，每种检查 65 个 HTML、
-  5,858 条站内链接、854 条源码链接，0 断链。字阶检查 0 越界，64 页共 1,080 条标题通过。
-- 用 ego lite 预览三套静态产物。各模式的中英文首页、数据库支持深页、刷新、语言切换及中英文 Pagefind
-  搜索结果均通过。抽查页面图像、CSS、脚本加载，最终轮服务日志无 4xx/5xx。每种模式另检查 64 个页面的
-  canonical、语言替代链接、分享图、sitemap 与演示地址，以及中英索引合计 62 条 Markdown 地址。
-- `/docs/` 首轮把同域的绝对 `/sign-in` 认作文档路径，误报 64 页。检查器现按当前挂载点识别同域绝对链接。
-  用临时页面加入不存在的绝对文档地址、缺少 base 的根相对链接和无效锚点，三项依然触发失败，
-  同页真实的演示链接通过。演示按钮的地址经三种构建逐页核对。
-- 本地按 CI 组装自托管 tar 包和无报告说明页，用 ego lite 验证旧前缀的中英文首页、深链和 E2E 入口。
-  深链保留查询参数和锚点，旧前缀下载包与根路径下载包内容相同。真实 Playwright 报告随 Actions 发布核对。
-- 以 Pages API 的当前只读结果运行部署检查，旧模式通过，独立域模式正确拒绝部署。
-  `pnpm ctx:check` 为 0 错误，报告 `CLAUDE.md` 和 `scripts/AGENTS.md` 的既有篇幅警告。
+此前的 64 条 `/sign-in` 告警出现在开发中的临时检查器。独立复验和本次基线复测均未重现，
+撤回其为基线缺陷的归因。已知缺口是自托管的同域绝对地址
+`https://fra.qihanglabs.com/docs#bad572` 在前一提交漏检，以及
+`https://fra.qihanglabs.com/features/databases/` 缺少挂载点时漏检。
+新检查器按 URL 的 origin、pathname 和 hash 判定，两项都失败，合法锚点、查询串、演示入口和真正站外地址通过。
+
+| 本地检查 | 结果 |
+| --- | --- |
+| 三模式构建 | 各 65 个 HTML、5,858 条站内链接、854 条源码链接，0 断链。字阶和标题检查通过 |
+| 自动正反例 | 三模式均通过。在自托管产物上，坏片段的基线 / 前一提交 / 返修版退出码为 1 / 0 / 1。已知路由漏前缀为 0 / 0 / 1。原演示 URL 为 0 / 0 / 0 |
+| 元数据 | 三模式各 64 个页面的 canonical、hreflang、sitemap 和演示链接通过 |
+| ego lite | 三模式双语回归通过。同一过渡包按旧项目入口 → 新域根路径及带前缀入口 → 旧项目入口的顺序通过。中英文数据库深链保留查询与锚点，语言切换、搜索、资源和带脚本的本地报告样例均通过，无跳转循环或 HTTP 4xx/5xx |
+| 下载包及发布条件 | 新域根路径、旧前缀和旧项目入口所下 tar 包的 SHA-256 一致。旧、过渡、根站模式的部署判断用本地 Pages API 响应样例覆盖八种允许或拒绝情形 |
+| 上下文 | `pnpm ctx:check` 为 0 错误，根说明与脚本分册各有一条原有篇幅警告 |
+
+复验仍需覆盖真正的 Playwright 报告和附件、真实 GitHub Actions 运行与 Pages 边缘路由，以及 DNS 和 TLS 的公网行为。
+
 
 ## 切换窗口
 
-需要仓库管理员设置 Pages、`yile2020` 账户所有者验证域名、DNS 管理员写入验证 TXT 及新子域 CNAME，
-以及能编辑 GitHub Actions 仓库变量、触发 `main` CI 和批准 `github-pages` 环境部署的人员。
-若 Caddy 下载脚本需要改下载地址，另需演示服务器文档部署权限，可在公网验收后单独办理。
+需要仓库管理员、DNS 管理员、能改仓库 Actions 变量和触发 `main` CI 的人员，
+以及按环境设置批准 `github-pages` 部署的人员。TXT 已验证并保留。
+操作前由维护者确认当班负责人、窗口和回退阈值，验证备用入口
+`https://fra.qihanglabs.com/docs/` 和 `https://fra.qihanglabs.com/docs/en/`。
 
-1. 完成独立复验后，记录当时成功的 Pages 部署 SHA、Actions run、artifact 和 DNS/Pages/变量原值。
-   确认可重新运行 `main` 的 CI，安排能覆盖 DNS、证书及 CI 的维护窗口。变量保持未设置，合并后可先确认旧站照常服务。
-2. 核对 `yile2020` 的 Pages 已显示域名 Verified，保留已发布的验证 TXT。
-   在本仓库 Settings → Pages 保存 `docs-fra.qihanglabs.com`，保留 GitHub Actions 发布源，
-   DNS 管理员再将 `docs-fra.qihanglabs.com` 的 CNAME 指向 `yile2020.github.io.`。
-   Actions 发布时 Pages 设置控制绑定。参见 [验证域名](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages)
-   和 [配置子域](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)。
-3. 在权威 DNS 和公共解析器确认 CNAME。核对 Pages 的 DNS 检查、证书主机名及有效期，启用 Enforce HTTPS，
-   验证 HTTPS 握手成功。绑定、DNS 和 artifact 部署分开生效，窗口内旧站可能先被 GitHub 转到新域，
-   而旧 artifact 仍按旧前缀生成资源。如果 DNS、证书或 CI 超出窗口，按回退步骤恢复旧入口。
-4. 设 `DOCS_PAGES_CUSTOM_DOMAIN=true`，新触发 `main` 的 CI，检查成功的 Pages 部署 SHA 和环境地址。
-   用浏览器检查新站 `/`、`/en/`、中英文深链、刷新、语言切换、搜索、资源，以及 HTTP 跳 HTTPS。
-   从旧域的中英文首页和相同深链进入，记录每一跳和浏览器最终 URL，同时检查带查询参数和原语言锚点的链接。
-   核对新站 sitemap、E2E 和 `docs-site.tar.gz`，并再次验证演示登录页和 `/docs/`。
-5. 公网验收通过后，另提交 README.md、README.zh-CN.md、README.tr.md 和 `apps/web/src/lib/brand.ts`
-   的文档入口，以及 README 中属于本站的文档深链和 E2E 链接。核对仓库首页网址和服务器上实际拉包 URL。
-   仓库主页当前指向演示域名。若需要，把拉包 URL 改到新域 `/docs-site.tar.gz` 并从站长平台提交新 sitemap。
-   演示登录页、演示域名上的 `/docs/` 和发行历史链接继续使用各自的原地址。
+1. 冻结 `main` 合并和其他发布，确认没有并行、排队或等待审批的 Pages 部署。
+   原有 workflow 按 ref 串行且发布前检查 main SHA。由同一负责人操作，每次改变量后新触发一次 `main` CI，
+   等待当前部署完成并验证后再进行下一步。取消过期运行，禁止重跑旧尝试来切换状态。
+2. 记录旧 Pages SHA、run、artifact ID、DNS 和配置快照。下载完整的 `github-pages` artifact，
+   保存原始文件大小及 SHA-256，确认解包有双语首页、`_astro`、`pagefind`、`e2e` 与 `docs-site.tar.gz`。
+   对过渡包也执行同样留存和完整性检查，核对 Pages 大小上限，报告和静态文件会复制一份。
+3. 绑定前以 `transition` 部署过渡包，先在旧域验证双语首页、深链、搜索、报告和下载。
+   确认 TXT Verified 后，在仓库 Pages 保存 `docs-fra.qihanglabs.com`，保留 Actions 发布源，
+   再添加 CNAME 指向 `yile2020.github.io.`。参见 [GitHub 子域配置](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)。
+4. 对照权威 DNS 和至少两个公共解析器，检查 CNAME、TLS 握手和证书域名，启用 Enforce HTTPS。
+   先验证过渡包在新域根目录以及保留旧前缀的访问路径，再用 `true` 新触发 CI 发布根站。
+   检查部署 SHA、HTTP 到 HTTPS、旧域中英文首页和深链的每一跳、资源与搜索、报告和压缩包。
+5. 公网验收后再另提 README 和 Web 文档入口变更。自托管更新脚本如需调整下载地址，另经演示服务器维护者授权。
 
-GitHub 控制旧域的 HTTP 重定向，实际跳转链要在切换窗口验收。若 GitHub 保留项目名前缀且请求到了新域，
-根路径产物的同名 HTML 入口会跳到对应页面。浏览器启用 JS 时保留查询参数和锚点，禁用 JS 时按相同路径跳转。
-旧前缀下的 Markdown、LLM 文本、sitemap 和部署包也有副本。独立引用的旧构建哈希资源、
-历史报告内部素材，以及到站前被平台丢弃的路径或参数，依赖平台实际转发。如旧深链被平台导向首页、
-丢失路径或返回 404，记录受影响 URL、更新可控来源。若 Issue 验收要求仍无法满足，执行回退。
+过渡包解决静态路径错配。GitHub 可能在新 DNS 生效或证书可用前就转发旧域流量，
+DNS、TLS 和平台缓存的空窗仍受平台与解析器控制，本地无法证明公网连续可用。
+实际重定向丢失路径、查询串或锚点的范围要在窗口中记录。根站旧前缀兼容页覆盖可到达的新域路径，
+旧哈希素材和报告历史子路径需另验。建议每分钟从两个网络检查双语首页与深链的 HTTPS、状态码、最终路径和重定向次数，
+并检查图像、Pagefind、报告与下载。建议连续两轮出现 TLS 错误、重定向循环或关键路径 4xx/5xx 就启动回退，
+DNS/TLS 在绑定后 15 分钟仍无可用结果则结束本窗口。负责人应按业务可接受时长确认这些阈值，
+GitHub 的证书签发可能需要更长时间。
 
 ## 回退
 
-1. 停止正在进行的根路径发布，删除或关闭 `DOCS_PAGES_CUSTOM_DOMAIN`。撤销本次新增的 CNAME，
-   取消本仓库的自定义域名绑定，保留账户的域名验证 TXT。恢复既有 GitHub Actions 发布源和 HTTPS 设置。
-   复核 Pages API 的 `cname` 恢复为空。
-2. 新触发 `main` 的 CI 生成并部署旧项目路径 artifact。对照切换前保存的部署和 artifact，检查
-   旧首页、英文首页、中英文深链、资源、搜索、E2E 报告和部署包。在 DNS 和平台缓存过期后重新检查。
-3. 若已更新公开入口或文档下载地址，撤回相应链接提交或恢复服务器上记录的旧地址。
-   核对演示登录页和 `/docs/`。如果演示站静态包在窗口内曾单独更新，再由其维护人员恢复事前留存的文档目录。
+1. 暂停后续发布。若目前是根站且 CI 可用，保持绑定，将变量改为 `transition` 并部署过渡包。
+   验证新域双语页面和旧前缀均正常后才能解绑。若仍处于过渡包阶段，可直接开始撤销绑定。
+2. 撤销新 CNAME，移除仓库自定义域名绑定，保留验证 TXT，并核验原有的 Actions 发布源与 HTTPS 设置。
+   对照旧域的中英文入口、深链、资源、搜索、报告及压缩包。解绑与 DNS 缓存同样独立，继续监测。
+   旧域稳定后再清除变量并重新发布普通旧项目路径包。
+3. CI 不可用且仍是过渡包时，可恢复设置并依靠同一包服务旧路径。若在线的是根站，单独解绑不能恢复旧路径资源，
+   保存的 artifact 也不能通过当前发布流程离线恢复。优先保持可用的绑定并公布上面的 `/docs/` 备用入口，
+   由维护者恢复 CI 后再部署过渡包。若绑定自身故障而必须解除，先确认业务接受旧 Pages 可能继续失效，
+   依靠备用入口等待 CI 恢复。备用站本身不可用时，只有经额外授权的静态托管恢复途径。
+4. 若已改公开链接或演示服务器下载地址，恢复原链接。演示站若曾单独更新文档，由其维护者恢复留存目录。
 
-Issue 中分别记录开发本地验证、独立复验和公网切换。DNS、TLS、Pages 发布及旧域实跳待授权切换后验收。
+本地开发、独立复验和公网切换在 Issue 分别记录。实际 Actions 部署、DNS/TLS、旧域公网跳转待切换授权后验收。

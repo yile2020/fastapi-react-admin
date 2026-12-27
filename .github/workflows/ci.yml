@@ -801,6 +801,41 @@ jobs:
           echo "::error::E2E 分片的结果是 ${{ needs.test-e2e.result }}，看上面名字带 (n/4) 的那几个 job"
           exit 1
 
+  docs-paths:
+    name: 文档发布路径检查 (${{ matrix.mode }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: Pages 项目路径
+            site: https://yile2020.github.io
+            base: /fastapi-react-admin
+          - mode: Pages 独立域
+            site: https://docs-fra.qihanglabs.com
+            base: /
+          - mode: 自托管
+            site: https://fra.qihanglabs.com
+            base: /docs
+    env:
+      DOCS_SITE: ${{ matrix.site }}
+      DOCS_BASE: ${{ matrix.base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @admin/docs
+      - run: pnpm --filter @admin/docs build
+      - run: node --test apps/docs/scripts/check-links.test.mjs
+
   # 把文档站（`apps/docs`）和 E2E 报告一起发到 GitHub Pages：文档站在根路径，
   # E2E 报告在 `/e2e/`，给它一个每次跑完都刷新、不用手动下载 zip 的固定链接。
   # 🔴 两样东西必须拼进**同一个** artifact 一起发：Pages 每次部署都是整站替换，
@@ -818,7 +853,7 @@ jobs:
     name: 发布文档站和 E2E 报告到 Pages
     # 报告是 `e2e-report` 合出来的那一份，所以等的是它，不是分片
     needs: [e2e-report]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       # job 级写了 permissions，没列出来的一律是 none —— 下面 checkout 文档站源码要读权限
@@ -901,6 +936,10 @@ jobs:
             echo '<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="icon" href="../favicon.svg"><title>E2E report</title><p>This run produced no E2E report. See <a href="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}">the workflow run</a>.</p>' > apps/docs/dist/e2e/index.html
           fi
 
+      - name: 组装同时支持两种挂载的过渡包
+        if: vars.DOCS_PAGES_CUSTOM_DOMAIN == 'transition'
+        run: node apps/docs/scripts/add-pages-transition-mount.mjs
+
       - name: 为旧项目路径生成兼容入口
         if: vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true'
         run: node apps/docs/scripts/add-pages-legacy-paths.mjs
@@ -939,6 +978,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CUSTOM_DOMAIN_ENABLED: ${{ vars.DOCS_PAGES_CUSTOM_DOMAIN == 'true' }}
+          TRANSITION_ENABLED: ${{ vars.DOCS_PAGES_CUSTOM_DOMAIN == 'transition' }}
         run: |
           expected=''
           if [ "$CUSTOM_DOMAIN_ENABLED" = true ]; then
@@ -946,6 +986,9 @@ jobs:
           fi
           site=$(gh api "repos/$GITHUB_REPOSITORY/pages")
           bound=$(jq -r '.cname // ""' <<< "$site")
+          if [ "$TRANSITION_ENABLED" = true ] && [ "$bound" = docs-fra.qihanglabs.com ]; then
+            exit 0
+          fi
           if [ "$bound" != "$expected" ]; then
             echo "::error::Pages 自定义域名与 DOCS_PAGES_CUSTOM_DOMAIN 不匹配，取消部署"
             exit 1
