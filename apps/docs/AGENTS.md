@@ -1,6 +1,6 @@
 # apps/docs —— 公开文档站（Astro Starlight）
 
-> 发到 GitHub Pages 的**根路径**（<https://yile2020.github.io/fastapi-react-admin/>），
+> 发布到 GitHub Pages，当前入口为 <https://yile2020.github.io/fastapi-react-admin/>。
 > E2E 报告挂在它的 `/e2e/` 下。存在的理由是 SEO / GEO：给搜索引擎和 AI 助手一份
 > **静态 HTML** 的、可以引用的项目介绍 —— 后台本身是登录墙后的单页应用，爬虫什么都看不到。
 >
@@ -27,6 +27,8 @@ CI 的 `pages` job（只在 `main` 上跑）先构建本站，再把 E2E job 上
 ⚠️ E2E job 在装环境阶段就挂了的时候没有报告可下：下载那步是 `continue-on-error`，
 `/e2e/` 换成一页「本次没有报告」的说明，文档站照发。报告页同时被注入
 `noindex` —— 它和文档站同域，不拦的话「Playwright Test Report」会作为本站的一页被收录。
+
+切换独立域名、复验三种发布路径和回退步骤见 [Pages 切换手册](./PAGES-CUTOVER.md)。
 
 ⚠️ `checkout` 要 `fetch-depth: 0`：每页底部的「最后更新」读 git 历史，浅克隆下每一页都是「今天」。
 
@@ -161,12 +163,10 @@ PR 的 CI（`pnpm build`）就会红。反向验证过：把一页里的一条�
 也是这种链接，所以顺带核对了每一页的源文件。2026-11-10 第一次接上时全站 422 条都有效；
 反向验证：把一页里指向 totp.py 的链接改成一个不存在的文件名，报「仓库里没有 …」并退出 1。
 
-## 🔴 Astro 锁在 7.3.x —— 7.4 抬高了 Node 下限
+## Astro 构建所需的 Node 版本
 
-`astro@7.4.4` 要求 Node **≥ 22.23.4**（7.4.0 起是 ≥ 22.22），而仓库的 `engines` 是 ≥ 22.13。
-`pnpm build` 会经 turbo 构建本站，所以升到 7.4 就等于把**整个仓库**的 Node 下限抬上去 ——
-实测在 22.23.3 上直接报 `Node.js v22.23.3 is not supported by Astro!` 退出。
-要升，先在根 `package.json` 的 `engines` 和 CI 的 Node 版本上做决定。
+当前锁文件中的 `astro@7.4.12` 要求 Node **≥ 22.23.4**。CI 取 Node 22 的最新补丁版，
+本地构建文档前用 `node -v` 确认版本。仓库根 `package.json` 的通用下限是 ≥ 22.13。
 
 ⚠️ 正文用了 remark 插件，就必须装 `@astrojs/markdown-remark`：Astro 7 默认的 Markdown
 处理器换成了 Sätteri，不装的话构建直接失败（报错会提示装它）。
@@ -408,5 +408,5 @@ Starlight 自带的 `LanguageSelect` 是一个原生 `<select>`：下拉列表�
 
 ⚠️ **没有 `robots.txt`**：项目站点在 `yile2020.github.io` 的子路径下，而爬虫只读域名根上的
 `robots.txt`。所以 sitemap（`/fastapi-react-admin/sitemap-index.xml`）要在 Google Search Console /
-Bing Webmaster 里手动提交。换成自己的域名后改 `astro.config.mjs` 的 `SITE` / `BASE` 两行，
-再在 `public/` 放一份 `robots.txt` 指向 sitemap。
+Bing Webmaster 里手动提交。独立域按 [切换手册](./PAGES-CUTOVER.md) 启用根路径构建，
+并向对应站长平台提交新站的 `/sitemap-index.xml`。

@@ -5,7 +5,7 @@
  * 这正是模型读起来最省 token 的形态。`.mdx` 里给人看的部分（import、`<ProductShot />` 这类组件）去掉。
  */
 import type { CollectionEntry } from 'astro:content'
-import { DOC_SECTIONS } from '../navigation.mjs'
+import { DOC_SECTIONS, reportHref } from '../navigation.mjs'
 
 type Doc = CollectionEntry<'docs'>
 
@@ -32,7 +32,9 @@ export function toMarkdown(doc: Doc): string {
       // mdx 的 import 行，和独占一行的组件标签（<ProductShot … />、<Steps>、</Steps>）
       if (/^import\s.+from\s+['"].+['"];?\s*$/.test(line) || /^\s*<\/?[A-Z][\w.]*(\s[^>]*)?\/?>\s*$/.test(line)) return []
       // 正文里 `/xxx/` 形式的站内链接补成带域名的完整地址 —— 这份文本会被贴到别处去读
-      return [line.replace(/\]\(\/(?!\/)/g, `](${ROOT}/`)]
+      return [line
+        .replaceAll('](/e2e/)', `](${new URL(reportHref(BASE), SITE).href})`)
+        .replace(/\]\(\/(?!\/)/g, `](${ROOT}/`)]
     })
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')

@@ -15,26 +15,31 @@
  * 和代码对上，文件改名或挪目录时这些链接照样 404，而构建全绿。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { dirname, join, posix, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '../dist')
-// 和 astro.config.mjs 读同一对环境变量
-const SITE = process.env.DOCS_SITE ?? 'https://yile2020.github.io'
-const BASE = process.env.DOCS_BASE ?? '/fastapi-react-admin'
+import { BASE, SITE } from '../site.mjs'
+
+const PROJECT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const DIST = resolve(process.argv[2] ?? join(PROJECT, 'dist'))
+const origin = new URL(SITE).origin
 // 本仓库的源码链接 → 本地检出里的路径（dist 在 apps/docs/dist，仓库根在上三层）
 const REPO_SRC = /^https:\/\/github\.com\/yile2020\/fastapi-react-admin\/(?:blob|tree|edit)\/main\/([^?#]+)/
-const REPO_ROOT = resolve(DIST, '../../..')
+const REPO_ROOT = resolve(PROJECT, '../..')
 
 const pages = []
+const knownRoutes = new Set()
 ;(function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
     if (e.isDirectory()) {
       if (e.name !== '_astro' && e.name !== 'pagefind') walk(p)
-    } else if (e.name.endsWith('.html') && e.name !== '404.html') {
+    } else if (/\.(?:html|md|txt|xml)$/.test(e.name) && e.name !== '404.html') {
       // 404 页的 canonical / hreflang 指向不存在的 /404/，它本来就不是一个可导航的页面
-      pages.push(p)
+      const path = '/' + relative(DIST, p).replaceAll('\\', '/')
+      knownRoutes.add(path)
+      knownRoutes.add(path.replace(/\/index\.html$/, ''))
+      if (e.name.endsWith('.html')) pages.push(p)
     }
   }
 })(DIST)
@@ -53,9 +58,9 @@ let ok = 0
 let srcOk = 0
 for (const file of pages) {
   const rel = relative(DIST, file).replaceAll('\\', '/')
-  const pageUrl = `${BASE}/${rel.replace(/index\.html$/, '')}`
+  const pageUrl = new URL(`${BASE}/${rel.replace(/index\.html$/, '')}`, origin)
   for (const [, raw] of readFileSync(file, 'utf8').matchAll(/href="([^"]+)"/g)) {
-    let href = raw.replaceAll('&amp;', '&')
+    const href = raw.replaceAll('&amp;', '&')
     const src = REPO_SRC.exec(href)
     if (src) {
       const path = decodeURIComponent(src[1]).replace(/\/$/, '')
@@ -63,17 +68,18 @@ for (const file of pages) {
       else broken.push(`${rel} → ${raw}（仓库里没有 ${path}）`)
       continue
     }
-    if (href.startsWith(SITE + BASE)) href = href.slice(SITE.length)
-    else if (/^[a-z]+:/i.test(href) || href.startsWith('//')) continue
-    if (href.startsWith('#')) href = pageUrl + href
-
-    const abs = href.startsWith('/') ? href : posix.join(posix.dirname(`${pageUrl}x`), href)
-    const [path, hash] = abs.split('#')
+    const { origin: linkOrigin, pathname: path, hash } = new URL(href, pageUrl)
+    if (linkOrigin !== origin) continue
     if (path !== BASE && !path.startsWith(`${BASE}/`)) {
+      const route = decodeURIComponent(path).replace(/\/$/, '')
+      // 同域的已知文档路由也要检查，演示应用的其他绝对链接仍留给应用。
+      const absolute = /^(?:https?:)?\/\//i.test(href)
+      const demo = origin === 'https://fra.qihanglabs.com' && path === '/sign-in'
+      if (demo || (absolute && !knownRoutes.has(route))) continue
       broken.push(`${rel} → ${raw}（没带 ${BASE}，会落到域名根上）`)
       continue
     }
-    if (path.startsWith(`${BASE}/e2e/`)) continue
+    if (path === `${BASE}/e2e` || path.startsWith(`${BASE}/e2e/`)) continue
 
     let target = join(DIST, decodeURIComponent(path.slice(BASE.length)))
     if (existsSync(target) && statSync(target).isDirectory()) target = join(target, 'index.html')
@@ -81,7 +87,7 @@ for (const file of pages) {
       broken.push(`${rel} → ${raw}（页面不存在）`)
       continue
     }
-    if (hash && hash !== '_top' && target.endsWith('.html') && !idsOf(target).has(decodeURIComponent(hash))) {
+    if (hash && hash !== '#_top' && target.endsWith('.html') && !idsOf(target).has(decodeURIComponent(hash.slice(1)))) {
       broken.push(`${rel} → ${raw}（锚点不存在）`)
       continue
     }

@@ -1,6 +1,6 @@
 ---
 import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro'
-import { DOC_LINKS } from '../navigation.mjs'
+import { docLinks } from '../navigation.mjs'
 
 const { sidebar, locale } = Astro.locals.starlightRoute
 const section = sidebar.find((entry) => entry.type === 'group' &&
@@ -8,7 +8,8 @@ const section = sidebar.find((entry) => entry.type === 'group' &&
 const pages = section?.type === 'group' ? section.entries.filter((page) => page.type === 'link') : []
 const english = locale === 'en'
 // 给 AI 读的索引（src/pages/[...locale]/llms.txt.ts），中英文各一份
-const llms = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${english ? '/en' : ''}/llms.txt`
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const llms = `${base}${english ? '/en' : ''}/llms.txt`
 ---
 
 <div class="docs-sidebar">
@@ -22,7 +23,7 @@ const llms = `${import.meta.env.BASE_URL.replace(/\/$/, '')}${english ? '/en' : 
     <p class="section-label">{english ? 'Resources' : '相关链接'}</p>
     <ul>
       <li><a href={llms}>{english ? 'For AI: llms.txt' : '给 AI 读：llms.txt'}<span aria-hidden="true">↗</span></a></li>
-      {DOC_LINKS.map((link) => (
+      {docLinks(base).map((link) => (
         <li><a href={link.href} target="_blank" rel="noreferrer">
           {english ? link.en : link.label}<span aria-hidden="true">↗</span>
         </a></li>
