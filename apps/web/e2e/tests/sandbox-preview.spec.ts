@@ -63,6 +63,55 @@ test("写入失败时可手动复制，重试写入完整示例源码", async ({
   expect(await page.evaluate("window.example")).toBe(await readFile(source, "utf8"))
 })
 
+for (const [mode, globalPreset, firstPreset] of [
+  ["light", "default", "pine"],
+  ["dark", "pine", "default"],
+] as const) {
+  test(`全屏提示跟随局部主题：${mode} / ${globalPreset}`, async ({ authedPage: page }) => {
+    await page.goto("/profile?section=theme")
+    const settings = page.locator('[data-tab="/_auth/profile"]')
+    await settings.getByTestId(`pref-theme-mode-${mode}`).click()
+    await settings.getByTestId(`pref-theme-preset-${globalPreset}`).click()
+    await page.goto(grid)
+    const stage = page.locator(tab).getByTestId("sandbox-stage")
+    const preview = stage.locator("[data-preview]")
+    const fullscreen = preview.getByTestId("grid-fullscreen")
+    const prefs = await page.evaluate("localStorage.getItem('admin:prefs')")
+    for (const preset of [firstPreset, globalPreset]) {
+      await preview.getByRole("button", { name: preset === "pine" ? "海松" : "默认", exact: true }).click()
+      await expect(preview).toHaveAttribute("data-preview", preset)
+      const expected = await page.evaluate<string[]>(`(() => {
+        const preview = document.querySelector('[data-tab="/_auth/sandbox/components"] [data-testid="sandbox-stage"] [data-preview]')
+        const probe = document.createElement('span')
+        probe.className = 'text-background bg-foreground rounded-md'
+        preview.append(probe)
+        const {color, backgroundColor, borderTopLeftRadius} = getComputedStyle(probe)
+        probe.remove()
+        return [color, backgroundColor, borderTopLeftRadius]
+      })()`)
+      for (const [index, label] of ["全屏", "退出全屏", "全屏"].entries()) {
+        await expect(fullscreen).toHaveAccessibleName(label)
+        await fullscreen.hover()
+        const tooltip = page.locator('[data-slot="tooltip-content"]').filter({ hasText: new RegExp(`^${label}$`) })
+        await expect(tooltip).toBeVisible()
+        await expect(tooltip).toHaveCSS("color", expected[0])
+        await expect(tooltip).toHaveCSS("background-color", expected[1])
+        await expect(tooltip).toHaveCSS("border-top-left-radius", expected[2])
+        // 下一次悬停必须重新打开提示，包含全屏切换后的位置变化。
+        await page.mouse.move(0, 0)
+        await expect(tooltip).toBeHidden()
+        if (index < 2) {
+          await fullscreen.click()
+          await page.mouse.move(0, 0)
+        }
+      }
+    }
+    await expect(page.locator("html")).toHaveAttribute("data-preset", globalPreset)
+    await expect(page.locator("html")).toHaveCSS("color-scheme", mode)
+    expect(await page.evaluate("localStorage.getItem('admin:prefs')")).toBe(prefs)
+  })
+}
+
 // 从根向内叠加实际背景，包含深色输入组的 bg-input/30。占位符是伪元素，
 // 不能用输入值的文字颜色代替。返回 sRGB 色值，失败时能直接看出是哪一层。
 const measureContrast = `(() => {
