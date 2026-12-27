@@ -61,6 +61,7 @@ export {
   activeFormData,
   formValueProblem,
   supportsDefault,
+  visibleFormFields,
   editPatch,
   isEmpty,
   missingRequired,

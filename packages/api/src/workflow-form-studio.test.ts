@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest'
 
-import { activeFormData, formRules, formValueProblem, initialFormData, missingRequired, type FormField } from './index'
+import {
+  activeFormData,
+  formRules,
+  formValueProblem,
+  initialFormData,
+  missingRequired,
+  visibleFormFields,
+  type FormField,
+} from './index'
 
 const amount: FormField = { id: 'amount', type: 'amount', label: '金额', min: 0, max: 9000, defaultValue: '3200' }
-const schema = { fields: [
-  amount,
-  { type: 'attachment', id: 'quote', label: '报价单', required: true, visibleWhen: { var: 'amount', op: 'gte', value: '5000' } },
-  { type: 'text', id: 'order', label: '采购单号', defaultValue: 'X' },
-  { type: 'relation', id: 'link', label: '关联记录', source: 'my_approved' },
-  { type: 'description', id: 'section', label: '分组', widget: 'section' },
-] satisfies FormField[] }
+const schema = {
+  fields: [
+    amount,
+    { type: 'attachment', id: 'quote', label: '报价单', required: true, visibleWhen: { var: 'amount', op: 'gte', value: '5000' } },
+    { type: 'text', id: 'order', label: '采购单号', defaultValue: 'X' },
+    { type: 'relation', id: 'link', label: '关联记录', source: 'my_approved' },
+    { type: 'description', id: 'section', label: '分组', widget: 'section' },
+  ] satisfies FormField[],
+}
 const editable = new Set(['amount', 'quote', 'link'])
 const t = (s: string) => s
 
@@ -31,6 +41,13 @@ describe('发起初始化和联动', () => {
     expect(missingRequired(schema, { amount }, editable)).toEqual(active ? { quote: '报价单' } : {})
     expect(activeFormData(schema, data, new Set(['quote']))).toEqual({})
     expect(data.quote).toEqual(['7'])
+  })
+
+  it('隐藏和联动不会留下空分组或越过隐藏的分组边界', () => {
+    const section: FormField = { id: 's', type: 'description', widget: 'section', label: '标题' }
+    const fields = [section, amount, { ...section, id: 's2' }, { ...amount, id: 'b' }]
+    expect(visibleFormFields({ fields }, new Set(['amount']), { s2: 'hidden' }).map((f) => f.id)).toEqual(['b'])
+    expect(visibleFormFields({ fields }, new Set(), { b: 'hidden' }).map((f) => f.id)).toEqual(['s', 'amount'])
   })
 
   it('节点必填与全局必填取并，跳过不可编辑项', () => {

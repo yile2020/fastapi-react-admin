@@ -32,8 +32,9 @@ import {
   type FormField,
   type FormSchema,
 } from '@/lib/workflow'
-import { formRules, isEmpty } from '@admin/api'
+import { formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
+import { RecordField } from './workflow-form-record'
 
 /**
  * 审批表单渲染器（原生版）—— 发起页、审批人可编辑字段、被退回后重新提交**三处用同一个**。
@@ -75,13 +76,14 @@ export function WorkflowForm({
   const latestRef = useLatest(value)
   const set = (id: string, v: unknown) => {
     const next = { ...latestRef.current, [id]: v }
+    for (const key of formRules(schema, next).inactive) delete next[key]
     latestRef.current = next
     onChange(next, id)
   }
   const ruled = React.useMemo(() => formRules(schema, value), [schema, value])
   // 不传 `perms` = 全部可填（发起页）；传了的话没列出来的当只读（审批节点上没配 = 只读，同 web）
   const canEdit = (f: FormField) => !f.calc && (!perms || perms[f.id] === 'editable')
-  const shown = schema.fields.filter((f) => !ruled.inactive.has(f.id))
+  const shown = visibleFormFields(schema, ruled.inactive, perms)
   if (shown.length === 0) return null
 
   return (
@@ -91,11 +93,14 @@ export function WorkflowForm({
         if (f.type === 'description') {
           return (
             <View key={f.id} className={`py-3 ${border}`}>
-              <Text className="text-muted-foreground text-[13px] leading-5">{f.content || f.label}</Text>
+              <Text className={f.widget === 'section' ? 'text-primary text-base font-semibold' : 'text-muted-foreground text-[13px] leading-5'}>
+                {f.widget === 'section' ? f.label : f.content || f.label}
+              </Text>
             </View>
           )
         }
         const editable = canEdit(f)
+        const error = errors?.[f.id] ?? (editable && formValueProblem(f, value[f.id], t))
         return (
           <View key={f.id} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
             <View className="flex-row items-center gap-1">
@@ -105,14 +110,18 @@ export function WorkflowForm({
             </View>
             {f.calc ? (
               <Text className="text-[15px]">{isEmpty(ruled.data[f.id]) ? '—' : String(ruled.data[f.id])}</Text>
+            ) : f.type === 'relation' ? (
+              f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={editable ? (v) => set(f.id, v) : undefined} />
+                : <Text>{t('记录来源不可用')}</Text>
             ) : editable ? (
               <FieldInput field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} />
             ) : (
               <ReadonlyValue field={f} value={value[f.id]} files={files ?? {}} />
             )}
-            {errors?.[f.id] ? (
+            {editable && f.helpText && <Text className="text-muted-foreground text-xs">{f.helpText}</Text>}
+            {error ? (
               <Text className="text-destructive text-xs" testID={`wf-error-${f.id}`}>
-                {errors[f.id]}
+                {error}
               </Text>
             ) : null}
           </View>
@@ -151,6 +160,11 @@ function FieldInput({
   const { t } = useTranslation()
   const placeholder = f.placeholder ?? undefined
   switch (f.type) {
+    case 'phone':
+    case 'time':
+      return <Input testID={`wf-input-${f.id}`} keyboardType={f.type === 'phone' ? 'phone-pad' : 'default'}
+        maxLength={f.type === 'phone' ? 16 : 5} value={String(value ?? '')}
+        placeholder={placeholder || (f.type === 'time' ? 'HH:mm' : undefined)} onChangeText={onChange} />
     case 'text':
       return (
         <Input
@@ -199,7 +213,7 @@ function FieldInput({
     case 'table':
       return <TableInput field={f} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} />
     case 'attachment':
-      return <AttachmentInput id={f.id} ids={(value as string[]) ?? []} onChange={onChange} files={files} />
+      return <AttachmentInput image={f.widget === 'image'} id={f.id} ids={(value as string[]) ?? []} onChange={onChange} files={files} />
     default:
       return null
   }
@@ -284,6 +298,17 @@ function OptionField({ field: f, value, onChange }: { field: FormField; value: u
   const multiple = f.type === 'multiselect'
   const options = f.options ?? []
   const picked = multiple ? ((value as string[]) ?? []) : isEmpty(value) ? [] : [value as string]
+  if (f.widget === 'radio') return (
+    <View className="flex-row flex-wrap gap-2">
+      {options.map((o) => (
+        <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: value === o.value }}
+          onPress={() => onChange(value === o.value ? null : o.value)}
+          className={`rounded-md border px-3 py-2 ${value === o.value ? 'border-primary bg-primary/10' : 'border-input'}`}>
+          <Text>{o.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  )
   const label = picked.map((v) => options.find((o) => o.value === v)?.label ?? v).join('、')
   return (
     <>
@@ -740,11 +765,13 @@ function TableInput({
  * 名字从哪来：这次刚传的记在本地；详情接口带的 `files`；都没有（从草稿恢复的）就按 ID 现查一次。
  */
 function AttachmentInput({
+  image,
   id,
   ids,
   onChange,
   files,
 }: {
+  image: boolean
   id: string
   ids: string[]
   onChange: (v: unknown) => void
@@ -759,8 +786,15 @@ function AttachmentInput({
   const details = useFileDetails(unknown)
 
   async function pick() {
-    const res = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true })
+    const res = await DocumentPicker.getDocumentAsync({
+      multiple: true, copyToCacheDirectory: true,
+      type: image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : '*/*',
+    })
     if (res.canceled) return
+    if (image && res.assets.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
+      toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
+      return
+    }
     for (const a of res.assets) {
       setBusy((n) => n + 1)
       try {
@@ -810,7 +844,7 @@ function AttachmentInput({
         testID={`wf-files-add-${id}`}
       >
         {busy > 0 ? <ActivityIndicator size="small" /> : <Icon as={PlusIcon} className="size-4" />}
-        <Text>{busy > 0 ? t('上传中…') : t('添加附件')}</Text>
+        <Text>{busy > 0 ? t('上传中…') : image ? t('选择图片') : t('添加附件')}</Text>
       </Button>
     </View>
   )

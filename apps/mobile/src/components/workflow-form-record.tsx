@@ -1,0 +1,98 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Text } from '@/components/ui/text'
+import { Overlay } from '@/components/workflow'
+import { api } from '@/lib/api'
+
+function useRecords(query: { ids: string } | { keyword: string }, enabled: boolean) {
+  return useQuery({
+    queryKey: ['workflow', 'directory', 'records', query],
+    queryFn: () => api.GET('/api/v1/sys/workflow/directory/records', { params: { query } }),
+    // 身份切换后即使立刻重挂、还命中上一轮缓存，也要等本次权限核对完成。
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+    enabled,
+  })
+}
+
+export function RecordField({ value, onChange }: { value: unknown; onChange?: (v: unknown) => void }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [keyword, setKeyword] = useState('')
+  const id = typeof value === 'string' ? value : ''
+  const picked = useRecords({ ids: id }, !!id)
+  const search = useRecords({ keyword: keyword.trim() }, open)
+  const label = !id
+    ? onChange
+      ? t('选择本人已通过的申请')
+      : '—'
+    : picked.isError
+      ? t('关联记录读取失败')
+      : picked.isPending || picked.isFetching
+        ? '…'
+        : (picked.data?.find((r) => r.id === id)?.title ?? t('记录不可用'))
+  return (
+    <View className="gap-1">
+      <View className="flex-row items-center gap-2">
+        <Pressable className="min-h-10 flex-1 justify-center" disabled={!onChange} onPress={() => setOpen(true)}>
+          <Text className={onChange ? 'text-primary' : ''}>{label}</Text>
+        </Pressable>
+        {picked.isError && (
+          <Button size="sm" variant="outline" onPress={() => void picked.refetch()}>
+            <Text>{t('重试')}</Text>
+          </Button>
+        )}
+        {!!id && onChange && (
+          <Button size="sm" variant="ghost" onPress={() => onChange(null)}>
+            <Text>{t('清空')}</Text>
+          </Button>
+        )}
+      </View>
+      {open && (
+        <Overlay open variant="full" onClose={() => setOpen(false)}>
+          <View className="flex-1 gap-3 p-4">
+            <View className="flex-row items-center gap-3">
+              <Input className="flex-1" value={keyword} onChangeText={setKeyword} placeholder={t('搜索本人已通过的申请')} />
+              <Button variant="ghost" onPress={() => setOpen(false)}>
+                <Text>{t('取消')}</Text>
+              </Button>
+            </View>
+            {search.isPending || search.isFetching ? (
+              <ActivityIndicator />
+            ) : search.isError ? (
+              <Button variant="outline" onPress={() => void search.refetch()}>
+                <Text>
+                  {t('关联记录读取失败')} · {t('重试')}
+                </Text>
+              </Button>
+            ) : (
+              <ScrollView keyboardShouldPersistTaps="handled">
+                {!search.data?.length && <Text>{t('没有匹配的记录')}</Text>}
+                {search.data?.map((r) => (
+                  <Pressable
+                    key={r.id}
+                    className="border-b border-border py-3"
+                    onPress={() => {
+                      onChange?.(r.id)
+                      setOpen(false)
+                    }}
+                  >
+                    <Text>{r.title}</Text>
+                    <Text className="text-xs text-muted-foreground">{r.id}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        </Overlay>
+      )}
+    </View>
+  )
+}

@@ -12,7 +12,7 @@ import { MultiSelect } from '@admin/ui/components/multi-select'
 import { Textarea } from '@admin/ui/components/textarea'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
-import { formRules, formValueProblem, isEmpty } from '@admin/api'
+import { formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 
 import { api } from '../../api-client/client'
 import { ApiError } from '../../api-client/errors'
@@ -76,14 +76,19 @@ export function FormRenderer({
     latest.current = next
     onChange?.(next, id)
   }
-  const ruled = React.useMemo(() => formRules(schema, value), [schema, value])
+  const ruled = React.useMemo(() => {
+    if (!preview || !perms) return formRules(schema, value)
+    // 正式详情由服务端裁剪。设计器手里是完整定义，不能用隐藏值重算出可见的合计。
+    const fields = schema.fields.filter((f) => perms[f.id] !== 'hidden')
+    const visible = Object.fromEntries(Object.entries(value).filter(([key]) => perms[key] !== 'hidden'))
+    return formRules({ fields }, visible)
+  }, [schema, value, preview, perms])
   return (
     <FilesContext.Provider value={files ?? EMPTY_FILES}>
     <PreviewContext.Provider value={preview}>
     <div className="@container/form min-w-0">
     <div className="grid grid-cols-1 gap-4 wrap-anywhere @min-[28rem]/form:grid-cols-2" data-testid="wf-form">
-      {schema.fields.map((f) => {
-        if (perms?.[f.id] === 'hidden' || ruled.inactive.has(f.id)) return null
+      {visibleFormFields(schema, ruled.inactive, perms).map((f) => {
         const span = f.width === 1 ? 'min-w-0' : 'col-span-full min-w-0'
         const writable = (perms?.[f.id] ?? (mode === 'edit' ? 'editable' : 'readonly')) === 'editable'
         if (f.widget === 'section' && f.type === 'description') {
@@ -231,7 +236,7 @@ export function FieldInput({ field: f, value, onChange }: { field: FormField; va
     case 'multiselect':
       return (
         <MultiSelect
-          value={(value as string[]) ?? []}
+          value={Array.isArray(value) ? value : []}
           onValueChange={(v) => onChange(v)}
           options={options}
           placeholder={f.placeholder ?? t('请选择')}

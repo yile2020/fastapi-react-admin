@@ -125,3 +125,15 @@
 .banner-title {
   font-weight: 600;
 }
+.form-section {
+  padding-left: 16px;
+  border-left: 6px solid var(--primary);
+  font-weight: 600;
+}
+.form-help {
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 26px;
+  line-height: 1.5;
+  word-break: break-all;
+}

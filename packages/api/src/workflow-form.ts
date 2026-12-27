@@ -350,3 +350,20 @@ export function formValueProblem(f: FormField, v: unknown, t: (key: string) => s
       break
   }
 }
+
+/** 三端用相同的分组边界。先分组再隐藏，避免后面的可见字段把一个空组的标题带回来。 */
+export function visibleFormFields(schema: Fields, inactive: ReadonlySet<string>, perms?: Readonly<Record<string, string>>) {
+  const visible: FormField[] = []
+  let section: FormField | undefined
+  for (const f of schema.fields) {
+    const hidden = inactive.has(f.id) || perms?.[f.id] === 'hidden'
+    if (f.type === 'description' && f.widget === 'section') {
+      section = hidden ? undefined : f
+    } else if (!hidden) {
+      if (section) visible.push(section)
+      section = undefined
+      visible.push(f)
+    }
+  }
+  return visible
+}
