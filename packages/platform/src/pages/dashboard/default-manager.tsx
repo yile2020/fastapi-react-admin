@@ -16,7 +16,7 @@ import { DASHBOARD_BASE, publishedQuery, type Draft } from './defaults'
 import { DashboardEditor } from './editor'
 import { defaultLayout, defaultSnapshot, mergeDefaultEdit, resolveLayout, sameLayout, type DashboardLayout } from './layout'
 
-export type DefaultEdit = { session: string | null; base: Draft; layout: DashboardLayout }
+export type DefaultEdit = { session: string | null; round: symbol; base: Draft; layout: DashboardLayout }
 
 type Props = Pick<React.ComponentProps<typeof DashboardEditor>, 'titleOf' | 'groupOf' | 'pages'> & {
   local: DefaultEdit | null
@@ -46,11 +46,17 @@ export function DefaultManager({
   const qc = useQueryClient()
   // 每次进入管理或预览都重新鉴权。编辑中的版本只随显式保存、发布或刷新前进。
   const queryKey = ['dashboard-draft', session, preview]
-  // Activity 隐藏时 effect 会断开，直接在请求完成时清理。对象身份同时限定会话和本轮编辑，
-  // 即使旧请求迟到，也不能清掉取消后重新开始的编辑。
-  const clearCurrentEdit = () => setLocal((current) => (current === local ? null : current))
-  const clearIfDenied = (error: unknown) => {
-    if (isAccessDenied(error)) clearCurrentEdit()
+  // 同一轮修改（包括重置、改回原值）共用标识。取消或换会话后重新编辑才开始新一轮。
+  const edit = (base: Draft, layout: DashboardLayout): DefaultEdit => ({
+    session,
+    round: local?.round ?? Symbol(),
+    base,
+    layout,
+  })
+  // 页签隐藏时 effect 会断开，在响应到达时核对请求所属的会话和编辑轮次。
+  const clearIfDenied = (error: unknown, pending: DefaultEdit | null) => {
+    if (!pending || !isAccessDenied(error)) return
+    setLocal((current) => (current?.session === pending.session && current.round === pending.round ? null : current))
   }
   const source = useQuery({
     queryKey,
@@ -58,7 +64,7 @@ export function DefaultManager({
       try {
         return await api.GET<Draft>(DASHBOARD_BASE + '/draft')
       } catch (error) {
-        clearIfDenied(error)
+        clearIfDenied(error, local)
         throw error
       }
     },
@@ -74,7 +80,7 @@ export function DefaultManager({
   const shown = local ? mergeDefaultEdit(local.layout, baseline) : baseline
   const dirty = !sameLayout(shown, baseline)
   const write = useMutation({
-    mutationFn: ({ action, revision }: { action: 'save' | 'publish'; revision: number }) =>
+    mutationFn: ({ action, revision }: { action: 'save' | 'publish'; revision: number; pending: DefaultEdit | null }) =>
       action === 'publish'
         ? api.POST<Draft>(DASHBOARD_BASE + '/publish', { body: { revision } })
         : api.PUT<Draft>(DASHBOARD_BASE + '/draft', {
@@ -84,10 +90,14 @@ export function DefaultManager({
             },
           }),
     meta: { suppressErrorToast: true },
-    onError: clearIfDenied,
-    onSuccess: async (saved, { action }) => {
+    onError: (error, { pending }) => clearIfDenied(error, pending),
+    onSuccess: async (saved, { action, pending }) => {
       qc.setQueryData(queryKey, saved)
-      clearCurrentEdit()
+      setLocal((current) => {
+        if (!current || current.session !== pending?.session || current.round !== pending.round) return current
+        // 只清除提交时的快照。保存期间继续修改的内容保留，下一次基于本次成功的修订保存。
+        return current === pending ? null : { ...current, base: saved }
+      })
       if (action === 'publish') {
         await qc.invalidateQueries({ queryKey: publishedQuery.queryKey })
         toast.success(t('默认布局已发布为 V{{version}}', { version: saved.version }))
@@ -165,10 +175,15 @@ export function DefaultManager({
               canSave={!source.error && (dirty || !base.layout)}
               saving={busy}
               saveError={null}
-              onChange={(layout) => setLocal({ session, base, layout })}
-              onReset={() => setLocal({ session, base, layout: defaultLayout(available) })}
+              onChange={(layout) => setLocal(edit(base, layout))}
+              onReset={() => setLocal(edit(base, defaultLayout(available)))}
               onCancel={() => changeMode()}
-              onSave={() => write.mutate({ action: 'save', revision: base.revision })}
+              onSave={() => {
+                // 首次保存内置布局也可能尚无本地修改。
+                const pending = local ?? edit(base, shown)
+                if (!local) setLocal(pending)
+                write.mutate({ action: 'save', revision: base.revision, pending })
+              }}
             />
           )}
           <div inert className="flex flex-col gap-5" data-testid="dash-draft-grid">
@@ -186,7 +201,7 @@ export function DefaultManager({
             blocked={!canPublish || !!source.error || dirty}
             onConfirm={() => {
               setConfirm(false)
-              write.mutate({ action: 'publish', revision: base.revision })
+              write.mutate({ action: 'publish', revision: base.revision, pending: local })
             }}
           />
         </>

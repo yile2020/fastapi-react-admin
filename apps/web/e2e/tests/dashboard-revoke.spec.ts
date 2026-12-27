@@ -466,3 +466,85 @@ test("管理草稿 · 隐藏页签收到真实 403 会清理旧编辑，迟到�
   await expect(dash.getByTestId("dash-card-notices")).toHaveAttribute("data-width", "third")
   await expect(save).toBeEnabled()
 })
+
+for (const { scenario, denied, undo } of [
+  { scenario: "拒绝前继续修改", denied: true, undo: false },
+  { scenario: "拒绝前改宽再改回", denied: true, undo: true },
+  { scenario: "成功前继续修改", denied: false, undo: false },
+]) {
+  test(`管理草稿 · 同轮保存等待期间${scenario}`, async ({ page, account }) => {
+    test.slow()
+    const { edit, workflow, grant, signIn } = account
+    await grant(edit, ...workflow)
+    await signIn(true)
+    const dash = page.locator('[data-tab="/_auth/dashboard"]')
+    const save = dash.getByTestId("dash-editor-save")
+    const leave = async () => {
+      await page.getByTestId("notification-bell").click()
+      await page.getByTestId("notification-view-all").click()
+      await expect(page).toHaveURL(/\/notification$/)
+    }
+    const back = () => page.getByTestId("tab-/_auth/dashboard").click()
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    // 角色授权走真实接口，草稿和写入结果在浏览器内隔离，避免改动共享库。
+    const draft = "**/sys/dashboard/draft"
+    const layout = { v: 1, cards: [
+      { id: "notices", visible: true, width: "full" },
+      { id: "todo", visible: true, width: "half" },
+    ] }
+    let server = { revision: 8, version: 1, layout }
+    let first = true
+    await page.route(draft, async (route) => {
+      if (route.request().method() === "PUT") {
+        if (first) {
+          first = false
+          await held
+          if (denied) return route.fulfill({ status: 403, json: { code: 403, msg: "禁止访问", data: null } })
+        }
+        const body = route.request().postDataJSON()
+        if (body.revision !== server.revision) return route.fulfill({ status: 409, json: { code: 409, msg: "冲突" } })
+        server = { ...server, revision: server.revision + 1, layout: body.layout }
+      }
+      return route.fulfill({ json: { code: 200, msg: "ok", data: server } })
+    })
+    await page.goto("/dashboard")
+    await dash.getByTestId("dash-manage").click()
+    await dash.getByTestId("dash-editor-visible-notices").click()
+    const writing = page.waitForRequest(draft)
+    await save.click()
+    expect((await writing).postDataJSON().revision).toBe(8)
+    await leave()
+    await back()
+    await dash.getByTestId("dash-editor-width-todo-full").click()
+    if (undo) await dash.getByTestId("dash-editor-width-todo-half").click()
+    await leave()
+    if (denied) await grant(...workflow)
+    const pending = page.waitForResponse(draft)
+    release()
+    const result = await pending
+    expect(result.status()).toBe(denied ? 403 : 200)
+    await result.finished()
+    if (denied) {
+      server = { ...server, revision: 9, layout: { v: 1, cards: [{ id: "notices", visible: true, width: "third" }] } }
+      await grant(edit, ...workflow)
+    }
+    await back()
+    await expect(dash.getByTestId("dash-editor")).toBeVisible()
+    if (denied) {
+      await expect(dash.getByTestId("dash-card-notices")).toHaveAttribute("data-width", "third")
+      await expect(save).toBeDisabled()
+      await dash.getByTestId("dash-editor-width-todo-full").click()
+    } else {
+      await expect(dash.getByTestId("dash-card-notices")).toHaveCount(0)
+      await expect(dash.getByTestId("dash-card-todo")).toHaveAttribute("data-width", "full")
+      await expect(save).toBeEnabled()
+    }
+    const next = page.waitForResponse(draft)
+    await save.click()
+    const response = await next
+    expect(response.request().postDataJSON().revision).toBe(9)
+    expect(response.status()).toBe(200)
+    await expect(save).toBeDisabled()
+  })
+}
