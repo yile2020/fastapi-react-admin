@@ -18,8 +18,10 @@ async function expectPadding(page: Page, value: number) {
 async function customPadding(page: Page, value: number) {
   const option = page.getByRole("radio", { name: "自定义", exact: true })
   if (!(await option.isChecked())) await option.press("Space")
-  await page.getByRole("spinbutton", { name: "自定义页面边距（px）" }).fill(String(value))
+  const input = page.getByRole("spinbutton", { name: "自定义页面边距（px）" })
+  await input.fill(String(value))
   await expectPadding(page, value)
+  await input.press("Enter")
 }
 
 test("页面边距即时生效，保持自定义模式并在刷新后恢复", async ({ authedPage: page }) => {
@@ -38,6 +40,7 @@ test("页面边距即时生效，保持自定义模式并在刷新后恢复", as
     await input.fill(String(value))
     await expect(input).toBeFocused()
     await expectPadding(page, value)
+    await input.press("Enter")
   }
   for (const value of ["", "7", "2", "26", "4.5"]) {
     await input.fill(value)
@@ -46,6 +49,7 @@ test("页面边距即时生效，保持自定义模式并在刷新后恢复", as
     await expectPadding(page, 24)
   }
   await input.fill("10")
+  await input.press("Enter")
   await page.goto("/system/user")
   await expectPadding(page, 10)
   await page.goto(layout)
@@ -53,6 +57,79 @@ test("页面边距即时生效，保持自定义模式并在刷新后恢复", as
   await expect(input).toHaveValue("10")
   await page.getByRole("button", { name: "重置页面边距" }).click()
   await expect(input).toBeHidden()
+  await expectPadding(page, 8)
+})
+
+test("逐键输入和一次性填入非法小数都保留上次确认的边距", async ({ authedPage: page }) => {
+  await page.goto(layout)
+  await customPadding(page, 24)
+  const input = page.getByRole("spinbutton", { name: "自定义页面边距（px）" })
+
+  await input.fill("")
+  await input.pressSequentially("4")
+  await expect(input).toHaveValue("4")
+  await expectPadding(page, 4)
+  await input.pressSequentially(".")
+  await expect(input).toHaveValue("4.")
+  await expect(input).toHaveAttribute("aria-invalid", "true")
+  await expectPadding(page, 24)
+  await input.pressSequentially("5")
+  await expect(input).toHaveValue("4.5")
+  await expect(input).toBeFocused()
+  await input.press("Enter")
+  await expect(input).toHaveAttribute("aria-invalid", "true")
+  await expectPadding(page, 24)
+  await page.reload()
+  await expect(input).toHaveValue("24")
+  await expectPadding(page, 24)
+
+  await input.fill("4.5")
+  await input.press("Tab")
+  await expect(input).toHaveValue("4.5")
+  await expect(input).toHaveAttribute("aria-invalid", "true")
+  await expectPadding(page, 24)
+  await page.reload()
+  await expect(input).toHaveValue("24")
+  await expectPadding(page, 24)
+})
+
+test("自定义文本可取消或失焦确认，键盘和按钮步进即时保存", async ({ authedPage: page }) => {
+  await page.goto(layout)
+  await customPadding(page, 24)
+  const input = page.getByRole("spinbutton", { name: "自定义页面边距（px）" })
+  await input.fill("10")
+  await expectPadding(page, 10)
+  await input.press("Escape")
+  await expect(input).toHaveValue("24")
+  await expect(input).toBeFocused()
+  await expectPadding(page, 24)
+
+  await input.fill("10")
+  await expectPadding(page, 10)
+  await page.reload()
+  await expect(input).toHaveValue("24")
+  await expectPadding(page, 24)
+
+  await input.fill("10")
+  await input.press("Tab")
+  await page.reload()
+  await expect(input).toHaveValue("10")
+  await expectPadding(page, 10)
+  await input.press("ArrowUp")
+  await expect(input).toHaveValue("12")
+  await expect(input).toBeFocused()
+  await page.reload()
+  await expect(input).toHaveValue("12")
+
+  await page.getByRole("button", { name: "减小页面边距" }).click()
+  await expectPadding(page, 10)
+  await page.getByRole("button", { name: "增大页面边距" }).click()
+  await expectPadding(page, 12)
+  await page.getByRole("radio", { name: "宽松 16 px" }).press("Space")
+  await expect(input).toBeHidden()
+  await expectPadding(page, 16)
+  await page.getByRole("button", { name: "重置页面边距" }).click()
+  await page.reload()
   await expectPadding(page, 8)
 })
 
@@ -71,6 +148,8 @@ test("同一浏览器切换账号保留各自的边距", async ({ authedPage: pa
   try {
     await page.goto(layout)
     await customPadding(page, 10)
+    await page.getByRole("spinbutton", { name: "自定义页面边距（px）" }).fill("24")
+    await expectPadding(page, 24)
     await loginPageAs(page, username, password)
     await page.reload()
     await expect(page.getByTestId("me-nickname")).toHaveText(username)

@@ -111,7 +111,7 @@ export function useApplyPreferences() {
   const radius = usePreferences((s) => s.radius)
   const density = usePreferences((s) => s.density)
   const scrollMode = usePreferences((s) => s.scrollMode)
-  const pagePadding = usePagePadding((s) => s.value)
+  const pagePadding = usePagePadding((s) => s.preview ?? s.value)
 
   // 深浅色：`system` 要跟着系统偏好实时变，所以留一个 media query 监听
   React.useEffect(() => {

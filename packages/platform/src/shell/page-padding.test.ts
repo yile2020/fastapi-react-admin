@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { tokenStore } from "../api-client/token-store"
-import { isPagePadding, usePagePadding } from "./page-padding"
+import { isPagePadding, parsePagePadding, usePagePadding } from "./page-padding"
 
 const accountA = "2048601263834267648"
 const accountB = "2048601263834267649"
@@ -37,6 +37,46 @@ describe("页面边距偏好", () => {
     for (const value of [undefined, null, "8", 2, 3, 7, 26, 4.5, NaN, Infinity]) {
       expect(isPagePadding(value)).toBe(false)
     }
+  })
+
+  it("自定义文本只有完整合法整数才可以预览或确认", () => {
+    for (const value of [4, 10, 24]) expect(parsePagePadding(String(value))).toBe(value)
+    for (const text of ["", "4.", "4.5", "4e0", "7", "2", "26", "-4", " 4 "]) {
+      expect(parsePagePadding(text)).toBeNull()
+    }
+  })
+
+  it("草稿预览不写存储，切预设、重置和换号清掉预览", () => {
+    login(accountA)
+    prefs().selectMode("custom")
+    prefs().setCustomValue(24)
+    const initial = records.get(key(accountA))
+    prefs().previewCustomValue(accountA, 4)
+    expect(prefs()).toMatchObject({ value: 24, preview: 4 })
+    expect(records.get(key(accountA))).toBe(initial)
+    prefs().previewCustomValue(accountA, null)
+    expect(prefs()).toMatchObject({ value: 24, preview: null })
+
+    prefs().previewCustomValue(accountA, 10)
+    login(accountB)
+    prefs().selectMode("custom")
+    prefs().previewCustomValue(accountA, 24)
+    expect(prefs()).toMatchObject({ value: 8, preview: null })
+    login(accountA)
+    expect(prefs()).toMatchObject({ value: 24, preview: null })
+
+    prefs().previewCustomValue(accountA, 10)
+    prefs().setCustomValue(10)
+    expect(prefs()).toMatchObject({ value: 10, preview: null })
+    expect(JSON.parse(records.get(key(accountA))!)).toEqual({ value: 10, mode: "custom" })
+    prefs().previewCustomValue(accountA, 4)
+    prefs().selectMode("spacious")
+    expect(prefs()).toMatchObject({ value: 16, preview: null })
+    prefs().selectMode("custom")
+    prefs().previewCustomValue(accountA, 4)
+    prefs().reset()
+    expect(prefs()).toMatchObject({ value: 8, preview: null })
+    expect(records.has(key(accountA))).toBe(false)
   })
 
   it("按账号恢复和重置，与旧的设备偏好分开", () => {

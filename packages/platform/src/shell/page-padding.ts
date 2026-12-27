@@ -26,6 +26,12 @@ export function isPagePadding(value: unknown): value is number {
     (value - PAGE_PADDING_MIN) % PAGE_PADDING_STEP === 0
 }
 
+/** 数字框保留原始文本，末尾的小数点等未完成输入也要参与校验。 */
+export function parsePagePadding(text: string): number | null {
+  const value = /^[0-9]+$/.test(text) ? Number(text) : NaN
+  return isPagePadding(value) ? value : null
+}
+
 function decode(raw: string | null): PagePadding {
   if (raw === null) return defaults
   try {
@@ -59,6 +65,8 @@ function read(owner: string | null): AccountPadding {
 
 type PaddingState = AccountPadding & {
   owner: string | null
+  preview: number | null
+  previewCustomValue: (owner: string | null, value: number | null) => void
   selectMode: (mode: PaddingMode) => void
   setCustomValue: (value: number) => void
   reset: () => void
@@ -72,22 +80,28 @@ export const usePagePadding = create<PaddingState>()((set, get) => {
       if (reset) localStorage.removeItem(storageKey(owner))
       else localStorage.setItem(storageKey(owner), JSON.stringify(next))
       unsaved.delete(owner)
-      set({ ...next, storageUnavailable: false })
+      set({ ...next, preview: null, storageUnavailable: false })
     } catch {
       unsaved.set(owner, next)
-      set({ ...next, storageUnavailable: true })
+      set({ ...next, preview: null, storageUnavailable: true })
     }
   }
 
   const owner = tokenStore.getUserId()
   tokenStore.subscribeIdentity(() => {
     const nextOwner = tokenStore.getUserId()
-    set({ owner: nextOwner, ...read(nextOwner) })
+    set({ owner: nextOwner, preview: null, ...read(nextOwner) })
   })
 
   return {
     owner,
     ...read(owner),
+    preview: null,
+    previewCustomValue(account, value) {
+      if (account && account === get().owner && get().mode === "custom") {
+        set({ preview: isPagePadding(value) ? value : null })
+      }
+    },
     selectMode(mode) {
       if (mode === "custom") {
         save({ mode, value: get().value })

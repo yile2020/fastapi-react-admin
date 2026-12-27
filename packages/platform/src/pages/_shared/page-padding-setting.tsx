@@ -1,11 +1,12 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
+import { IconMinus, IconPlus } from "@tabler/icons-react"
 
 import { Button } from "@admin/ui/components/button"
 import { Input } from "@admin/ui/components/input"
 
 import {
-  isPagePadding,
+  parsePagePadding,
   PAGE_PADDING_MAX,
   PAGE_PADDING_MIN,
   PAGE_PADDING_PRESETS,
@@ -14,36 +15,107 @@ import {
 } from "../../shell/page-padding"
 import { SettingRow } from "./settings-rows"
 
-function CustomPaddingInput({ initialValue }: { initialValue: number }) {
+function CustomPaddingInput({ owner, value }: { owner: string | null; value: number }) {
   const { t } = useTranslation()
   const id = React.useId()
-  const [draft, setDraft] = React.useState(String(initialValue))
-  const setCustomValue = usePagePadding((s) => s.setCustomValue)
-  const invalid = !isPagePadding(Number(draft))
+  const [draft, setDraft] = React.useState(String(value))
+  const previewCustomValue = usePagePadding((s) => s.previewCustomValue)
+  const parsed = parsePagePadding(draft)
+  const current = parsed ?? value
+
+  React.useLayoutEffect(() => {
+    return () => previewCustomValue(owner, null)
+  }, [owner, previewCustomValue])
+
+  function confirm(next: number | null) {
+    const setting = usePagePadding.getState()
+    if (setting.owner !== owner || setting.mode !== "custom") return
+    if (next === null) {
+      previewCustomValue(owner, null)
+      return
+    }
+    setDraft(String(next))
+    if (next === setting.value && !setting.storageUnavailable) {
+      previewCustomValue(owner, null)
+      return
+    }
+    setting.setCustomValue(next)
+  }
+
+  function step(direction: -1 | 1) {
+    confirm(Math.min(PAGE_PADDING_MAX, Math.max(PAGE_PADDING_MIN, current + direction * PAGE_PADDING_STEP)))
+  }
 
   return (
     <div className="flex flex-col items-start gap-1">
       <label htmlFor={id} className="text-xs font-medium">
         {t("自定义页面边距（px）")}
       </label>
-      <Input
-        id={id}
-        className="w-28"
-        type="number"
-        min={PAGE_PADDING_MIN}
-        max={PAGE_PADDING_MAX}
-        step={PAGE_PADDING_STEP}
-        value={draft}
-        aria-invalid={invalid || undefined}
-        aria-describedby={`${id}-hint`}
-        onChange={(event) => {
-          const { value, valueAsNumber } = event.currentTarget
-          setDraft(value)
-          if (isPagePadding(valueAsNumber)) setCustomValue(valueAsNumber)
-        }}
-      />
-      <p id={`${id}-hint`} className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-        {t("请输入 4 到 24 之间的偶数，步长为 2。")}
+      <div className="flex items-center gap-1">
+        <Input
+          id={id}
+          className="w-28"
+          type="text"
+          inputMode="numeric"
+          role="spinbutton"
+          value={draft}
+          aria-valuemin={PAGE_PADDING_MIN}
+          aria-valuemax={PAGE_PADDING_MAX}
+          aria-valuenow={current}
+          aria-invalid={parsed === null || undefined}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) => {
+            const text = event.currentTarget.value
+            setDraft(text)
+            previewCustomValue(owner, parsePagePadding(text))
+          }}
+          onBlur={(event) => confirm(parsePagePadding(event.currentTarget.value))}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
+            switch (event.key) {
+              case "Enter":
+                event.preventDefault()
+                confirm(parsePagePadding(event.currentTarget.value))
+                break
+              case "Escape":
+                event.preventDefault()
+                event.stopPropagation()
+                setDraft(String(value))
+                previewCustomValue(owner, null)
+                break
+              case "ArrowUp":
+              case "ArrowDown":
+                event.preventDefault()
+                step(event.key === "ArrowUp" ? 1 : -1)
+                break
+            }
+          }}
+        />
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="outline"
+          aria-label={t("减小页面边距")}
+          disabled={current === PAGE_PADDING_MIN}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => step(-1)}
+        >
+          <IconMinus />
+        </Button>
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="outline"
+          aria-label={t("增大页面边距")}
+          disabled={current === PAGE_PADDING_MAX}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => step(1)}
+        >
+          <IconPlus />
+        </Button>
+      </div>
+      <p id={`${id}-hint`} className={parsed === null ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+        {t("请输入 4 到 24 之间的偶数，步长为 2。按回车或离开输入框确认。")}
       </p>
     </div>
   )
@@ -51,7 +123,7 @@ function CustomPaddingInput({ initialValue }: { initialValue: number }) {
 
 export function PagePaddingSetting() {
   const { t } = useTranslation()
-  const { owner, value, mode, storageUnavailable, selectMode, reset } = usePagePadding()
+  const { owner, value, preview, mode, storageUnavailable, selectMode, reset } = usePagePadding()
   const groupName = React.useId()
   const options = [
     ...PAGE_PADDING_PRESETS.map((preset) => ({ ...preset, caption: `${preset.value} px` })),
@@ -86,13 +158,13 @@ export function PagePaddingSetting() {
           ))}
         </div>
         <span aria-live="polite" className="text-xs text-muted-foreground">
-          {t("当前 {{value}} px", { value })}
+          {t("当前 {{value}} px", { value: preview ?? value })}
         </span>
         <Button type="button" variant="outline" size="sm" onClick={reset}>
           {t("重置页面边距")}
         </Button>
       </div>
-      {mode === "custom" && <CustomPaddingInput key={owner} initialValue={value} />}
+      {mode === "custom" && <CustomPaddingInput key={owner} owner={owner} value={value} />}
       {storageUnavailable && (
         <p role="status" className="text-xs text-muted-foreground">
           {t("无法访问浏览器存储。页面边距更改暂时仅在此标签页生效，刷新后可能丢失。")}
