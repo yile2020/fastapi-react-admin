@@ -21,6 +21,9 @@ export type FieldType =
   | 'amount'
   | 'date'
   | 'daterange'
+  | 'time'
+  | 'phone'
+  | 'relation'
   | 'select'
   | 'multiselect'
   | 'user'
@@ -37,6 +40,14 @@ export type FormField = {
   type: FieldType
   label: string
   required?: boolean
+  /** 未指定宽度的旧字段保持整行 */
+  width?: 1 | 2 | null
+  widget?: 'radio' | 'image' | 'section' | null
+  source?: 'my_approved' | null
+  helpText?: string | null
+  defaultValue?: unknown
+  min?: number | null
+  max?: number | null
   placeholder?: string | null
   options?: FieldOption[] | null
   precision?: number | null
@@ -199,6 +210,8 @@ function toScaled(v: unknown): bigint | null {
 
 function fromScaled(n: bigint, precision: number): string {
   // 四舍六入五成双（和 Python Decimal.quantize 的默认 ROUND_HALF_EVEN 一致）
+  // 未发布草稿也可预览，非法精度由定义校验提示，不能让整页崩溃
+  if (!Number.isInteger(precision) || precision < 0 || precision > SCALE) precision = 2
   const div = 10n ** BigInt(SCALE - precision)
   const neg = n < 0n
   const abs = neg ? -n : n
@@ -251,14 +264,106 @@ export function formRules(schema: Fields, data: FormData): { data: FormData; ina
  * 只查「必填但空」，格式交给后端：两边各写一套格式规则迟早对不上。
  * `only`：只查这几个（审批人只查自己这一步能填的）。
  */
-export function missingRequired(schema: Fields, value: FormData, only?: Set<string>): Record<string, string> {
+export function missingRequired(schema: Fields, value: FormData, only?: ReadonlySet<string>, requiredFields: readonly string[] = []): Record<string, string> {
   const out: Record<string, string> = {}
   // 显示条件不成立的不算必填；自动计算的不归人填（同后端 validate_form_data）
   const { inactive } = formRules(schema, value)
   for (const f of schema.fields) {
-    if (f.type === 'description' || !f.required || f.calc || inactive.has(f.id)) continue
+    if (f.type === 'description' || !(f.required || requiredFields.includes(f.id)) || f.calc || inactive.has(f.id)) continue
     if (only && !only.has(f.id)) continue
     if (isEmpty(value[f.id])) out[f.id] = f.label
   }
   return out
+}
+
+export function supportsDefault(f: FormField): boolean {
+  return !f.calc && ['text', 'textarea', 'phone', 'time', 'date', 'daterange', 'select', 'multiselect', 'number', 'amount'].includes(f.type)
+}
+
+/** 只在发起初始化时填充。显式清空（包括 null 和 []）优先，不在每次联动时补值。 */
+export function initialFormData(schema: Fields, value: FormData = {}, editable?: ReadonlySet<string>): FormData {
+  const entries: [string, unknown][] = []
+  for (const f of schema.fields) {
+    if (f.calc || f.type === 'description' || (editable && !editable.has(f.id))) continue
+    if (Object.hasOwn(value, f.id)) entries.push([f.id, value[f.id]])
+    else if (supportsDefault(f) && !isEmpty(f.defaultValue)) {
+      entries.push([f.id, Array.isArray(f.defaultValue) ? [...f.defaultValue] : f.defaultValue])
+    }
+  }
+  return Object.fromEntries(entries)
+}
+
+/**
+ * 发起 / 试跑载荷只带当前可写字段。先过滤越权键再求联动，计算值只作条件来源。
+ * 不能用来生成审批补丁，后者还需要保留显式清空、按合并后的值算显隐。
+ */
+export function activeFormData(schema: Fields, value: FormData, editable?: ReadonlySet<string>): FormData {
+  const input = Object.fromEntries(schema.fields
+    .filter((f) => f.type !== 'description' && !f.calc && (!editable || editable.has(f.id))
+      && Object.hasOwn(value, f.id) && !isEmpty(value[f.id]))
+    .map((f) => [f.id, value[f.id]]))
+  const { inactive } = formRules(schema, input)
+  for (const key of inactive) delete input[key]
+  return input
+}
+
+function validDate(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false
+  const time = Date.parse(value + 'T00:00:00Z')
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value
+}
+
+/** 给设计器和试填提供即时反馈。权限、目录和文件有效性仍由服务端决定。 */
+export function formValueProblem(f: FormField, v: unknown, t: (key: string) => string): string | undefined {
+  if (isEmpty(v)) return
+  switch (f.type) {
+    case 'number':
+    case 'amount': {
+      const n = toDec(v)
+      if (!n || (f.type === 'number' && typeof v !== 'number') || (f.type === 'amount' && n.int.length > 15)) return t('请输入有效数字')
+      const precision = f.precision ?? (f.type === 'amount' ? 2 : null)
+      if (precision != null && n.frac.length > precision) return t('超出允许的小数位数')
+      if ((f.min != null && !evaluate({ var: 'n', op: 'gte', value: f.min }, { n: v }))
+        || (f.max != null && !evaluate({ var: 'n', op: 'lte', value: f.max }, { n: v }))) return t('超出允许的数值范围')
+      break
+    }
+    case 'phone':
+      if (typeof v !== 'string' || !/^\+?[0-9]{7,15}$/.test(v)) return t('请输入 7 至 15 位数字，可带前导 +')
+      break
+    case 'time':
+      if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) return t('请按 HH:mm 输入时间')
+      break
+    case 'select':
+    case 'multiselect':
+      if (f.type === 'multiselect' ? !Array.isArray(v) : typeof v !== 'string') return t('请选择有效选项')
+      if (!(Array.isArray(v) ? v : [v]).every((x) => f.options?.some((o) => o.value === x))) return t('请选择有效选项')
+      break
+    case 'date':
+      if (!validDate(v)) return t('请选择有效日期')
+      break
+    case 'daterange':
+      if (!Array.isArray(v) || v.length !== 2 || !v.every(validDate) || v[0] > v[1]) return t('请选择有效日期区间')
+      break
+    case 'text':
+    case 'textarea':
+      if (typeof v !== 'string' || [...v].length > 2000) return t('文本最长 2000 个字')
+      break
+  }
+}
+
+/** 三端用相同的分组边界。先分组再隐藏，避免后面的可见字段把一个空组的标题带回来。 */
+export function visibleFormFields(schema: Fields, inactive: ReadonlySet<string>, perms?: Readonly<Record<string, string>>) {
+  const visible: FormField[] = []
+  let section: FormField | undefined
+  for (const f of schema.fields) {
+    const hidden = inactive.has(f.id) || perms?.[f.id] === 'hidden'
+    if (f.type === 'description' && f.widget === 'section') {
+      section = hidden ? undefined : f
+    } else if (!hidden) {
+      if (section) visible.push(section)
+      section = undefined
+      visible.push(f)
+    }
+  }
+  return visible
 }

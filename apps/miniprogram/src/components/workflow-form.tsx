@@ -2,7 +2,7 @@ import { Input, ScrollView, Text, Textarea, View } from '@tarojs/components'
 import { type PropsWithChildren, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormData, type FormField, formRules, isEmpty } from '@admin/api'
+import { type FormData, type FormField, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
 
 import { api, errorText } from '@/lib/api'
@@ -13,6 +13,7 @@ import { pickFiles } from '@/platform/files'
 
 import { Btn, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
 import { FieldBody, type Files, useFieldText, UserPicker } from './workflow'
+import { RecordField } from './workflow-form-record'
 
 /** 总是指向最新的值，给异步回调读。回调自己改了值也要顺手写回去 */
 function useLatest<T>(v: T) {
@@ -53,11 +54,12 @@ export function WorkflowForm({
   const latestRef = useLatest(value)
   const set = (id: string, v: unknown) => {
     const next = { ...latestRef.current, [id]: v }
+    for (const key of formRules({ fields }, next).inactive) delete next[key]
     latestRef.current = next
     onChange(next, id)
   }
   const ruled = useMemo(() => formRules({ fields }, value), [fields, value])
-  const shown = fields.filter((f) => !ruled.inactive.has(f.id))
+  const shown = visibleFormFields({ fields }, ruled.inactive, perms)
   const canEdit = (f: FormField) => !f.calc && perms[f.id] === 'editable'
   const text = useFieldText(shown.filter((f) => !canEdit(f)), ruled.data)
 
@@ -66,18 +68,24 @@ export function WorkflowForm({
     <View id='wf-form' className='card'>
       {shown.map((f) => (
         <View key={f.id} id={`field-${f.id}`} className='field'>
-          <View className='field-label'>
-            {f.type === 'description' ? (f.content ?? f.label) : f.label}
+          <View className={f.widget === 'section' ? 'field-label form-section' : 'field-label'}>
+            {f.type === 'description' && f.widget !== 'section' ? (f.content ?? f.label) : f.label}
             {canEdit(f) && f.required && <Text className='danger-text'> *</Text>}
             {f.calc && <Text> · {t('自动计算')}</Text>}
           </View>
-          {f.type === 'description' ? null : canEdit(f) ? (
+          {f.type === 'description' ? null : f.type === 'relation' ? (
+            f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={canEdit(f) ? (v) => set(f.id, v) : undefined} />
+              : <View className='field-error'>{t('记录来源不可用')}</View>
+          ) : canEdit(f) ? (
             <FieldInput id={f.id} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} onUploading={onUploading} />
           ) : isEmpty(ruled.data[f.id]) ? (
             <View className='field-text'>—</View>
           ) : (
             <FieldBody field={f} value={ruled.data[f.id]} text={text} files={files} />
           )}
+          {canEdit(f) && f.helpText && <View className='form-help'>{f.helpText}</View>}
+          {!errors?.[f.id] && canEdit(f) && formValueProblem(f, value[f.id], t) &&
+            <View className='field-error'>{formValueProblem(f, value[f.id], t)}</View>}
           {errors?.[f.id] && (
             <View id={`error-${f.id}`} className='field-error'>
               {errors[f.id]}
@@ -103,6 +111,12 @@ function FieldInput({ id, field: f, value, onChange, files, onUploading }: Input
   const text = (value as string | null | undefined) ?? ''
   const shared = { id: `input-${id}`, placeholderClass: 'placeholder', placeholder: f.placeholder ?? '' }
   switch (f.type) {
+    case 'phone':
+    case 'time':
+      return <View className='control'>
+        <Input {...shared} className='input' maxlength={f.type === 'phone' ? 16 : 5}
+          placeholder={f.placeholder || (f.type === 'time' ? 'HH:mm' : '')} value={text} onInput={(e) => onChange(e.detail.value)} />
+      </View>
     case 'text':
       return (
         <View className='control'>
@@ -140,7 +154,7 @@ function FieldInput({ id, field: f, value, onChange, files, onUploading }: Input
     case 'table':
       return <TableInput id={id} field={f} value={value} onChange={onChange} files={files} onUploading={onUploading} />
     case 'attachment':
-      return <AttachmentInput id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} onUploading={onUploading} />
+      return <AttachmentInput image={f.widget === 'image'} id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} onUploading={onUploading} />
     default:
       return <View className='field-error'>{t('这个字段暂不支持在这里填写')}</View>
   }
@@ -207,6 +221,14 @@ function OptionInput({ id, field: f, value, onChange }: PickerProps) {
   const options = f.options ?? []
   const picked = isEmpty(value) ? [] : multiple ? (value as string[]) : [value as string]
 
+  if (f.widget === 'radio') return <View className='choices'>
+    {options.map((o) => (
+      <View key={o.value} className='choice' hoverClass='pressed' onClick={() => onChange(o.value === value ? null : o.value)}>
+        <View className='item'>{o.label}</View>
+        {value === o.value && <Icon name='check' className='on' />}
+      </View>
+    ))}
+  </View>
   const toggle = (v: string) => {
     if (!multiple) {
       onChange(v)
@@ -483,7 +505,7 @@ function TableInput({ id, field: f, value, onChange, ...rest }: InputProps) {
           </View>
           {(f.columns ?? []).map((c) => (
             <View key={c.id} className='table-cell'>
-              <View className='field-label'>
+              <View className={f.widget === 'section' ? 'field-label form-section' : 'field-label'}>
                 {c.label}
                 {c.required && <Text className='danger-text'> *</Text>}
               </View>
@@ -507,12 +529,14 @@ function TableInput({ id, field: f, value, onChange, ...rest }: InputProps) {
 
 /** 选完就传，文件 ID 挂进表单值。名字：这次传的记在本地，旧单带的在 `files`，草稿恢复的按 ID 现查 */
 function AttachmentInput({
+  image,
   id,
   ids,
   onChange,
   files,
   onUploading,
 }: {
+  image: boolean
   id: string
   ids: string[]
   onChange: (v: unknown) => void
@@ -539,6 +563,10 @@ function AttachmentInput({
       return []
     })
     if (picked.length === 0) return
+    if (image && picked.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file.name))) {
+      setFailed([t('仅支持 PNG、JPEG、WebP 和 GIF 图片')])
+      return
+    }
     setBusy(true)
     onUploading(1)
     // 一个个传：某一个失败了说清是哪个，不影响其它的
@@ -568,7 +596,7 @@ function AttachmentInput({
         </View>
       ))}
       <AddRow id={`file-add-${id}`} busy={busy} onClick={() => void add()}>
-        {busy ? t('上传中…') : t('添加附件')}
+        {busy ? t('上传中…') : image ? t('选择图片') : t('添加附件')}
       </AddRow>
       {failed.map((line) => (
         <View key={line} className='field-error'>

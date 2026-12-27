@@ -667,12 +667,10 @@ function Designer({
           onSelect={onSel}
           usedByFlow={used}
           issueFields={issueFields}
-          {...{
-            model: cur.model,
-            onModelChange: (model: FlowModel) => edit({ model }),
-            onLocateFlow: (nodeId: string) => onLocate('flow', nodeId),
-            onTrial: startTrial,
-          }}
+          model={cur.model}
+          onModelChange={(model) => edit({ model })}
+          onLocateFlow={(nodeId) => onLocate('flow', nodeId)}
+          onTrial={startTrial}
         />
       )}
       {step === 'flow' && (

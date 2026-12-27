@@ -57,6 +57,11 @@ export type { ApiMethod, ApiMethods, Payload } from './types'
 export {
   evaluate,
   formRules,
+  initialFormData,
+  activeFormData,
+  formValueProblem,
+  supportsDefault,
+  visibleFormFields,
   editPatch,
   isEmpty,
   missingRequired,
