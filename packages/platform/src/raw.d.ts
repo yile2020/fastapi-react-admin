@@ -13,3 +13,9 @@ declare module '*.py?raw' {
   const content: string
   export default content
 }
+
+/** 沙箱复制实际参与编译的示例。 */
+declare module '*.tsx?raw' {
+  const content: string
+  export default content
+}

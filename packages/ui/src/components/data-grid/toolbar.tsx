@@ -17,6 +17,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@admin/ui/components/input-group"
+import { OverlayPreview } from "@admin/ui/components/popover"
 import { Separator } from "@admin/ui/components/separator"
 import { ToggleGroup, ToggleGroupItem } from "@admin/ui/components/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@admin/ui/components/tooltip"
@@ -73,6 +74,7 @@ export function DataGridToolbar({
   children?: React.ReactNode
   actions?: React.ReactNode
 }) {
+  const previewPreset = React.useContext(OverlayPreview)
   const [localSearch, setLocalSearch] = React.useState(search ?? "")
   // 受控 prop 镜像进本地 state：输入框要能自由输入（本地 state），
   // 但外部改了值也得跟上。见 eslint.config.js 里对 set-state-in-effect 的说明。
@@ -168,6 +170,7 @@ export function DataGridToolbar({
           <IconBtn
             label={fullscreen ? "退出全屏" : "全屏"}
             testId="grid-fullscreen"
+            previewPreset={previewPreset}
             onClick={() => onFullscreenChange(!fullscreen)}
           >
             {fullscreen ? <IconArrowsMinimize className="size-4" /> : <IconArrowsMaximize className="size-4" />}
@@ -179,12 +182,13 @@ export function DataGridToolbar({
 }
 
 function IconBtn({
-  label, testId, onClick, disabled, children,
+  label, testId, onClick, disabled, children, previewPreset,
 }: {
   label: string
   testId: string
   onClick: () => void
   disabled?: boolean
+  previewPreset?: string
   children: React.ReactNode
 }) {
   return (
@@ -200,7 +204,7 @@ function IconBtn({
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
+      <TooltipContent previewPreset={previewPreset}>{label}</TooltipContent>
     </Tooltip>
   )
 }
