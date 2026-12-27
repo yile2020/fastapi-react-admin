@@ -261,7 +261,8 @@ export function ConfigPage({
   const desc = navDesc(group)
 
   return (
-    <div className="flex flex-1 flex-col content-scroll:min-h-0">
+    // 顶栏的 sticky 受这个父盒底边约束。保留 flex 项的自动最小高度，让父盒随正文伸长。
+    <div className="flex flex-1 flex-col">
       <PageHeader title={t("参数配置")} description={t("系统级动态参数。登录与口令策略是活的 —— 改完立刻对所有人生效。")} />
 
       {/* 负 margin 抵消外壳的上、左右边距，让顶栏盖住整个滚动区。

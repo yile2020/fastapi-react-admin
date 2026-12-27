@@ -172,49 +172,95 @@ test("同一浏览器切换账号保留各自的边距", async ({ authedPage: pa
   }
 })
 
-test("参数配置在两种滚动模式下吸顶，首控件和侧导航跟随边距", async ({ authedPage: page }) => {
-  test.slow()
-  await page.setViewportSize({ width: 1208, height: 720 })
-  for (const mode of ["content", "page"] as const) {
-    await page.goto(layout)
-    await page.getByTestId(`pref-scroll-mode-${mode}`).click()
-    for (const padding of [4, 8, 16, 24]) {
-      await page.goto(layout)
-      await customPadding(page, padding)
-      await page.goto("/plugins/config")
-      const tab = page.locator(visibleTab)
-      const bar = tab.getByTestId("config-topbar")
-      await expect(tab.getByTestId("config-panel").getByText("最长登录", { exact: true }).first()).toBeVisible()
-      await bar.evaluate((el, scrollMode) => {
-        const scroll = el.closest('[data-slot="content-scroll"]')
-        if (scrollMode === "content") scroll?.scrollTo(0, 280)
-        else window.scrollTo(0, 280)
-      }, mode)
-      await expect.poll(() => bar.evaluate((el) => {
-        const scroll = el.closest('[data-slot="content-scroll"]') as HTMLElement
-        const barRect = el.getBoundingClientRect()
-        const scrollRect = scroll.getBoundingClientRect()
-        const first = el.firstElementChild!.getBoundingClientRect()
-        const nav = el.parentElement!.querySelector("aside")!.getBoundingClientRect()
-        const contentMode = document.documentElement.dataset.scrollMode === "content"
-        const top = contentMode ? scrollRect.top : 0
-        return {
-          scrolled: (contentMode ? scroll.scrollTop : window.scrollY) > 0,
-          top: Math.round(barRect.top - top),
-          left: Math.round(barRect.left - scrollRect.left),
-          right: Math.round(scrollRect.right - barRect.right),
-          inset: [Math.round(first.left - barRect.left), Math.round(first.top - barRect.top)],
-          navBelow: nav.top >= barRect.bottom - 1,
-          documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          contentOverflow: scroll.scrollWidth - scroll.clientWidth,
+for (const width of [390, 1023, 1208, 1528]) {
+  test(`参数配置在 ${width}px 深度滚动保持吸顶，搜索和操作可用`, async ({ authedPage: page }, info) => {
+    test.slow()
+    await page.setViewportSize({ width, height: 720 })
+    const measurements: unknown[] = []
+    const tab = page.locator(visibleTab)
+    const bar = tab.getByTestId("config-topbar")
+    const search = bar.getByTestId("filter-q")
+    const add = bar.getByTestId("add-config")
+
+    try {
+      for (const mode of ["content", "page"] as const) {
+        await page.goto(layout)
+        await page.getByTestId(`pref-scroll-mode-${mode}`).click()
+        await expect(page.locator("html")).toHaveAttribute("data-scroll-mode", mode)
+
+        for (const padding of [24, 4, 8, 16]) {
+          await page.goto(layout)
+          await customPadding(page, padding)
+          await page.goto("/plugins/config")
+          await expect(tab.getByTestId("config-panel").getByText("最长登录", { exact: true }).first()).toBeVisible()
+          const measure = (requested: number) => bar.evaluate((el, { mode, requested }) => {
+            const shell = el.closest<HTMLElement>('[data-slot="content-scroll"]')!
+            const scrolling = mode === "content" ? shell : document.scrollingElement!
+            const max = scrolling.scrollHeight - scrolling.clientHeight
+            scrolling.scrollTop = Math.min(max, requested)
+            const bounds = el.getBoundingClientRect()
+            const container = shell.getBoundingClientRect()
+            const control = el.firstElementChild!.getBoundingClientRect()
+            const nav = el.parentElement!.querySelector("aside")!.getBoundingClientRect()
+            const canClick = (selector: string) => {
+              const target = el.querySelector(selector)!
+              const rect = target.getBoundingClientRect()
+              return target.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+            }
+            return {
+              scroll: scrolling.scrollTop,
+              max,
+              top: Math.round(bounds.top - (mode === "content" ? container.top : 0)),
+              left: Math.round(bounds.left - container.left),
+              right: Math.round(container.right - bounds.right),
+              inset: [Math.round(control.left - bounds.left), Math.round(control.top - bounds.top)],
+              navBelow: nav.top >= bounds.bottom - 1,
+              documentOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              contentOverflow: shell.scrollWidth - shell.clientWidth,
+              searchClickable: canClick('[data-testid="filter-q"]'),
+              addClickable: canClick('[data-testid="add-config"]'),
+            }
+          }, { mode, requested })
+
+          const initial = await measure(0)
+          const positions = [
+            ["shallow", 280], ["repro-540", 540], ["repro-645", 645],
+            ["mid", Math.floor(initial.max / 2)], ["near-end", Math.max(0, initial.max - 8)],
+            ["end", initial.max], ["scroll-back", 280], ["start", 0],
+          ] as const
+          for (const [position, requested] of positions) {
+            const sample = await measure(requested)
+            measurements.push({ width, mode, padding, position, requested, ...sample })
+            const label = `${width}px ${mode} ${padding}px ${position}，实际滚距 ${sample.scroll}`
+            expect(sample.scroll, label).toBe(Math.min(initial.max, requested))
+            expect(sample.top, label).toBe(Math.max(0, initial.top - sample.scroll))
+            expect([sample.left, sample.right], label).toEqual([0, 0])
+            expect(sample.inset, label).toEqual([padding, padding])
+            if (width >= 768) expect(sample.navBelow, label).toBe(true)
+            expect([sample.contentOverflow, sample.documentOverflow], label).toEqual([0, 0])
+            expect(sample.searchClickable && sample.addClickable, label).toBe(true)
+          }
+
+          if (width === 1208 && padding === 24) {
+            await measure(645)
+            await add.click()
+            await expect(page.getByRole("dialog")).toBeVisible()
+            await page.keyboard.press("Escape")
+            await expect(page.getByRole("dialog")).toBeHidden()
+            await search.fill("最长登录")
+            await search.press("Enter")
+            await expect(tab.getByTestId("search-scope")).toContainText("最长登录")
+          }
         }
-      })).toEqual({
-        scrolled: true, top: 0, left: 0, right: 0, inset: [padding, padding], navBelow: true,
-        documentOverflow: 0, contentOverflow: 0,
+      }
+    } finally {
+      await info.attach("deep-scroll-measurements", {
+        body: JSON.stringify(measurements, null, 2),
+        contentType: "application/json",
       })
     }
-  }
-})
+  })
+}
 
 test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条", async ({ authedPage: page, api }) => {
   test.slow()
