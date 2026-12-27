@@ -7,11 +7,12 @@ import { Button } from '@admin/ui/components/button'
 import { Combobox } from '@admin/ui/components/combobox'
 import { DateTimeRangePicker, DateTimeValuePicker } from '@admin/ui/components/datetime-picker'
 import { Input } from '@admin/ui/components/input'
+import { RadioGroup, RadioGroupItem } from '@admin/ui/components/radio-group'
 import { MultiSelect } from '@admin/ui/components/multi-select'
 import { Textarea } from '@admin/ui/components/textarea'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
-import { formRules, isEmpty } from '@admin/api'
+import { formRules, formValueProblem, isEmpty } from '@admin/api'
 
 import { api } from '../../api-client/client'
 import { ApiError } from '../../api-client/errors'
@@ -20,6 +21,7 @@ import {
   directoryDeptsQuery, directoryUsersQuery, downloadAttachment, uploadAttachment,
   type FieldPerm, type FileMeta, type FormData, type FormField, type FormSchema,
 } from './api'
+import { RecordPicker } from './form-record-picker'
 import { DeptSelect, UserSelect } from './pickers'
 
 /**
@@ -45,12 +47,17 @@ export function FormRenderer({
   errors,
   files,
   marks,
+  preview = false,
+  requiredFields = [],
 }: {
   schema: FormSchema
   value: FormData
   /** `id`：这次改的是哪个字段（详情页按它记「审批人改过的字段」，不靠拿整份值和闭包里的旧值比） */
   onChange?: (v: FormData, id: string) => void
   mode: 'edit' | 'view'
+  /** 设计器与试跑仅在内存中记录文件名，不读取或上传附件 */
+  preview?: boolean
+  requiredFields?: readonly string[]
   perms?: Record<string, FieldPerm>
   errors?: Record<string, string>
   /** 已有附件的文件名 / 大小（详情接口带的）。新上传的由附件控件自己记着 */
@@ -63,24 +70,36 @@ export function FormRenderer({
   // 用闭包里的旧值，上传期间在别的字段里打的字会被整个盖回去（自动保存再把盖回去的存成草稿）
   const latest = React.useRef(value)
   latest.current = value
-  const set = (id: string, v: unknown) => onChange?.({ ...latest.current, [id]: v }, id)
+  const set = (id: string, v: unknown) => {
+    const next = { ...latest.current, [id]: v }
+    for (const key of formRules(schema, next).inactive) delete next[key]
+    latest.current = next
+    onChange?.(next, id)
+  }
   const ruled = React.useMemo(() => formRules(schema, value), [schema, value])
   return (
     <FilesContext.Provider value={files ?? EMPTY_FILES}>
-    <div className="flex flex-col gap-4" data-testid="wf-form">
+    <PreviewContext.Provider value={preview}>
+    <div className="@container/form min-w-0">
+    <div className="grid grid-cols-1 gap-4 wrap-anywhere @min-[28rem]/form:grid-cols-2" data-testid="wf-form">
       {schema.fields.map((f) => {
-        if (ruled.inactive.has(f.id)) return null
+        if (perms?.[f.id] === 'hidden' || ruled.inactive.has(f.id)) return null
+        const span = f.width === 1 ? 'min-w-0' : 'col-span-full min-w-0'
+        const writable = (perms?.[f.id] ?? (mode === 'edit' ? 'editable' : 'readonly')) === 'editable'
+        if (f.widget === 'section' && f.type === 'description') {
+          return <h3 key={f.id} className="col-span-full flex items-center gap-2 text-sm font-semibold before:h-4 before:w-1 before:shrink-0 before:rounded before:bg-primary after:h-px after:flex-1 after:bg-border">{f.label}</h3>
+        }
         if (f.type === 'description') {
           return (
-            <p key={f.id} className="rounded-md bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap text-muted-foreground">
+            <p key={f.id} className={cn(span, "rounded-md bg-muted/50 px-3 py-2 text-sm whitespace-pre-wrap text-muted-foreground")}>
               {f.content || f.label}
             </p>
           )
         }
         // 自动计算：在「填」的人那里显示成只读框 + 提示（他知道不用填）；只是看的人就是普通的一行
-        if (f.calc && (mode === 'edit' || perms?.[f.id] === 'editable')) {
+        if (f.calc && writable) {
           return (
-            <Row key={f.id} label={f.label}>
+            <Row key={f.id} label={f.label} className={span} hint={f.helpText}>
               <div
                 className={cn('flex h-9 items-center justify-between rounded-md border border-dashed bg-muted/40 px-3 text-sm', LOCATE_FLASH)}
                 data-testid={`wf-field-${f.id}`}
@@ -93,14 +112,15 @@ export function FormRenderer({
             </Row>
           )
         }
-        const editable = !f.calc && (mode === 'edit' || perms?.[f.id] === 'editable')
+        const editable = !f.calc && writable
         if (!editable) {
           // 只读：标签在左、值在右的紧凑行 —— 审批人主要是在「看」，竖排会把一屏只摆三四个字段
           return (
             <div
               key={f.id}
               className={cn(
-                'grid grid-cols-[minmax(5rem,8rem)_minmax(0,1fr)] items-baseline gap-3 border-b border-dashed pb-2 last:border-b-0',
+                span,
+                'grid grid-cols-[minmax(0,35%)_minmax(0,1fr)] items-baseline gap-3 border-b border-dashed pb-2 last:border-b-0',
                 LOCATE_FLASH
               )}
               data-testid={`wf-field-${f.id}`}
@@ -113,7 +133,7 @@ export function FormRenderer({
           )
         }
         return (
-          <Row key={f.id} label={f.label} required={editable && f.required} error={errors?.[f.id]}>
+          <Row key={f.id} label={f.label} className={span} hint={f.helpText} required={f.required || requiredFields.includes(f.id)} error={errors?.[f.id] ?? formValueProblem(f, value[f.id], t)}>
             <div className={LOCATE_FLASH} data-testid={`wf-field-${f.id}`} data-field-id={f.id} data-editable={editable}>
               <FieldInput field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} />
             </div>
@@ -122,6 +142,8 @@ export function FormRenderer({
         )
       })}
     </div>
+    </div>
+    </PreviewContext.Provider>
     </FilesContext.Provider>
   )
 }
@@ -131,12 +153,19 @@ const LOCATE_FLASH =
   'rounded-sm ring-offset-background transition-shadow duration-500 data-[flash=true]:ring-2 data-[flash=true]:ring-primary/60 data-[flash=true]:ring-offset-4'
 
 const EMPTY_FILES: Record<string, FileMeta> = {}
+const PreviewContext = React.createContext(false)
 const FilesContext = React.createContext<Record<string, FileMeta>>(EMPTY_FILES)
 
-function FieldInput({ field: f, value, onChange }: { field: FormField; value: unknown; onChange: (v: unknown) => void }) {
+export function FieldInput({ field: f, value, onChange }: { field: FormField; value: unknown; onChange: (v: unknown) => void }) {
   const { t } = useTranslation()
+  const preview = React.useContext(PreviewContext)
   const options = React.useMemo(() => (f.options ?? []).map((o) => ({ value: o.value, label: o.label })), [f.options])
   switch (f.type) {
+    case 'relation':
+      return f.source === 'my_approved' ? <RecordPicker value={value} onChange={onChange} /> : <p role="alert">{t('记录来源不可用')}</p>
+    case 'phone':
+    case 'time':
+      return <Input type={f.type === 'phone' ? 'tel' : 'time'} placeholder={f.placeholder ?? undefined} value={String(value ?? '')} onChange={(e) => onChange(e.target.value)} />
     case 'text':
       return <Input value={(value as string) ?? ''} placeholder={f.placeholder ?? undefined} onChange={(e) => onChange(e.target.value)} />
     case 'textarea':
@@ -152,6 +181,9 @@ function FieldInput({ field: f, value, onChange }: { field: FormField; value: un
       return (
         <Input
           type="number"
+          min={f.min ?? undefined}
+          max={f.max ?? undefined}
+          step={f.precision == null ? 'any' : 10 ** -f.precision}
           value={value === undefined || value === null ? '' : String(value)}
           placeholder={f.placeholder ?? undefined}
           onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
@@ -180,6 +212,14 @@ function FieldInput({ field: f, value, onChange }: { field: FormField; value: un
       )
     }
     case 'select':
+      if (f.widget === 'radio') return (
+        <RadioGroup aria-label={f.label} className="flex flex-wrap items-center gap-4 py-1.5" value={value ?? null} onValueChange={onChange}>
+          {options.map((o, index) => (
+            <label key={index} className="flex items-center gap-2 text-sm"><RadioGroupItem value={o.value} />{o.label}</label>
+          ))}
+          {!isEmpty(value) && <button type="button" className="text-xs text-muted-foreground" onClick={() => onChange(null)}>{t('清空')}</button>}
+        </RadioGroup>
+      )
       return (
         <Combobox
           value={(value as string) ?? null}
@@ -213,7 +253,7 @@ function FieldInput({ field: f, value, onChange }: { field: FormField; value: un
     case 'table':
       return <TableInput field={f} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} />
     case 'attachment':
-      return <AttachmentInput ids={(value as string[]) ?? []} onChange={onChange} testId={`wf-files-${f.id}`} />
+      return <AttachmentInput preview={preview} image={f.widget === 'image'} ids={(value as string[]) ?? []} onChange={onChange} testId={`wf-files-${f.id}`} />
     default:
       return null
   }
@@ -247,9 +287,9 @@ function TableInput({
               <IconTrash className="size-3.5" />
             </Button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 @min-[28rem]/form:grid-cols-2">
             {cols.map((c) => (
-              <Row key={c.id} label={c.label} required={c.required}>
+              <Row key={c.id} className="min-w-0" label={c.label} required={c.required} error={formValueProblem(c, row[c.id], t)}>
                 <FieldInput
                   field={c}
                   value={row[c.id]}
@@ -269,9 +309,12 @@ function TableInput({
 }
 
 function FieldDisplay({ field: f, value }: { field: FormField; value: unknown }) {
+  const preview = React.useContext(PreviewContext)
   const text = 'text-sm whitespace-pre-wrap break-words'
   if (isEmpty(value)) return <p className={cn(text, 'text-muted-foreground')}>—</p>
   switch (f.type) {
+    case 'relation':
+      return f.source === 'my_approved' ? <RecordPicker value={value} /> : null
     case 'select':
       return <p className={text}>{f.options?.find((o) => o.value === value)?.label ?? String(value)}</p>
     case 'multiselect':
@@ -313,7 +356,7 @@ function FieldDisplay({ field: f, value }: { field: FormField; value: unknown })
       )
     }
     case 'attachment':
-      return <AttachmentList ids={value as string[]} />
+      return preview ? <p className={text}>{(value as string[]).map(previewName).join('、')}</p> : <AttachmentList ids={value as string[]} />
     default:
       return <p className={text}>{String(value)}</p>
   }
@@ -393,7 +436,13 @@ function AttachmentList({ ids }: { ids: string[] }) {
 }
 
 /** 附件上传：一次可选多个，传完立刻挂进表单值（文件 ID 字符串数组） */
-function AttachmentInput({ ids, onChange, testId }: { ids: string[]; onChange: (v: unknown) => void; testId: string }) {
+function previewName(id: string) {
+  return id.startsWith('preview:') ? id.slice(8) : '—'
+}
+
+function AttachmentInput({ ids, onChange, testId, preview, image }: {
+  ids: string[]; onChange: (v: unknown) => void; testId: string; preview: boolean; image: boolean
+}) {
   const { t } = useTranslation()
   const known = React.useContext(FilesContext)
   const [uploaded, setUploaded] = React.useState<Record<string, FileMeta>>({})
@@ -406,6 +455,14 @@ function AttachmentInput({ ids, onChange, testId }: { ids: string[]; onChange: (
   async function pick(list: FileList | null) {
     const picked = [...(list ?? [])]
     if (input.current) input.current.value = '' // 同一个文件再选一次也要能触发 change
+    if (image && picked.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
+      toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
+      return
+    }
+    if (preview) {
+      onChange([...new Set([...ids, ...picked.map((file) => 'preview:' + file.name)])])
+      return
+    }
     for (const file of picked) {
       setBusy((n) => n + 1)
       try {
@@ -426,7 +483,12 @@ function AttachmentInput({ ids, onChange, testId }: { ids: string[]; onChange: (
     <div className="flex flex-col gap-1.5" data-testid={testId}>
       {ids.length > 0 && (
         <ul className="flex flex-col gap-1.5">
-          {ids.map((id) => (
+          {ids.map((id) => preview ? (
+            <li key={id} className="flex items-center gap-2 text-sm">
+              <span className="min-w-0 truncate">{previewName(id)}</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onChange(ids.filter((x) => x !== id))}>{t('移除附件')}</Button>
+            </li>
+          ) : (
             <AttachmentRow
               key={id}
               id={id}
@@ -436,7 +498,7 @@ function AttachmentInput({ ids, onChange, testId }: { ids: string[]; onChange: (
           ))}
         </ul>
       )}
-      <input ref={input} type="file" multiple hidden onChange={(e) => pick(e.target.files)} data-testid={`${testId}-input`} />
+      <input ref={input} type="file" accept={image ? 'image/png,image/jpeg,image/webp,image/gif' : undefined} multiple hidden onChange={(e) => pick(e.target.files)} data-testid={`${testId}-input`} />
       <Button
         type="button"
         variant="outline"
@@ -446,8 +508,9 @@ function AttachmentInput({ ids, onChange, testId }: { ids: string[]; onChange: (
         onClick={() => input.current?.click()}
       >
         {busy > 0 ? <IconLoader2 className="size-4 animate-spin" /> : <IconUpload className="size-4" />}
-        {busy > 0 ? t('上传中…') : t('添加附件')}
+        {busy > 0 ? t('上传中…') : image ? t('选择图片') : t('添加附件')}
       </Button>
+      {preview && <p className="text-xs text-muted-foreground">{t('仅预览文件名，不上传')}</p>}
     </div>
   )
 }
