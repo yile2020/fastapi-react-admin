@@ -1,12 +1,13 @@
 import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { IconAlertTriangle, IconCheck, IconCopy } from '@tabler/icons-react'
+import { IconAlertTriangle } from '@tabler/icons-react'
 
 import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { cn } from '@admin/ui/lib/utils'
 
 import { PageHeader } from '../../shell/page-header'
+import { CodeBlock } from '../_shared/code-block'
 import { devConfigQuery, readSandboxGate } from './api'
 import { DEMOS, FIRST_DEMO, demoById } from './demos'
 import { defaultsOf, type KnobValues } from './kit'
@@ -46,6 +47,7 @@ export function DevSandboxPage({
   const gate = readSandboxGate(devRows, import.meta.env?.DEV ?? false)
 
   const active = demoById(search.c) ?? FIRST_DEMO
+  const isQueryGrid = active.id === 'query-grid'
   const query = search.q ?? ''
 
   // 草稿两层：`draft[id] ?? 默认值`。不用 effect 把默认值 setState 进去 ——
@@ -129,7 +131,10 @@ export function DevSandboxPage({
         控件的 id 全部重复 —— 重复 id 直接破坏 label ↔ 控件的关联，
         而隐藏的那一份还在文档树里，选择器会先命中它。
       */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)] xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]">
+      <div className={cn(
+        'grid gap-6 lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)]',
+        !isQueryGrid && 'xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]'
+      )}>
         <SandboxNav
           demos={DEMOS}
           active={active.id}
@@ -141,7 +146,7 @@ export function DevSandboxPage({
             窄屏是堆叠布局，限 60svh 免得 49 个条目把正文全顶下去；
             lg 起减掉外壳的顶栏（3rem）+ 标签条（约 2.5rem）+ 呼吸。
           */
-          className="max-h-[60svh] lg:col-start-1 lg:row-start-1 lg:sticky lg:top-2 content-scroll:lg:top-0 lg:max-h-[calc(100svh-7.5rem)] lg:self-start"
+          className={cn(isQueryGrid ? 'max-h-36' : 'max-h-[60svh]', 'lg:col-start-1 lg:row-start-1 lg:sticky lg:top-2 content-scroll:lg:top-0 lg:max-h-[calc(100svh-7.5rem)] lg:self-start')}
         />
 
         <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-start-1">
@@ -149,7 +154,7 @@ export function DevSandboxPage({
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <h2 className="font-mono text-lg font-semibold tracking-tight">{active.name}</h2>
               <span className="text-sm text-muted-foreground">{active.zh}</span>
-              <span className="ms-auto font-mono text-xs text-muted-foreground/70">
+              <span className="ms-auto break-all font-mono text-xs text-foreground">
                 {active.source}
               </span>
             </div>
@@ -220,13 +225,14 @@ export function DevSandboxPage({
             <div>
               <h3 className="text-sm font-medium">试一个</h3>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。
+                {isQueryGrid ? '下方可复制完整列表源码，不含预设切换按钮。' : '右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。'}
               </p>
             </div>
             <div
               data-testid="sandbox-stage"
               className={cn(
-                'flex min-h-[160px] rounded-xl border border-border bg-muted/25 p-6',
+                'flex min-h-[160px] rounded-xl border border-border bg-muted/25',
+                isQueryGrid ? 'p-2 sm:p-6' : 'p-6',
                 active.stage === 'stretch' ? 'items-start' : 'items-center justify-center'
               )}
             >
@@ -234,17 +240,19 @@ export function DevSandboxPage({
             </div>
           </div>
 
-          <CodeBlock code={code} />
+          <CodeBlock key={code} code={code} />
         </div>
 
-        <KnobPanel
-          knobs={active.knobs}
-          values={values}
-          dirty={dirty}
-          onChange={patch}
-          onReset={reset}
-          className="lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-2 content-scroll:xl:top-0 xl:self-start"
-        />
+        {!isQueryGrid && (
+          <KnobPanel
+            knobs={active.knobs}
+            values={values}
+            dirty={dirty}
+            onChange={patch}
+            onReset={reset}
+            className="lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1 xl:sticky xl:top-2 content-scroll:xl:top-0 xl:self-start"
+          />
+        )}
       </div>
     </div>
   )
@@ -273,36 +281,5 @@ function UseLine({
       <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
       <span className="min-w-0">{text}</span>
     </p>
-  )
-}
-
-/** 代码块 + 复制。复制成功给 1.5 秒的对勾回执，不弹 toast（这里不值得打断） */
-function CodeBlock({ code }: { code: string }) {
-  const [copied, setCopied] = React.useState(false)
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      /* 非 https / 无权限时静默失败 —— 代码本身就在屏幕上，选中复制照样能拿到 */
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-2xs tracking-[0.2em] text-muted-foreground">CODE</span>
-        <Button variant="ghost" size="xs" onClick={() => void copy()} data-testid="sandbox-copy">
-          {copied ? <IconCheck /> : <IconCopy />}
-          {copied ? '已复制' : '复制'}
-        </Button>
-      </div>
-      {/* overflow-x-auto 而不是换行：JSX 折行会把缩进读乱 */}
-      <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
-        <code>{code}</code>
-      </pre>
-    </div>
   )
 }
