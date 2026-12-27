@@ -16,7 +16,7 @@ import { uniqueCode } from "../utils/ids"
  * 在功能正常时永远绿 —— 与角色 ID 具体是多少无关。
  */
 
-type MenuNode = { id: string; title: string; children?: MenuNode[] | null }
+type MenuNode = { id: string; title: string; type: number; children?: MenuNode[] | null }
 
 /** 建一个空权限的角色，返回 id。清理交给 afterEach。 */
 async function createRole(
@@ -36,13 +36,14 @@ async function createRole(
   return role.id
 }
 
-/** 菜单树里第一个「有子节点」的目录，用来测节点关联 / 孤儿告警 */
+/** 选目录和直属菜单行。仪表盘也有子节点，但按钮权限（type=2）默认折叠。 */
 function firstDirWithKid(tree: MenuNode[]): { dir: MenuNode; kid: MenuNode } {
   for (const node of tree) {
-    const kid = node.children?.[0]
+    if (node.type !== 0) continue
+    const kid = node.children?.find((child) => child.type === 1)
     if (kid) return { dir: node, kid }
   }
-  throw new Error("菜单树里没有任何带子节点的目录，测试前置不成立")
+  throw new Error("菜单树里没有带直属菜单的目录，测试前置不成立")
 }
 
 test.describe("功能权限矩阵", () => {
