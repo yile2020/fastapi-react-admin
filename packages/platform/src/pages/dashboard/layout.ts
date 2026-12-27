@@ -200,6 +200,16 @@ export function resolveDashboard(
   }
 }
 
+/** 用原修订的布局固定未编辑卡片的位置。复核后只合并仍有权限的编辑，新增授权项沿用基准属性。 */
+export function mergeDefaultEdit(edited: DashboardLayout, baseline: DashboardLayout): DashboardLayout {
+  const allowed = new Set(baseline.items.map((item) => item.id))
+  const retained = edited.items.filter((item) => allowed.has(item.id))
+  const ids = new Set(retained.map((item) => item.id))
+  let next = 0
+  const items = baseline.items.map((original) => (ids.has(original.id) ? retained[next++]! : original))
+  return { ...edited, items }
+}
+
 /** 保存全局快照时保留编辑者看不见的行及其位置，去掉退役的 id，补齐代码新增的卡片。 */
 export function defaultSnapshot(
   edited: DashboardLayout,
@@ -208,11 +218,6 @@ export function defaultSnapshot(
 ) {
   const all = resolveLayout(previous, registry).layout
   const groups = new Map(registry.map((c) => [c.id, c.group]))
-  const ids = new Set(edited.items.map((item) => item.id))
-  let next = 0
-  const cards = all.items.map((original) => {
-    const item = ids.has(original.id) ? edited.items[next++]! : original
-    return { ...item, group: groups.get(item.id)! }
-  })
+  const cards = mergeDefaultEdit(edited, all).items.map((item) => ({ ...item, group: groups.get(item.id)! }))
   return { v: 1, cards, quickLinks: edited.quickLinks ?? undefined }
 }

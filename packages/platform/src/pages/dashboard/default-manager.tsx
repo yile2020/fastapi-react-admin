@@ -14,13 +14,13 @@ import { DASHBOARD_CARDS } from './cards/registry'
 import type { DashboardCardDef } from './cards/types'
 import { DASHBOARD_BASE, publishedQuery, type Draft } from './defaults'
 import { DashboardEditor } from './editor'
-import { defaultLayout, defaultSnapshot, resolveLayout, sameLayout, type DashboardLayout } from './layout'
+import { defaultLayout, defaultSnapshot, mergeDefaultEdit, resolveLayout, sameLayout, type DashboardLayout } from './layout'
 
 export type DefaultEdit = { session: string | null; base: Draft; layout: DashboardLayout }
 
 type Props = Pick<React.ComponentProps<typeof DashboardEditor>, 'titleOf' | 'groupOf' | 'pages'> & {
   local: DefaultEdit | null
-  setLocal: (edit: DefaultEdit | null) => void
+  setLocal: React.Dispatch<React.SetStateAction<DefaultEdit | null>>
   session: string | null
   available: DashboardCardDef[]
   preview: boolean
@@ -46,9 +46,22 @@ export function DefaultManager({
   const qc = useQueryClient()
   // 每次进入管理或预览都重新鉴权。编辑中的版本只随显式保存、发布或刷新前进。
   const queryKey = ['dashboard-draft', session, preview]
+  // Activity 隐藏时 effect 会断开，直接在请求完成时清理。对象身份同时限定会话和本轮编辑，
+  // 即使旧请求迟到，也不能清掉取消后重新开始的编辑。
+  const clearCurrentEdit = () => setLocal((current) => (current === local ? null : current))
+  const clearIfDenied = (error: unknown) => {
+    if (isAccessDenied(error)) clearCurrentEdit()
+  }
   const source = useQuery({
     queryKey,
-    queryFn: () => api.GET<Draft>(DASHBOARD_BASE + '/draft'),
+    queryFn: async () => {
+      try {
+        return await api.GET<Draft>(DASHBOARD_BASE + '/draft')
+      } catch (error) {
+        clearIfDenied(error)
+        throw error
+      }
+    },
     gcTime: 0,
     staleTime: Infinity,
     refetchOnMount: 'always',
@@ -58,8 +71,7 @@ export function DefaultManager({
   // 重新进入时必须等受保护的草稿接口也成功，拒绝访问后不能继续展示上一次的内容。
   const base = source.isSuccess && !source.isFetching ? local?.base ?? source.data : undefined
   const baseline = resolveLayout(base?.layout, available).layout
-  const allowed = new Set(available.map((card) => card.id))
-  const shown = local ? { ...local.layout, items: local.layout.items.filter((item) => allowed.has(item.id)) } : baseline
+  const shown = local ? mergeDefaultEdit(local.layout, baseline) : baseline
   const dirty = !sameLayout(shown, baseline)
   const write = useMutation({
     mutationFn: ({ action, revision }: { action: 'save' | 'publish'; revision: number }) =>
@@ -72,12 +84,10 @@ export function DefaultManager({
             },
           }),
     meta: { suppressErrorToast: true },
-    onError: (error) => {
-      if (isAccessDenied(error)) setLocal(null)
-    },
+    onError: clearIfDenied,
     onSuccess: async (saved, { action }) => {
       qc.setQueryData(queryKey, saved)
-      setLocal(null)
+      clearCurrentEdit()
       if (action === 'publish') {
         await qc.invalidateQueries({ queryKey: publishedQuery.queryKey })
         toast.success(t('默认布局已发布为 V{{version}}', { version: saved.version }))
@@ -85,9 +95,6 @@ export function DefaultManager({
       } else toast.success(t('草稿已保存'))
     },
   })
-  React.useEffect(() => {
-    if (isAccessDenied(source.error)) setLocal(null)
-  }, [source.error, setLocal])
   const denied = isAccessDenied(write.error)
   const busy = write.isPending || source.isFetching
   const reload = () => {

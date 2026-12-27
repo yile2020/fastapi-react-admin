@@ -6,6 +6,8 @@ type Account = {
   login: string
   hook: string
   edit: string
+  publish: string
+  workflow: string[]
   grant: (...ids: string[]) => Promise<unknown>
   signIn: (staff?: boolean) => Promise<string>
 }
@@ -20,6 +22,8 @@ const test = base.extend<{ account: Account }>({
     const login = flat.find((n) => n.perms === "log:login:list")!.id
     const hook = flat.find((n) => n.perms === "open:webhook:list")!.id
     const edit = flat.find((n) => n.perms === "sys:dashboard:edit")!.id
+    const publish = flat.find((n) => n.perms === "sys:dashboard:publish")!.id
+    const workflow = ["/workflow", "/workflow/inbox"].map((path) => flat.find((n) => n.path === path)!.id)
     const name = uniqueCode("DASH")
     await api.post("/api/v1/sys/roles", { code: name, name, status: 1, is_filter_scopes: true })
     const roles = await api.get("/api/v1/sys/roles/all") as { id: string; name: string }[]
@@ -41,7 +45,7 @@ const test = base.extend<{ account: Account }>({
         await page.context().addCookies(session.cookies)
         return session.token
       }
-      await use({ login, hook, edit, grant, signIn })
+      await use({ login, hook, edit, publish, workflow, grant, signIn })
     } finally {
       if (userId) await api.del(`/api/v1/sys/users/${userId}`)
       await api.del("/api/v1/sys/roles", { pks: [role] })
@@ -210,7 +214,7 @@ test.describe("工作台撤权", () => {
 
 test("管理草稿 · 页签复核保留编辑和原修订，确认失权和取消后清理", async ({ page, account }) => {
   test.slow()
-  const { edit, grant, signIn } = account
+  const { edit, login, grant, signIn } = account
   await grant(edit)
   await signIn(true)
   // 角色和授权走真实接口。只模拟共享草稿，避免修改其他用例的全局状态。
@@ -219,7 +223,10 @@ test("管理草稿 · 页签复核保留编辑和原修订，确认失权和取�
     if (route.request().method() === "PUT") {
       return route.fulfill({ status: 409, json: { code: 409, msg: "草稿已更新，请重新读取", data: null } })
     }
-    const layout = { v: 1, cards: [{ id: "notices", visible: true, width: "full" }] }
+    const layout = { v: 1, cards: [
+      { id: "notices", visible: true, width: "full" },
+      { id: "visits", visible: true, width: revision === 4 ? "half" : "third" },
+    ] }
     return route.fulfill({ json: { code: 200, msg: "ok", data: { revision, version: 1, layout } } })
   })
   const dash = page.locator('[data-tab="/_auth/dashboard"]')
@@ -250,6 +257,8 @@ test("管理草稿 · 页签复核保留编辑和原修订，确认失权和取�
   await expect(save).toBeEnabled()
   await expect(notices).toHaveCount(0)
   await leave()
+  // 外部改稿和新增授权同时发生。新可见的访问卡仍应取编辑起点的半宽。
+  await grant(edit, login)
   revision++
   let release!: () => void
   const held = new Promise<void>((resolve) => (release = resolve))
@@ -265,6 +274,8 @@ test("管理草稿 · 页签复核保留编辑和原修订，确认失权和取�
   release()
   await expect(save).toBeEnabled()
   await expect(notices).toHaveCount(0)
+  await expect(dash.getByTestId("dash-card-visits")).toHaveAttribute("data-width", "half")
+  await expect(dash.getByTestId("dash-publish")).toHaveCount(0)
   await dash.getByTestId("dash-editor-width-unread-full").click()
   const conflict = page.waitForResponse((r) => r.url().endsWith("/dashboard/draft") && r.status() === 409)
   await save.click()
@@ -298,4 +309,160 @@ test("管理草稿 · 页签复核保留编辑和原修订，确认失权和取�
   await back()
   await expect(notices).toBeVisible()
   await expect(save).toBeDisabled()
+})
+
+test("管理草稿 · 新增卡片授权补齐原顺序和属性，撤销后与重进一致", async ({ page, account }) => {
+  test.slow()
+  const { edit, publish, workflow, login, grant, signIn } = account
+  await grant(edit, publish, ...workflow)
+  await signIn(true)
+  const layout = { v: 1, cards: [
+    { id: "notices", visible: true, width: "full" },
+    { id: "visits", visible: true, width: "half" },
+    { id: "attention", visible: false, width: "third" },
+  ] }
+  const writes: string[] = []
+  await page.route("**/sys/dashboard/draft", (route) => {
+    if (route.request().method() !== "GET") writes.push(route.request().method())
+    return route.fulfill({ json: { code: 200, msg: "ok", data: { revision: 1, version: 1, layout } } })
+  })
+  const dash = page.locator('[data-tab="/_auth/dashboard"]')
+  const rows = dash.getByTestId(/^dash-editor-row-/)
+  const toggle = dash.getByTestId("dash-editor-visible-notices")
+  const save = dash.getByTestId("dash-editor-save")
+  const preview = dash.getByTestId("dash-preview")
+  const publishButton = dash.getByTestId("dash-publish")
+  const roundTrip = async (...ids: string[]) => {
+    await page.getByTestId("notification-bell").click()
+    await page.getByTestId("notification-view-all").click()
+    await expect(page).toHaveURL(/\/notification$/)
+    await grant(edit, publish, ...workflow, ...ids)
+    await page.getByTestId("tab-/_auth/dashboard").click()
+    await expect(toggle).toBeVisible()
+  }
+  const checkGrid = async () => {
+    await expect(dash.getByTestId("dash-card-visits")).toHaveAttribute("data-width", "half")
+    await expect(dash.getByTestId("dash-card-attention")).toHaveCount(0)
+  }
+  const unchanged = async () => {
+    await expect(save).toBeDisabled()
+    await expect(preview).toBeEnabled()
+    await expect(publishButton).toBeEnabled()
+  }
+
+  await page.goto("/dashboard")
+  await dash.getByTestId("dash-manage").click()
+  await expect(rows).toHaveCount(6)
+  await toggle.click()
+  for (let i = 0; i < 2; i++) {
+    await roundTrip(login)
+    await expect(rows).toHaveCount(8)
+    const system = dash.getByTestId("dash-editor-list-system").getByRole("listitem")
+    await expect(system.first()).toHaveAttribute("data-testid", "dash-editor-row-visits")
+    await expect(system.nth(1)).toHaveAttribute("data-testid", "dash-editor-row-attention")
+    await expect(dash.getByTestId("dash-editor-width-attention-third")).toHaveAttribute("aria-checked", "true")
+    await checkGrid()
+    await expect(dash.getByTestId("dash-card-notices")).toHaveCount(0)
+    await expect(save).toBeEnabled()
+    await expect(preview).toBeDisabled()
+    await expect(publishButton).toBeDisabled()
+  }
+  await roundTrip()
+  await expect(rows).toHaveCount(6)
+  await expect(dash.getByTestId("dash-editor-list-system")).toHaveCount(0)
+  await expect(dash.getByTestId("dash-card-visits")).toHaveCount(0)
+  await roundTrip(login)
+  await toggle.click()
+  await unchanged()
+  await preview.click()
+  await expect(dash.getByTestId("dash-editor")).toHaveCount(0)
+  await checkGrid()
+  await dash.getByRole("button", { name: "编辑草稿" }).click()
+  await expect(rows).toHaveCount(8)
+  await unchanged()
+  expect(writes).toEqual([])
+})
+
+test("管理草稿 · 隐藏页签收到真实 403 会清理旧编辑，迟到的写入拒绝不误清新编辑", async ({ page, account }) => {
+  test.slow()
+  const { edit, grant, signIn } = account
+  await grant(edit)
+  await signIn(true)
+  const dash = page.locator('[data-tab="/_auth/dashboard"]')
+  const toggle = dash.getByTestId("dash-editor-visible-notices")
+  const save = dash.getByTestId("dash-editor-save")
+  const leave = async () => {
+    await page.getByTestId("notification-bell").click()
+    await page.getByTestId("notification-view-all").click()
+    await expect(page).toHaveURL(/\/notification$/)
+  }
+  const back = () => page.getByTestId("tab-/_auth/dashboard").click()
+  const draft = "**/sys/dashboard/draft"
+  let revision = 8
+  // 仅模拟保存的版本和写入，避免污染共享库。下面拦住的 GET 在撤权后直接放行到后端。
+  await page.route(draft, (route) => {
+    if (route.request().method() === "PUT") {
+      return route.fulfill({ status: 409, json: { code: 409, msg: "草稿已更新", data: null } })
+    }
+    const layout = { v: 1, cards: [{ id: "notices", visible: true, width: revision === 8 ? "full" : "half" }] }
+    return route.fulfill({ json: { code: 200, msg: "ok", data: { revision, version: 1, layout } } })
+  })
+  await page.goto("/dashboard")
+  await dash.getByTestId("dash-manage").click()
+  await toggle.click()
+  await expect(save).toBeEnabled()
+  await leave()
+  // 临时网络错误应隐藏内容，恢复后仍保留本轮编辑。
+  await page.route(draft, (route) => route.abort(), { times: 1 })
+  await back()
+  await expect(dash.getByTestId("dash-draft-error")).toBeVisible()
+  await expect(dash.getByTestId("dash-draft-grid")).toHaveCount(0)
+  await leave()
+  await back()
+  await expect(save).toBeEnabled()
+  await expect(dash.getByTestId("dash-card-notices")).toHaveCount(0)
+  await leave()
+  let releaseRead!: () => void
+  const heldRead = new Promise<void>((resolve) => (releaseRead = resolve))
+  await page.route(draft, async (route) => {
+    await heldRead
+    await route.continue()
+  }, { times: 1 })
+  const reading = page.waitForRequest(draft)
+  await back()
+  await reading
+  await leave()
+  await grant()
+  const forbidden = page.waitForResponse(draft)
+  releaseRead()
+  expect((await forbidden).status()).toBe(403)
+  revision++
+  await grant(edit)
+  await back()
+  await expect(dash.getByTestId("dash-card-notices")).toHaveAttribute("data-width", "half")
+  await expect(save).toBeDisabled()
+
+  // 保存时切走，第一次保存的 403 要到下一轮编辑开始后才返回。
+  await toggle.click()
+  let releaseWrite!: () => void
+  const heldWrite = new Promise<void>((resolve) => (releaseWrite = resolve))
+  await page.route(draft, async (route) => {
+    await heldWrite
+    await route.fulfill({ status: 403, json: { code: 403, msg: "禁止访问", data: null } })
+  }, { times: 1 })
+  const writing = page.waitForRequest(draft)
+  await save.click()
+  expect((await writing).postDataJSON().revision).toBe(9)
+  await leave()
+  await back()
+  await dash.getByTestId("dash-editor-cancel").click()
+  await dash.getByTestId("dash-manage").click()
+  await dash.getByTestId("dash-editor-width-notices-third").click()
+  const late = page.waitForResponse(draft)
+  releaseWrite()
+  expect((await late).status()).toBe(403)
+  await leave()
+  await back()
+  await expect(dash.getByTestId("dash-card-notices")).toHaveAttribute("data-width", "third")
+  await expect(save).toBeEnabled()
 })

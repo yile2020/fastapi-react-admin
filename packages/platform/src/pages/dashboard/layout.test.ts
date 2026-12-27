@@ -7,6 +7,7 @@ import {
   chosenQuickLinks,
   defaultLayout,
   defaultSnapshot,
+  mergeDefaultEdit,
   resolveDashboard,
   moveItem,
   patchItem,
@@ -229,6 +230,19 @@ describe('全局默认布局与旧快照（#565）', () => {
     expect(resolveDashboard(null, empty, AVAILABLE).layout).toEqual(result.layout)
     const onlyRestricted = { cards: empty.cards.map((c) => ({ ...c, visible: c.id === 'b' })) }
     expect(resolveDashboard(onlyRestricted, published, AVAILABLE.filter((c) => c.id !== 'b')).layout.items.some((c) => c.visible)).toBe(false)
+  })
+
+  it('共享草稿按原修订补齐授权项，保留排序与手动修改，移除失权项，撤销后与基准一致', () => {
+    const source = { cards: [{ id: 'a' }, { id: 'b', width: 'third', visible: false }, { id: 'c' }] }
+    const baseline = resolveLayout(source, AVAILABLE).layout
+    const initial = resolveLayout(source, AVAILABLE.filter((c) => c.id !== 'b')).layout
+    const edited = patchItem(moveItem(initial, 'c', 'a'), 'a', { visible: false })
+    const merged = mergeDefaultEdit(edited, baseline)
+    expect(merged.items).toEqual([edited.items[0], { id: 'b', width: 'third', visible: false }, edited.items[1]])
+    expect(mergeDefaultEdit(merged, baseline)).toEqual(merged)
+    expect(mergeDefaultEdit(merged, initial)).toEqual(edited)
+    const undone = patchItem(moveItem(edited, 'a', 'c'), 'a', { visible: true })
+    expect(sameLayout(mergeDefaultEdit(undone, baseline), baseline)).toBe(true)
   })
 
   it('受限编辑者排序保留不可用卡片的位置和宽度，去掉退役标识', () => {
