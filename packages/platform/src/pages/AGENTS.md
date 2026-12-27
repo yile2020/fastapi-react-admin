@@ -38,7 +38,7 @@ pages/xxx/
 | `_shared/use-query-search.ts` | `QueryBar` ↔ URL 的胶水：从地址栏恢复条件 · 本地编辑 · 搜索时写回 URL + 拼接口入参 + **跳回第一页**。两个日志页 + 用户管理页在用，见 [查询区分册](../../../ui/src/components/query-bar/AGENTS.md) |
 | `_shared/data-io/` | 导出按钮 · 导入抽屉 · 两者的接口层。所有资源共用一份，见 [`data-io` 分册](_shared/data-io/AGENTS.md) |
 
-### 🔴 页面四边 16px 只有一个来源：外壳内容列的 `p-4`（#209）
+### 🔴 页面四边留白由外壳统一提供（#209、#575）
 
 **症状**：短信日志 / 投递记录 / AI 调用日志三页的查询区**直接贴着标签条**；
 别的列表页桌面上顶部 24px、左右 16px（看着像内容被往下推了一截）；
@@ -51,17 +51,17 @@ ai-provider 等五页又是 12px。全站三种顶距，没有任何测试会因
 
 **修法**：
 
-- 内容列（`routes/_auth.tsx` 的 `data-slot="content-scroll"`）从 `px-4` 改成 **`p-4`**，四边同一个值、同一个地方给
+- 内容列（`routes/_auth.tsx` 的 `data-slot="content-scroll"`）用 `--app-page-padding` 给四边同一个值（默认 8px）
 - 页面最外层一律 `<PageShell>`（`_shared/page-shell.tsx`），它**不带**上下 padding；页面根元素也不写 `p-` / `py-` / `pt-` / `pb-`
 - `pnpm arch:check` 三条闸门：`page-shell-handwritten`（页面里出现 `@container/main`）·
   `page-root-padding`（`*Page` 的根元素带竖向 padding / 上下 margin）· `page-root-unscanned`（认不出根就报错）。
   「根元素」怎么认、哪些写法放行，见 [scripts 分册](../../../../scripts/AGENTS.md)
 - 整屏居中的空态（`pages/forbidden.tsx` 的 `py-24`）不算对齐边距，不在闸门范围
-- 🔴 **内容区滚动模式下，sticky 的基准是滚动容器 padding 的内沿，不是它的上边。** 外壳加了 `pt-4` 之后，
-  全站在内容区里吸顶的元素都多了 16px：`top-0` 的条带吸在距顶 16px，上面那条缝里看得见滚过去的行；
+- 🔴 **内容区滚动模式下，sticky 的基准是滚动容器 padding 的内沿，不是它的上边。** 外壳提供顶部内边距之后，
+  全站在内容区里吸顶的元素都会多出这一段边距。以旧版 16px 为例，`top-0` 的条带吸在距顶 16px，上面那条缝里看得见滚过去的行；
   `top-2` / `top-4` 的左栏**静止时**就被往下推（个人中心左导航实测落在 24、审批中心左栏 32）。
   修法统一用 `content-scroll:` 只改内容区模式（整页滚动的基准是视口，原值不动）：
-  盖住内容的条带用 `content-scroll:-top-4`（参数配置顶栏 · 权限矩阵工具条），
+  盖住内容的条带在内容区模式用 `calc(-1 * var(--app-page-padding))`（参数配置顶栏 · 权限矩阵工具条），
   左栏 / 面板用 `content-scroll:*:top-0`（设置屏导航 · 审批中心 · 流程设计器 · 组件沙箱）。新写 sticky 照这两种挑
 - 参数配置的粘性顶栏要**出血**：`-mx-4 -mt-4` 吃掉外壳的 padding、`px-4 pt-4` 补回来。第一版改成和内容同宽，吸顶时两侧 16px 的槽里露出滚过去的行（代码评审抓到的）；主体那层原来的 `py-5` 也只留 `pt-5`，否则底部是 20 + 16
 
