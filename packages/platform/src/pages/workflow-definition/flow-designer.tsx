@@ -166,7 +166,11 @@ export function FlowDesigner({
   return (
     <div className="min-w-0">
       <div className="relative overflow-hidden rounded-xl border bg-muted/40">
-        <FlowDirectory selected={moving?.id ?? focus} model={model} onSelect={id => { onSelect(id); center(id) }} />
+        <FlowDirectory selected={moving?.id ?? focus} model={model} onSelect={id => {
+          onSelect(id)
+          // Let the combobox finish restoring focus before scrolling the canvas.
+          requestAnimationFrame(() => center(id))
+        }} />
         {drag && <div aria-hidden data-drag-label className="pointer-events-none absolute z-30 max-w-44 truncate rounded-md border border-primary/50 bg-card px-3 py-1.5 text-xs font-medium shadow-md"
           style={{ left: 'var(--drag-x)', top: 'var(--drag-y)' }}>{drag.name}</div>}
         {drag && <div role="status" className={cn(
