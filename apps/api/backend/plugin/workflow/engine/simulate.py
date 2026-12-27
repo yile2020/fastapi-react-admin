@@ -50,6 +50,9 @@ async def simulate(
     node = start_from
     while node is not None and len(steps) < _MAX_STEPS:
         kind = node['type']
+        if kind == 'data':
+            node = nodes[node['id']].after
+            continue
         if kind == 'condition':
             # 取值不全（比如天数还没填）时 pick_branch 落到兜底分支 —— 预告跟着当前输入走
             br = pick_branch(node, variables)
@@ -75,7 +78,7 @@ async def simulate(
         users = await assignee_rules.resolve(db, rule, **resolve_kw)
         if users:
             steps.append(_step(node, users, 'ok'))
-        elif rule.get('kind') == 'select_on_start' and not selected.get(node['id']):
+        elif rule.get('kind') == 'select_on_start':  # 自选没有有效办理人时，不能借空人策略跳过
             steps.append(_step(node, [], 'pick'))
         else:
             on_empty = OnEmpty(node.get('onEmpty') or OnEmpty.reject)

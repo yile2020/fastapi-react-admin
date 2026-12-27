@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import case, select, true
 
-from backend.app.admin.model import Dept, User
+from backend.app.admin.model import Dept, Role, User
 from backend.app.admin.model.m2m import user_role
 from backend.plugin.workflow.engine.form import is_bigint_id
 
@@ -103,7 +103,10 @@ async def resolve(  # ruff:ignore[complex-structure]
             role_ids = _ids(rule.get('role_ids'))
             if role_ids:
                 rows = await db.execute(
-                    select(user_role.c.user_id).where(user_role.c.role_id.in_(role_ids)).order_by(user_role.c.user_id)
+                    select(user_role.c.user_id)
+                    .join(Role, Role.id == user_role.c.role_id)
+                    .where(user_role.c.role_id.in_(role_ids), Role.status == 1, Role.deleted == 0)
+                    .order_by(user_role.c.user_id)
                 )
                 ids = [r[0] for r in rows.all()]
         case 'dept_leader':
