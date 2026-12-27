@@ -1,6 +1,6 @@
 import { Text, Textarea, View } from '@tarojs/components'
-import { useRouter } from '@tarojs/taro'
-import { type PropsWithChildren, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
+import { type PropsWithChildren, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { editPatch, formRules, type FormData, missingRequired, progressItems } from '@admin/api'
@@ -11,6 +11,7 @@ import { Screen } from '@/components/screen'
 import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
 import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
 import { WorkflowForm } from '@/components/workflow-form'
+import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
 import { go, goBack, toast } from '@/lib/nav'
 import { useMe } from '@/lib/session'
@@ -43,7 +44,10 @@ function Loader() {
   const { t } = useTranslation()
   const id = useRouter().params.id ?? ''
   const me = useMe()
-  const q = useInstance(id)
+  const [visible, setVisible] = useState(true)
+  useDidHide(() => setVisible(false))
+  useDidShow(() => setVisible(true))
+  const q = useInstance(id, visible, me ? String(me.id) : '')
   const { mutate: markRead } = useMarkInstanceRead()
   const d = q.data
 
@@ -56,9 +60,9 @@ function Loader() {
     if (d.ccs.some((c) => c.user_id === String(me?.id) && !c.read_time)) markRead({ id, kind: 'cc' })
   }, [d, id, me, markRead])
 
-  if (d) return <Detail d={d} />
-  if (q.isError) return <ErrorBlock title={t('审批单打不开')} message={q.error.message} onRetry={() => void q.refetch()} />
-  return <Skeletons n={3} />
+  const failure = q.isError ? <ErrorBlock title={t('审批单打不开')} message={q.error.message} onRetry={() => void q.refetch()} /> : null
+  if (!d) return failure ?? <Skeletons n={3} />
+  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle'} failure={failure} />
 }
 
 /** 每个动作要填什么，照移动端和网页端 */
@@ -92,7 +96,7 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d }: { d: InstanceDetail }) {
+function Detail({ d, verified, failure }: { d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
@@ -129,6 +133,9 @@ function Detail({ d }: { d: InstanceDetail }) {
     setPatch({})
     setPicks(lastPicks())
   }
+
+  // 确认失败只显示错误；保留同一账号、同一任务尚未提交的编辑，供重试后继续。
+  if (failure) return failure
 
   /** 同意（和「在我之后」加签）要一起交的内容；还有没填的就抛出要说的话 */
   const formBody = (action: Action): Partial<ActBody> => {
@@ -174,7 +181,7 @@ function Detail({ d }: { d: InstanceDetail }) {
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!custom && editable.size > 0 ? (
+        {!verified ? <Skeletons n={1} /> : !custom && editable.size > 0 ? (
           <WorkflowForm
             fields={d.form_schema.fields}
             value={merged}
@@ -185,7 +192,12 @@ function Detail({ d }: { d: InstanceDetail }) {
             onUploading={(n) => setUploading((x) => x + n)}
           />
         ) : (
-          <FormFields fields={d.form_schema.fields} data={d.form_data} files={d.files} />
+          <FormFields
+            RecordField={RecordField}
+            fields={d.form_schema.fields.filter((f) => d.field_perms[f.id] !== 'hidden')}
+            data={d.form_data}
+            files={d.files}
+          />
         )}
 
         <PickNodes nodes={nodes} picks={picks} onChange={(id, users) => setPicks((old) => ({ ...old, [id]: users }))} />

@@ -603,6 +603,7 @@
   "关掉后这对 AK/SK 立即失效，MCP 不受影响；重新打开时原来的 SK 照样能用。原来没发过 SK 的，保存时发一把": "Turning it off invalidates this AK/SK immediately; MCP is not affected. Turning it back on restores the same SK. If no SK was ever issued, one is issued on save",
   "关掉后顶部不再显示标签导航，页面本身照常打开": "With this off the tab bar is hidden; pages still open normally",
   "关联记录": "Related record",
+  "关联记录不可用": "Related record unavailable",
   "关联记录读取失败": "Could not load related records",
   "关键字参数": "Keyword arguments",
   "关键词": "Keyword",

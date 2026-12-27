@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { ApiError, createIdempotentSender, type FormData, type FormField, type ProgressDetail } from '@admin/api'
 
@@ -92,13 +92,33 @@ export const useWorkflowCounts = () =>
     queryFn: async () => (await api.GET('/api/v1/sys/workflow/inbox/counts')) as { todo: number; cc_unread: number },
   })
 
-export const useInstance = (id: string) =>
-  useQuery({
-    queryKey: [...ALL, 'detail', id],
-    enabled: id !== '',
-    queryFn: async () =>
-      (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } } })) as InstanceDetail,
+const focused = () => focusManager.isFocused()
+
+/** 详情页每次可见都重验。按页面和账号隔离，离开时只取消这一页的请求，防止重进时沿用旧答复。 */
+export function useInstance(id: string, enabled = true, viewer?: string) {
+  const page = useId()
+  const client = useQueryClient()
+  const foreground = useSyncExternalStore(focusManager.subscribe, focused)
+  const active = !!id && enabled && (viewer === undefined || (!!viewer && foreground))
+  const queryKey = useMemo(() => {
+    const detail = [...ALL, 'detail', id]
+    return viewer === undefined ? detail : [...detail, viewer, page]
+  }, [id, page, viewer])
+  useLayoutEffect(() => {
+    if (viewer !== undefined && !active) {
+      void client.cancelQueries({ queryKey, exact: true })
+      void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' })
+    }
+  }, [active, client, queryKey, viewer])
+  return useQuery({
+    queryKey,
+    enabled: active,
+    // 离开时才过期，避免列表刚显示时把将要卸载的详情也顺带刷新。
+    ...(viewer !== undefined && { staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false }),
+    queryFn: async ({ signal }) =>
+      (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } }, signal })) as InstanceDetail,
   })
+}
 
 export type DirectoryUser = { id: string; nickname: string; username: string; dept_name: string | null }
 

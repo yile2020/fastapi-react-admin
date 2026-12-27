@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 
@@ -9,13 +9,14 @@ import { Text } from '@/components/ui/text'
 import { Overlay } from '@/components/workflow'
 import { api } from '@/lib/api'
 
-function useRecords(query: { ids: string } | { keyword: string }, enabled: boolean) {
+function useRecords(query: { ids: string } | { keyword: string }, enabled: boolean, readOnly = false) {
+  const scope = useId()
   return useQuery({
-    queryKey: ['workflow', 'directory', 'records', query],
-    queryFn: () => api.GET('/api/v1/sys/workflow/directory/records', { params: { query } }),
+    queryKey: ['workflow', 'directory', 'records', scope, query],
+    queryFn: ({ signal }) => api.GET('/api/v1/sys/workflow/directory/records', { params: { query }, signal }),
     // 身份切换后即使立刻重挂、还命中上一轮缓存，也要等本次权限核对完成。
     gcTime: 0,
-    staleTime: 0,
+    staleTime: readOnly ? Infinity : 0,
     refetchOnMount: 'always',
     retry: false,
     enabled,
@@ -26,18 +27,20 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [keyword, setKeyword] = useState('')
-  const id = typeof value === 'string' ? value : ''
-  const picked = useRecords({ ids: id }, !!id)
+  const id = typeof value === 'string' && /^[1-9]\d*$/.test(value) ? value : ''
+  const picked = useRecords({ ids: id }, !!id, !onChange)
   const search = useRecords({ keyword: keyword.trim() }, open)
   const label = !id
     ? onChange
       ? t('选择本人已通过的申请')
-      : '—'
+      : value
+        ? t('关联记录不可用')
+        : '—'
     : picked.isError
       ? t('关联记录读取失败')
       : picked.isPending || picked.isFetching
         ? '…'
-        : (picked.data?.find((r) => r.id === id)?.title ?? t('记录不可用'))
+        : (picked.data?.find((r) => r.id === id)?.title || t('关联记录不可用'))
   return (
     <View className="gap-1">
       <View className="flex-row items-center gap-2">

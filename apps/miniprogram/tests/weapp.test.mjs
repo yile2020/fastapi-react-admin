@@ -44,7 +44,9 @@ function boot({ api, storage }) {
     request(o) {
       const res = send(o.method, o.url, o.header, o.data)
       const data = o.responseType === 'arraybuffer' ? (res.bytes ?? Buffer.from(res.text)) : res.text
-      later(o, { statusCode: res.status, header: {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
+      const reply = () => later(o, { statusCode: res.status, header: {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
+      if (res.gate) res.gate.then(reply)
+      else reply()
       return task()
     },
     uploadFile(o) {
@@ -163,6 +165,8 @@ function boot({ api, storage }) {
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
     fire, files, opened, text, go: open,
+    hide: () => stack.at(-1).onHide?.(),
+    show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
     has: (id) => Boolean(find(id)),
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
@@ -351,4 +355,126 @@ test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 
   // 服务端删掉的草稿不能被迟到的自动保存写回来
   await new Promise((r) => setTimeout(r, 1800))
   assert.equal(api.draft(), null)
+})
+
+test('小程序：关联标题只认本次详情与受限目录，重进、迟到和失权不回显旧值', async () => {
+  const api = createFakeApi()
+  const id = '9007199254740993123'
+  const route = '/api/v1/sys/workflow'
+  const detail = `${route}/instances/${api.ids.workflow}`
+  const handle = api.handle
+  const lookups = []
+  let mode = 'custom'
+  let directory = [{ id, title: '已核准的登记' }]
+  let detailGate
+  let directoryGate
+  let opened = 0
+  api.handle = (req) => {
+    if (req.path.startsWith(`${route}/directory/records?`)) {
+      lookups.push(new URL(req.path, 'http://localhost').searchParams.get('ids'))
+      const result = directory ? { code: 200, msg: 'ok', data: directory } : { code: 503, msg: 'failed' }
+      return { status: result.code, text: JSON.stringify(result), cookies: [], gate: directoryGate?.promise }
+    }
+    const res = handle(req)
+    if (req.method !== 'GET' || req.path !== detail) return res
+    opened++
+    const body = JSON.parse(res.text)
+    const d = body.data
+    const field = { type: 'relation', source: 'my_approved', label: '来源', id: 'ref' }
+    if (mode !== 'revoked') {
+      d.form_schema.fields.push(field, { ...field, id: 'empty', label: '空关联' }, { ...field, id: 'private', label: '隐藏项' })
+      Object.assign(d.form_data, { ref: id, private: '9007199254740993124' })
+      Object.assign(d.field_perms, { ref: 'readonly', empty: 'readonly', private: 'hidden' })
+    }
+    if (mode === 'custom') {
+      d.business_actions = [{ id: 'finish', name: '办结' }]
+      d.capabilities = []
+    }
+    if (mode === 'readonly') {
+      d.field_perms = { ...d.field_perms, note: 'readonly', days: 'readonly' }
+      d.capabilities = []
+    }
+    return { ...res, text: JSON.stringify(body), gate: detailGate?.promise }
+  }
+  const mp = boot({ api, storage: new Map() })
+  await until('登录表单', () => mp.has('login'))
+  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('password', 'input', { value: 'right' })
+  await mp.tap('login')
+  await mp.see('停机通知')
+  const enter = () => mp.go(`/pages/workflow-detail/index?id=${api.ids.workflow}`)
+  const masked = () => {
+    assert.doesNotMatch(mp.text(), /已核准的登记|90071992547409931|隐藏项/)
+    assert.equal(mp.has('field-private'), false)
+  }
+  enter()
+  await mp.see('已核准的登记')
+  await mp.see('请使用新版 Web 办理')
+  assert.ok(!mp.has('wf-approve') && !mp.has('wf-reject') && !mp.has('input-note'))
+  assert.deepEqual(lookups, [id])
+  await mp.tap('nav-back')
+  await mp.at('index')
+  mode = 'revoked'
+  detailGate = Promise.withResolvers()
+  enter()
+  await until('缓存尚新也重读详情', () => opened === 2)
+  masked()
+  detailGate.resolve()
+  await mp.see('天数')
+  masked()
+  assert.deepEqual(lookups, [id])
+
+  // 页面还在栈里，前一轮有权的目录答复比撤权后的详情晚到。
+  mp.fire('input-note', 'input', { value: '保留未提交编辑' })
+  const hide = async () => {
+    mp.hide()
+    await until('离开即隐藏申请内容', () => !mp.has('field-days'))
+  }
+  await hide()
+  mode = 'ordinary'
+  directoryGate = Promise.withResolvers()
+  mp.show()
+  await until('展示普通审批并已发目录请求', () => mp.has('field-ref') && lookups.length === 2)
+  masked()
+  await hide()
+  mode = 'revoked'
+  detailGate = Promise.withResolvers()
+  mp.show()
+  await until('重新显示后必须重查详情', () => opened === 4)
+  masked()
+  assert.deepEqual(lookups, [id, id])
+  detailGate.resolve()
+  await mp.see('天数')
+  directoryGate.resolve()
+  await until('仍可填写普通审批', () => mp.has('input-note'))
+  masked()
+  assert.deepEqual(lookups, [id, id])
+  assert.equal(api.acts.length, 0)
+  assert.equal(api.draft(), null)
+
+  for (const [records, message] of [[[], '关联记录不可用'], [null, '关联记录读取失败']]) {
+    await hide()
+    mode = 'readonly'
+    directory = records
+    mp.show()
+    await mp.see(message)
+    masked()
+  }
+  await hide()
+  directory = [{ id, title: '重新授权的登记' }]
+  mp.show()
+  await mp.see('重新授权的登记')
+  masked()
+  assert.deepEqual(lookups, Array(5).fill(id))
+  assert.equal(api.acts.length, 0)
+
+  // 同一任务的备注不会因为授权重查而消失。只有主动确认才提交，关联字段不进补丁。
+  await hide()
+  mode = 'ordinary'
+  mp.show()
+  await mp.see('重新授权的登记')
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await until('确认后提交', () => api.acts.length === 1)
+  assert.deepEqual(api.acts[0].form, { note: '保留未提交编辑' })
 })

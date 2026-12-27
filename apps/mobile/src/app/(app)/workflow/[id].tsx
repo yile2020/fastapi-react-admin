@@ -1,6 +1,6 @@
 import { ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
@@ -17,6 +17,7 @@ import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { FormFields, Overlay, StatusBadge, Track, UserPicker } from '@/components/workflow'
 import { WorkflowForm } from '@/components/workflow-form'
+import { RecordField } from '@/components/workflow-form-record'
 import { useSession } from '@/lib/session'
 import {
   ACTION_TEXT,
@@ -94,7 +95,8 @@ export default function WorkflowDetailScreen() {
   const { t } = useTranslation()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { user } = useSession()
-  const q = useInstance(id)
+  const visible = useIsFocused()
+  const q = useInstance(id, visible, user ? String(user.id) : '')
   const markRead = useMarkRead()
   const [refreshing, setRefreshing] = React.useState(false)
 
@@ -119,20 +121,19 @@ export default function WorkflowDetailScreen() {
     }
   }
 
-  if (q.error && !d) {
-    return (
-      <View className="bg-background flex-1 p-4">
-        <Alert variant="destructive" icon={TriangleAlertIcon}>
-          <AlertTitle>{t('审批单打不开')}</AlertTitle>
-          <AlertDescription>{q.error.message}</AlertDescription>
-          <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
-            <Text>{t('重试')}</Text>
-          </Button>
-        </Alert>
-      </View>
-    )
-  }
+  const failure = q.error ? (
+    <View className="bg-background flex-1 p-4">
+      <Alert variant="destructive" icon={TriangleAlertIcon}>
+        <AlertTitle>{t('审批单打不开')}</AlertTitle>
+        <AlertDescription>{q.error.message}</AlertDescription>
+        <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
+          <Text>{t('重试')}</Text>
+        </Button>
+      </Alert>
+    </View>
+  ) : null
 
+  if (!d && failure) return failure
   if (!d) {
     return (
       <View className="bg-background flex-1 gap-3 p-4">
@@ -146,15 +147,29 @@ export default function WorkflowDetailScreen() {
   // `key` 只认这张单。🔴 不能带上 `my_task_id`（#257 第 1 条）：或签上别人先办了，我再点「同意」→ 409 →
   // `useAct` 重取详情 → `my_task_id` 变成 null → key 变了整个 `Detail` 重挂 → 面板连同里面那句
   // 「已被他人处理」一起消失，什么都没说（硬纪律 9）。「我的待办变了要清掉填了一半的内容」在 `Detail` 里单独做
-  return <Detail key={d.instance.id} d={d} me={me} refreshing={refreshing} onRefresh={onRefresh} />
+  return (
+    <Detail
+      key={`${me}:${d.instance.id}`}
+      d={d}
+      me={me}
+      verified={q.isEnabled && q.fetchStatus === 'idle'}
+      failure={failure}
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    />
+  )
 }
 
 function Detail({
+  failure,
+  verified,
   d,
   me,
   refreshing,
   onRefresh,
 }: {
+  failure: React.ReactElement | null
+  verified: boolean
   d: InstanceDetail
   me: string | null
   refreshing: boolean
@@ -193,6 +208,8 @@ function Detail({
   }
   const [picking, setPicking] = React.useState<{ id: string; name: string } | null>(null)
   const pickedUsers = useDirectoryUsersByIds(Object.values(picks).flat())
+  // 确认失败只显示错误；保留同一账号、同一任务尚未提交的编辑，供重试后继续。
+  if (failure) return failure
   const nameOf = (id: string) => pickedUsers.data?.find((u) => u.id === id)?.nickname ?? '…'
   const primary = PRIMARY.flatMap((a) => caps.filter((c) => c.action === a))
   const more = caps.filter((c) => !PRIMARY.includes(c.action))
@@ -229,7 +246,7 @@ function Detail({
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!custom && editable.size > 0 ? (
+        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : !custom && editable.size > 0 ? (
           <WorkflowForm
             schema={d.form_schema}
             value={merged}
@@ -241,7 +258,12 @@ function Detail({
             }}
           />
         ) : (
-          <FormFields fields={d.form_schema.fields} data={d.form_data} files={d.files} />
+          <FormFields
+            RecordField={RecordField}
+            fields={d.form_schema.fields.filter((f) => d.field_perms[f.id] !== 'hidden')}
+            data={d.form_data}
+            files={d.files}
+          />
         )}
 
         {resubmit && (d.select_nodes ?? []).length > 0 ? (

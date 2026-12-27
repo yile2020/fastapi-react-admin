@@ -81,14 +81,17 @@ function isEmpty(v: unknown): boolean {
  * 画成「—」会让审批人以为申请人漏填了。必填字段服务端保证有值，不会被这条规则藏掉。
  */
 export function FormFields({
+  RecordField,
   fields,
   data,
   files,
 }: {
+  RecordField: React.ComponentType<{ value: unknown }>
   fields: FormField[]
   data: Record<string, unknown>
   files: Record<string, { name: string }>
 }) {
+  const { t } = useTranslation()
   const shown = fields.filter((f) => f.type === 'description' || !isEmpty(data[f.id]))
   // 名字一次性查回来，不在每一行里各查一遍
   const userIds = shown
@@ -110,7 +113,11 @@ export function FormFields({
           ) : (
             <>
               <Text className="text-muted-foreground text-[13px]">{f.label}</Text>
-              <FieldValue field={f} value={data[f.id]} userName={userName} deptName={deptName} files={files} />
+              {f.type === 'relation' ? (
+                f.source === 'my_approved' ? <RecordField value={data[f.id]} /> : <Text>{t('记录来源不可用')}</Text>
+              ) : (
+                <FieldValue field={f} value={data[f.id]} userName={userName} deptName={deptName} files={files} />
+              )}
             </>
           )}
         </View>
