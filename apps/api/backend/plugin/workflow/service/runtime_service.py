@@ -44,7 +44,7 @@ from backend.common.security.perms import split_perms
 from backend.common.socketio.actions import notification_new, workflow_todo_changed
 from backend.plugin.notification.service.notification_service import create_in_tx
 from backend.plugin.workflow.engine import assignee as assignee_rules
-from backend.plugin.workflow.engine.flow import condition_variables, index_nodes, pick_branch
+from backend.plugin.workflow.engine.flow import condition_variables, index_nodes, pick_branch, strict_predecessors
 from backend.plugin.workflow.engine.form import (
     FormDataError,
     editable_fields,
@@ -1081,13 +1081,17 @@ async def start_in_tx(
             )
         ) + 1
 
+    variables: dict[str, Any] = {'selected': clean_selected, 'biz': biz_vars}
+    # 旧版和已在途实例没有 return_path。新版本只记本轮已经实际办完的人工节点。
+    if version.return_policy == 2:
+        variables['return_path'] = []
     inst = WfInstance(
         definition_id=definition.id,
         version_id=version.id,
         biz_type=definition.biz_type,
         biz_id=biz_id,
         seq=seq,
-        title=snap.title or t('workflow.default_title', name=definition.name, user=actor.nickname),
+        title=snap.title or t('workflow.default_title', name=version.name, user=actor.nickname),
         summary=snap.summary or _summary(form_schema, data, model),
         initiator_id=actor.id,
         initiator_dept_id=actor.dept_id,
@@ -1097,7 +1101,7 @@ async def start_in_tx(
         form_snapshot=version.form_json,
         model_snapshot=version.model_json,
         form_data=json.dumps(data, ensure_ascii=False),
-        variables=json.dumps({'selected': clean_selected, 'biz': biz_vars}, ensure_ascii=False),
+        variables=json.dumps(variables, ensure_ascii=False),
         active_key=active_key,
     )
     db.add(inst)
@@ -1757,6 +1761,10 @@ async def _return_task(
         ctx.push_todo([other.assignee_id])
     _drop_signs(inst, my_task.node_id)
     # 「重新提交 / 那一步办完之后直接回到我这一步」：记下来，`_leave_node` 用
+    path = _json(inst.variables).get('return_path')
+    if path is not None:
+        # 退回后重走或直达，不能把上一轮的通过记录当成本轮实际经过。
+        _set_var(inst, 'return_path', path[: path.index(target_node_id)] if target_node_id in path else [])
     _set_var(inst, 'resume', {'from': target_node_id, 'to': my_task.node_id} if resume else None)
     _record(
         ctx,
@@ -1884,6 +1892,9 @@ async def _after_approve(ctx: _Ctx, inst: WfInstance, nodes: dict[str, Any], nod
             await _close_task(ctx.db, other, TaskStatus.canceled, None, None)
             ctx.canceled.append(other)
             ctx.push_todo([other.assignee_id])
+        path = _json(inst.variables).get('return_path')
+        if path is not None:
+            _set_var(inst, 'return_path', [*path, task.node_id])
         await _leave_node(ctx, inst, nodes, task.node_id)
 
 
@@ -1984,11 +1995,17 @@ async def send_back_targets(db: AsyncSession, inst: WfInstance) -> list[dict[str
     root = model['root']
     variables = _json(inst.variables)
     cond_vars = condition_variables({**(variables.get('biz') or {}), **_json(inst.form_data)}, inst.initiator_dept_id)
-    approved = set(
-        (
-            await db.scalars(select(WfTask.node_id).where(WfTask.instance_id == inst.id, WfTask.decision == 'approve'))
-        ).all()
-    )
+    if 'return_path' in variables:
+        approved = strict_predecessors(nodes, inst.current_node_id or '') & set(variables['return_path'])
+    else:
+        # 旧发布版本不改变原普通退回范围。旧业务按钮仍有发布时的结构约束。
+        approved = set(
+            (
+                await db.scalars(
+                    select(WfTask.node_id).where(WfTask.instance_id == inst.id, WfTask.decision == 'approve')
+                )
+            ).all()
+        )
     before: list[dict[str, str]] = []
     node = nodes[root['id']].after
     reached = False

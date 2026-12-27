@@ -37,7 +37,7 @@ from backend.common.i18n import t
 from backend.common.llm.config import LlmNotConfiguredError, call_timeout, configured_client
 from backend.common.log import log
 from backend.plugin.workflow.enums import PERM_MONITOR, PERM_REASSIGN, PERM_TERMINATE, InstanceStatus
-from backend.plugin.workflow.model import WfActionRecord, WfAiReview, WfDefinition, WfInstance
+from backend.plugin.workflow.model import WfActionRecord, WfAiReview, WfDefinition, WfDefinitionVersion, WfInstance
 from backend.plugin.workflow.service.ai_reviewer import ReviewMaterial, ReviewOutcome, Reviewer
 from backend.utils.timezone import timezone
 
@@ -642,9 +642,18 @@ async def agreement_stats(db: AsyncSession) -> list[dict[str, Any]]:
 
     只返回计数，不返回任何单据内容，所以不用按查看人裁字段；接口挂的是实例监控的权限码
     """
-    stmt = decided_reviews(
-        WfAiReview.model, WfDefinition.code, WfDefinition.name, WfAiReview.verdict, WfInstance.status, func.count()
-    ).group_by(WfAiReview.model, WfDefinition.code, WfDefinition.name, WfAiReview.verdict, WfInstance.status)
+    stmt = (
+        decided_reviews(
+            WfAiReview.model,
+            WfDefinition.code,
+            WfDefinitionVersion.name,
+            WfAiReview.verdict,
+            WfInstance.status,
+            func.count(),
+        )
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfDefinition.current_version_id)
+        .group_by(WfAiReview.model, WfDefinition.code, WfDefinitionVersion.name, WfAiReview.verdict, WfInstance.status)
+    )
     groups: dict[tuple[str | None, str], dict[str, Any]] = {}
     for model, code, name, verdict, status, n in (await db.execute(stmt)).all():
         row = groups.setdefault(

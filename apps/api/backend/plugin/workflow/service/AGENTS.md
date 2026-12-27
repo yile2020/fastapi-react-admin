@@ -123,3 +123,19 @@ For custom actions, send the current task ID and the button ID from the detail r
 Omit `form` entirely when validation is disabled. The server determines routing and business status
 from the instance snapshot. Record references are restricted to the current user's approved submissions.
 An unrelated edit must preserve inaccessible references without disclosing them in history.
+
+## 发布信息与退回路径都要跟随版本（#571）
+
+旧版只快照表单和模型。管理员保存改名草稿后，发起页和新实例标题立即变了，实际仍执行旧流程；
+只改名再发布还会被判为没有变更。管理端继续读定义行，发起页和发起草稿列表读当前发布版本，
+待办、已办、抄送、我发起的、监控及详情按实例的 `version_id` 读名称。发布判重包含五项展示信息，
+不能用 `or` 把已发布的空值或排序 0 换成草稿值。迁移前的各版本只能冻结升级时的定义值，无法还原原名。
+
+过去普通退回只查走过的路径，汇合后仍能退回某条分支内部。两代设计器都用 `schemaVersion: 1`。
+迁移版本保留 `return_policy=1`，无改动重发不切换。新版本使用规则 2，发起时在实例变量中初始化
+`return_path`。办理完一个节点才追加，退回时截短，拿回沿用原撤销快照。候选与执行都取这条记录、
+当前表单选中的路径和结构前驱的交集。只看全部历史通过记录，会把本轮直达时跳过的节点也带回来。
+
+实测 `tests/test_publication.py` 在修复前复现草稿名称泄露、纯改名不出版本、两档金额汇合后仍能退入分支。
+修复后独立 PostgreSQL 与 HTTP 复查两档金额，六个非法目标各带两种 resume，24 次均为 409，
+每张单都有 12 条拒绝记录，原任务和表单不变。跨升级的在途单和仍从旧版本发起的单据都能按旧规则退回。
