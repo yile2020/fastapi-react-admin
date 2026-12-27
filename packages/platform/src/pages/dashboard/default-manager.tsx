@@ -8,6 +8,7 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 
 import { api } from '../../api-client/client'
+import { tokenStore } from '../../api-client/token-store'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { isAccessDenied } from './api'
 import { DASHBOARD_CARDS } from './cards/registry'
@@ -92,17 +93,19 @@ export function DefaultManager({
     meta: { suppressErrorToast: true },
     onError: (error, { pending }) => clearIfDenied(error, pending),
     onSuccess: async (saved, { action, pending }) => {
-      qc.setQueryData(queryKey, saved)
+      // 重新进入时可能已经读到更新的修订，旧响应不能回退缓存或重建已清理的草稿。
+      qc.setQueryData<Draft>(queryKey, (current) =>
+        current && current.revision < saved.revision ? saved : undefined,
+      )
       setLocal((current) => {
         if (!current || current.session !== pending?.session || current.round !== pending.round) return current
+        if (current.base.revision >= saved.revision) return current
         // 只清除提交时的快照。保存期间继续修改的内容保留，下一次基于本次成功的修订保存。
         return current === pending ? null : { ...current, base: saved }
       })
-      if (action === 'publish') {
-        await qc.invalidateQueries({ queryKey: publishedQuery.queryKey })
-        toast.success(t('默认布局已发布为 V{{version}}', { version: saved.version }))
-        changeMode()
-      } else toast.success(t('草稿已保存'))
+      if (action === 'publish') await qc.invalidateQueries({ queryKey: publishedQuery.queryKey })
+      if (session !== tokenStore.getSessionUuid()) return
+      toast.success(action === 'publish' ? t('默认布局已发布为 V{{version}}', { version: saved.version }) : t('草稿已保存'))
     },
   })
   const denied = isAccessDenied(write.error)
@@ -201,7 +204,19 @@ export function DefaultManager({
             blocked={!canPublish || !!source.error || dirty}
             onConfirm={() => {
               setConfirm(false)
-              write.mutate({ action: 'publish', revision: base.revision, pending: local })
+              // 未改动就发布也要标记本轮，切回后若在发布入库前继续编辑，保存需沿用发布后的修订。
+              const pending = preview ? null : local ?? edit(base, shown)
+              if (!local && pending) setLocal(pending)
+              // 只有发起操作的管理器仍挂载、仍在等待这次发布时才退出。期间编辑器锁定，
+              // 切页复核、取消重开或换账号后的新编辑器不接收旧 mutate 的单次回调。
+              write.mutate(
+                { action: 'publish', revision: base.revision, pending },
+                {
+                  onSuccess: () => {
+                    if (session === tokenStore.getSessionUuid()) changeMode()
+                  },
+                },
+              )
             }}
           />
         </>

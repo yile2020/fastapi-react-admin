@@ -548,3 +548,88 @@ for (const { scenario, denied, undo } of [
     await expect(save).toBeDisabled()
   })
 }
+
+for (const scenario of ["切回后修改", "入库前切回修改", "取消重开", "重开读到更新修订", "停留消息页", "正常退出"] as const) {
+  test(`管理草稿 · 发布响应晚到 · ${scenario}`, async ({ page, account }) => {
+    test.slow()
+    const { edit, publish, workflow, grant, signIn } = account
+    await grant(edit, publish, ...workflow)
+    await signIn(true)
+    const dash = page.locator('[data-tab="/_auth/dashboard"]')
+    const save = dash.getByTestId("dash-editor-save")
+    const draft = "**/sys/dashboard/draft"
+    const post = "**/sys/dashboard/publish"
+    const layout = { v: 1, cards: [{ id: "todo", visible: true, width: "full" }] }
+    let server = { revision: 8, version: 1, layout }
+    let release!: () => void
+    const held = new Promise<void>((resolve) => (release = resolve))
+    // 仅在本页模拟共享草稿的比较写入及发布，不能真的改动其他用例的默认布局。
+    await page.route(draft, async (route) => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON()
+        if (body.revision !== server.revision) return route.fulfill({ status: 409, json: { code: 409, msg: "冲突" } })
+        server = { ...server, revision: server.revision + 1, layout: body.layout }
+      }
+      return route.fulfill({ json: { code: 200, msg: "ok", data: server } })
+    })
+    const published = { ...server, version: 2, revision: 9 }
+    let posts = 0
+    await page.route(post, async (route) => {
+      posts++
+      if (scenario === "入库前切回修改") await held
+      server = published
+      await held
+      return route.fulfill({ json: { code: 200, msg: "ok", data: published } })
+    })
+    await page.goto("/dashboard")
+    await dash.getByTestId("dash-manage").click()
+    await dash.getByTestId("dash-publish").click()
+    const publishing = page.waitForRequest(post)
+    await page.getByTestId("confirm-ok").click()
+    expect((await publishing).postDataJSON()).toEqual({ revision: 8 })
+    await expect.poll(() => posts).toBe(1)
+    const newer = scenario === "重开读到更新修订"
+    const conflict = scenario === "取消重开"
+    if (scenario !== "正常退出") {
+      await page.getByTestId("notification-bell").click()
+      await page.getByTestId("notification-view-all").click()
+      await expect(page).toHaveURL(/\/notification$/)
+      if (scenario !== "停留消息页") {
+        await page.getByTestId("tab-/_auth/dashboard").click()
+        if (conflict || newer) {
+          await dash.getByTestId("dash-editor-cancel").click()
+          if (newer) server = { ...server, revision: 10 }
+          await dash.getByTestId("dash-manage").click()
+        }
+        if (newer) await expect(dash.getByTestId("dash-editor")).toBeVisible()
+        else {
+          await dash.getByTestId("dash-editor-width-todo-third").click()
+          await expect(save).toBeEnabled()
+        }
+      }
+    }
+    release()
+    await expect(page.getByText("默认布局已发布为 V2")).toBeVisible()
+    if (scenario === "正常退出") {
+      await expect(dash.getByTestId("dash-manage")).toBeVisible()
+      return
+    }
+    if (scenario === "停留消息页") {
+      await expect(page).toHaveURL(/\/notification$/)
+      return
+    }
+    if (newer) await dash.getByTestId("dash-editor-width-todo-third").click()
+    await expect(dash.getByTestId("dash-card-todo")).toHaveAttribute("data-width", "third")
+    await expect(save).toBeEnabled()
+    if (conflict) server = { ...server, revision: 10 }
+    const saving = page.waitForResponse(draft)
+    await save.click()
+    const response = await saving
+    expect(response.request().postDataJSON().revision).toBe(newer ? 10 : 9)
+    expect(response.status()).toBe(conflict ? 409 : 200)
+    if (conflict) await expect(dash.getByTestId("dash-draft-error")).toBeVisible()
+    else await expect(save).toBeDisabled()
+    expect(posts).toBe(1)
+    expect(published.layout.cards[0]!.width).toBe("full")
+  })
+}
