@@ -10,11 +10,11 @@
 
 Row-level permissions · multi-tab that keeps state · approval workflow · MCP access for AI agents that can't overreach · S3 storage with resumable uploads · web, desktop and mobile
 
-[Live demo](https://fra.qihanglabs.com/sign-in) · [Docs](https://yile2020.github.io/fastapi-react-admin/en/) · [DeepWiki project guide](https://deepwiki.com/yile2020/fastapi-react-admin) · [Quick start](#quick-start) · [Features](#features) · [Releases](https://github.com/yile2020/fastapi-react-admin/releases)
+[Live demo](https://fra.qihanglabs.com/sign-in) · [Docs](https://docs-fra.qihanglabs.com/en/) · [DeepWiki project guide](https://deepwiki.com/yile2020/fastapi-react-admin) · [Quick start](#quick-start) · [Features](#features) · [Releases](https://github.com/yile2020/fastapi-react-admin/releases)
 
 [![Release](https://img.shields.io/github/v/release/yile2020/fastapi-react-admin?style=flat-square)](https://github.com/yile2020/fastapi-react-admin/releases)
 [![CI](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/yile2020/fastapi-react-admin/actions/workflows/ci.yml)
-[![E2E report](https://img.shields.io/badge/E2E_report-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://yile2020.github.io/fastapi-react-admin/e2e/)
+[![E2E report](https://img.shields.io/badge/E2E_report-Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://docs-fra.qihanglabs.com/e2e/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](./LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/yile2020/fastapi-react-admin)
 [![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-yile2020%2Ffastapi--react--admin-blue?style=flat-square&logo=readthedocs&logoColor=white)](https://deepwiki.com/yile2020/fastapi-react-admin)
@@ -75,7 +75,7 @@ packages/      one-way deps: i18n / api ← ui ← platform ← web
 
 AI changes code fast, so every change needs something to catch it:
 
-- **Tests** — 1,600+ tests against a real database and a real browser, no mocks, on every CI run; the [E2E report](https://yile2020.github.io/fastapi-react-admin/e2e/) is public
+- **Tests** — 1,600+ tests against a real database and a real browser, no mocks, on every CI run; the [E2E report](https://docs-fra.qihanglabs.com/e2e/) is public
 - **Types** — the frontend/backend contract is generated from OpenAPI; mobile infers every request's types from it, so an API change the screens didn't follow fails type checking (the web client is still migrating, and its call sites currently declare response types by hand)
 - **Rules written for AI** — 50+ per-directory `CLAUDE.md` / `AGENTS.md` files record pitfalls found by testing; a coding assistant reads the one for whatever directory it edits
 - **A backend inside the AI ecosystem** — Python + FastAPI; capabilities are exposed over MCP to an external agent hub, and AI pre-review in approvals works with any OpenAI-compatible API
@@ -169,7 +169,7 @@ Sign in as `admin` with the password you set during `pnpm db:init`. Switching to
 
 1,400+ backend pytest tests run against a real database and Redis; 150+ Playwright tests drive a real browser against the real API and database — **no mocks**.
 Data permissions were verified by signing in as 41 real accounts one by one; key safeguards are mutation-tested (break the code on purpose, confirm the tests go red).
-The [E2E report](https://yile2020.github.io/fastapi-react-admin/e2e/) from every `main` run is public, with screenshots and videos of failures.
+The [E2E report](https://docs-fra.qihanglabs.com/e2e/) from every `main` run is public, with screenshots and videos of failures.
 
 ## Security and performance
 
@@ -180,7 +180,7 @@ The [E2E report](https://yile2020.github.io/fastapi-react-admin/e2e/) from every
 - Audit: sign-in log, operation log (sensitive fields redacted before storage), field-level data change records (an HMAC signature chain once the signing key is set, so changing, deleting or inserting a row is detected), kept 180 days by default
 - Deployment: with `ENVIRONMENT=prod` the backend **refuses to start** on weak secrets, a disabled rate limiter, or a database superuser account (the captcha follows its setting and isn't forced)
 
-Item-by-item details, the tests behind them and known gaps: [Security overview](https://yile2020.github.io/fastapi-react-admin/en/getting-started/security/).
+Item-by-item details, the tests behind them and known gaps: [Security overview](https://docs-fra.qihanglabs.com/en/getting-started/security/).
 
 **Performance**: every request takes the full path (auth · session · permissions · data scope · query · operation log). Measured with an ordinary user on a mix of 12 everyday read endpoints:
 
@@ -193,21 +193,21 @@ For reference: on the same machine, bare FastAPI running one paginated query doe
 The difference is authentication, sessions, permissions, data scopes and auditing — the price of security, which buys no unauthorized access and a full trail afterwards; within capacity, p95 stays under 100 ms.
 
 Measured on a laptop (WSL2), not a production server benchmark. How that maps to users, how to scale, and how to rerun it with `pnpm loadtest`:
-[Performance and capacity](https://yile2020.github.io/fastapi-react-admin/en/getting-started/performance/).
+[Performance and capacity](https://docs-fra.qihanglabs.com/en/getting-started/performance/).
 
 ## Docs
 
 | To… | Read |
 |---|---|
-| get started step by step: quick start, deployment, your first module, FAQ, upgrading | [docs site](https://yile2020.github.io/fastapi-react-admin/en/) |
+| get started step by step: quick start, deployment, your first module, FAQ, upgrading | [docs site](https://docs-fra.qihanglabs.com/en/) |
 | develop locally, run tests, open a PR, release | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | learn the engineering rules and pitfalls | [CLAUDE.md](./CLAUDE.md) — task-indexed, 40+ module notes, every claim backed by a test or measurement |
 | deploy to a server | [deploy/README.md](./deploy/README.md) |
 | desktop app | [apps/desktop/README.md](./apps/desktop/README.md) |
 | integrate with the open API | [apps/api/backend/plugin/open/README.md](./apps/api/backend/plugin/open/README.md) |
 | reuse the component library | [packages/ui/PORTING.md](./packages/ui/PORTING.md) |
-| security notes | [Security overview](https://yile2020.github.io/fastapi-react-admin/en/getting-started/security/) · report a vulnerability via [SECURITY.md](./SECURITY.md) |
-| capacity planning | [Performance and capacity](https://yile2020.github.io/fastapi-react-admin/en/getting-started/performance/) |
+| security notes | [Security overview](https://docs-fra.qihanglabs.com/en/getting-started/security/) · report a vulnerability via [SECURITY.md](./SECURITY.md) |
+| capacity planning | [Performance and capacity](https://docs-fra.qihanglabs.com/en/getting-started/performance/) |
 
 ## Contributing
 
