@@ -475,3 +475,53 @@ test("点击移动仅开放合法连线，取消可返回，跨分支移动与�
   })
   await api.del(url)
 })
+
+for (const language of ["zh-CN", "en-US"]) {
+  test(`390px 目录快速取消不夺走排序焦点，换序可撤销和回读 · ${language}`, async ({
+    authedPage: page,
+    api,
+  }) => {
+    await page.addInitScript((lang) => localStorage.setItem("admin:language", lang), language)
+    await page.setViewportSize({ width: 390, height: 850 })
+    const { url } = await setup(page, api)
+    const directory = page.getByTestId("flow-directory")
+    const input = page.locator('[data-slot="combobox-input"]')
+    const card = page.getByTestId("flow-branch-second")
+    const left = card.getByRole("button", {
+      name: language === "en-US" ? "Move left" : "左移",
+      exact: true,
+    })
+    const first = page.getByTestId("flow-branch-first")
+    const order = () =>
+      page.locator('[data-flow-branch^="group:"]').evaluateAll((items) =>
+        items.map((el) => el.getAttribute("data-flow-branch"))
+      )
+    const original = ["group:first", "group:second", "group:other"]
+    const moved = ["group:second", "group:first", "group:other"]
+    await expect(card).toBeInViewport()
+    for (const mode of ["ready", "rapid", "tab", "rapid"]) {
+      await directory.click()
+      if (mode === "ready") await expect(input).toBeFocused()
+      await page.keyboard.press("Escape")
+      if (mode === "ready") await expect(directory).toBeFocused()
+      if (mode === "tab") await page.keyboard.press("Tab")
+      await left.focus()
+      await page.keyboard.press("Enter")
+      await expect(left).toBeDisabled()
+      await expect(directory).toHaveAttribute("aria-expanded", "false")
+      await expect(input).not.toBeVisible()
+      expect(await order()).toEqual(moved)
+      await page.getByTestId("wfd-undo").click()
+      await expect(left).toBeEnabled()
+      await expect(page.getByTestId("wfd-undo")).toBeDisabled()
+      expect(await order()).toEqual(original)
+    }
+    await page.getByTestId("wfd-redo").click()
+    await page.getByTestId("wfd-save").click()
+    await expect(page.getByTestId("wfd-dirty")).toHaveCount(0)
+    await page.reload()
+    await expect(first).toBeAttached()
+    expect(await order()).toEqual(moved)
+    await api.del(url)
+  })
+}

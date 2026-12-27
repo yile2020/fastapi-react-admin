@@ -37,6 +37,7 @@ const triggerVariants = {
 function Combobox({
   value,
   onValueChange,
+  onOpenChange,
   options,
   placeholder = "请选择",
   searchPlaceholder = "搜索",
@@ -50,6 +51,7 @@ function Combobox({
 }: {
   value: string | null | undefined
   onValueChange: (value: string | null) => void
+  onOpenChange?: ComboboxPrimitive.Root.Props<string>["onOpenChange"]
   options: readonly ComboboxOption[]
   placeholder?: string
   searchPlaceholder?: string
@@ -77,6 +79,7 @@ function Combobox({
   return (
     <ComboboxPrimitive.Root
       items={values}
+      onOpenChange={onOpenChange}
       value={value ?? null}
       onValueChange={(v) => onValueChange((v as string | null) ?? null)}
       itemToStringLabel={labelOf}

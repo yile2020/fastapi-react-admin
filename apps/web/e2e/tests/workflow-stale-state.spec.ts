@@ -165,11 +165,21 @@ test("详情抽屉换一张单：上一张写了一半的意见不会留到下�
   await sheet.getByTestId("wf-action-opinion").fill("这是给 A 的意见")
   await sheet.getByTestId("wf-field-f_note").locator("textarea").fill("A 的备注")
 
+  await sheet.getByTestId("wf-act-send_back").click()
+  const dialog = z.getByTestId("wf-action-dialog")
+  await dialog.getByTestId("wf-dialog-opinion").fill("仅退回 A")
+  await dialog.getByTestId("wf-back-resume-me").click()
+
   // 回到 B：B 在缓存里，直接渲染
   await z.goBack()
   await expect(sheet.getByTestId("wf-field-f_reason")).toContainText("B 单")
   await expect(sheet.getByTestId("wf-action-opinion")).toHaveValue("")
   await expect(sheet.getByTestId("wf-field-f_note").locator("textarea")).toHaveValue("")
+  await expect(dialog).toBeHidden()
+  await sheet.getByTestId("wf-act-send_back").click()
+  await expect(dialog.getByTestId("wf-dialog-opinion")).toHaveValue("")
+  await expect(dialog.getByTestId("wf-back-resume-restart")).toBeChecked()
+  await expect(dialog.getByTestId("wf-action-submit")).toBeDisabled()
   await z.close()
 })
 

@@ -774,3 +774,86 @@ test("实例监控：和列表页同一套查询区；按发起人筛、刷新�
   await expect(page.getByTestId("wf-instance-sheet").getByTestId("wf-title")).toBeVisible()
   await expect(page).toHaveURL(/[?&]id=\d+/)
 })
+
+for (const finished of [false, true]) {
+  test(`退回编辑时详情回读：${finished ? "待办已办结，不再允许退回" : "同一待办保留目标、路径和意见"}`, async ({ browser }) => {
+    const code = `${CODE}R${finished ? 1 : 0}`
+    await twoStepFlow(code)
+    const { page: a, id } = await startAs(browser, code, "第一版")
+
+    const z = await browser.newPage()
+    await loginPageAs(z, "zhaolei", "123456")
+    await z.goto(`/workflow/inbox?id=${id}`)
+    await z.getByTestId("wf-instance-sheet").getByTestId("wf-act-approve").click()
+    await z.close()
+
+    const context = await browser.newContext()
+    const w = await context.newPage()
+    await loginPageAs(w, "wangfang", "123456")
+    // 暂缓标记已读触发的详情回读，让真实响应在编辑后到达。
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const detail = `**/workflow/instances/${id}`
+    let reads = 0
+    await w.route(detail, async (route) => {
+      if (++reads === 2) await gate
+      await route.continue()
+    })
+    const sent: unknown[] = []
+    w.on("request", (request) => {
+      if (request.url().endsWith(`/instances/${id}/actions`) && request.method() === "POST") {
+        const { action, target_node_id, resume, opinion } = request.postDataJSON()
+        sent.push({ action, target_node_id, resume, opinion })
+      }
+    })
+    await w.goto(`/workflow/inbox?id=${id}`)
+    const sheetW = w.getByTestId("wf-instance-sheet")
+    await sheetW.getByTestId("wf-act-send_back").click()
+    const dialog = w.getByTestId("wf-action-dialog")
+    await dialog.getByTestId("wf-back-start").click()
+    await dialog.getByTestId("wf-back-resume-me").click()
+    await dialog.getByTestId("wf-dialog-opinion").fill("补充一下")
+    const timeline = sheetW.getByTestId("wf-timeline")
+    await expect.poll(() => reads).toBe(2)
+    await expect(timeline).toContainText("审批中 · 未读")
+    await expect(dialog.getByTestId("wf-action-submit")).toBeEnabled()
+
+    if (finished) {
+      // 另一页真实办结，原页面不能再提交旧任务的退回。
+      const other = await context.newPage()
+      await other.goto(`/workflow/inbox?id=${id}`)
+      await other.getByTestId("wf-instance-sheet").getByTestId("wf-act-approve").click()
+      await expect(other.getByTestId("wf-instance-sheet")).toBeHidden()
+      await other.close()
+      release()
+      await expect(sheetW.getByTestId("wf-status")).toHaveText("已通过")
+      await expect(dialog).toBeHidden()
+      await expect(sheetW.getByTestId("wf-act-send_back")).toHaveCount(0)
+      expect(sent).toEqual([])
+    } else {
+      release()
+      await expect(timeline).toContainText("审批中 · 已读")
+      await expect(dialog.getByTestId("wf-back-start")).toBeChecked()
+      await expect(dialog.getByTestId("wf-back-resume-me")).toBeChecked()
+      await expect(dialog.getByTestId("wf-dialog-opinion")).toHaveValue("补充一下")
+      expect(sent).toEqual([])
+      await dialog.getByTestId("wf-action-submit").click()
+      await expect(sheetW).toBeHidden()
+      expect(sent).toEqual([{ action: "send_back", target_node_id: "start", resume: true, opinion: "补充一下" }])
+
+      // 发起人：预告里下一步直接是「复核」，不是「直属主管」
+      await a.goto(`/workflow/inbox?id=${id}`)
+      const sheetA = a.getByTestId("wf-instance-sheet")
+      await expect(sheetA.getByTestId("wf-sent-back")).toBeVisible()
+      await sheetA.getByTestId("wf-field-f_reason").locator("input").fill("第二版")
+      await sheetA.getByTestId("wf-act-approve").click()
+      await expect(sheetA).toBeHidden()
+
+      await w.goto(`/workflow/inbox?id=${id}`)
+      await expect(sheetW.getByTestId("wf-act-approve")).toBeVisible()
+      await expect(sheetW.getByTestId("wf-timeline")).toContainText("直接回到「复核」")
+    }
+    await a.close()
+    await context.close()
+  })
+}

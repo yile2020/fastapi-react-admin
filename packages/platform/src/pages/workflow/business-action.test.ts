@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BusinessAction, InstanceDetail } from './api'
-import { businessRequest, customPayload } from './business-action'
+import { businessRequest, canRunAction, customPayload } from './business-action'
 
 const task = '4000000000000000001'
 const t = (key: string) => key
@@ -60,4 +60,14 @@ it('sends only active edits, including explicit clear, and no forbidden opinion'
     action_id: 'done',
     form: { order: 'P-1', note: null },
   })
+})
+
+it('退回提交须同时有当前权限和原选目标，目标失效不能改投默认项', () => {
+  const capability = { action: 'send_back' as const, enabled: true, reason: null }
+  const targets = [{ node_id: 'start', name: '发起人' }, { node_id: 'check', name: '主管' }]
+  const current = { capabilities: [capability], send_back_targets: targets }
+  expect(canRunAction(current, 'send_back', 'start')).toBe(true)
+  expect(canRunAction({ ...current, send_back_targets: targets.slice(1) }, 'send_back', 'start')).toBe(false)
+  expect(canRunAction({ ...current, capabilities: [] }, 'send_back', 'start')).toBe(false)
+  expect(canRunAction({ ...current, capabilities: [{ ...capability, enabled: false }] }, 'send_back', 'start')).toBe(false)
 })

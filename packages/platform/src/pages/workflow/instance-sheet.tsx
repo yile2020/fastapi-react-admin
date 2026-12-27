@@ -25,7 +25,7 @@ import {
   detailQuery, useAct, useMarkCcRead, useMarkTaskRead,
   type Action, type FormData, type InstanceDetail,
 } from './api'
-import { businessRequest, activePatch } from './business-action'
+import { businessRequest, activePatch, canRunAction } from './business-action'
 import { AiReviewPanel } from './ai-review-panel'
 import { FlowView } from './flow-view'
 import { FormRenderer } from './form-renderer'
@@ -416,7 +416,7 @@ function ActionBar({
   }
 
   async function run(action: Action, extra: Extra = {}) {
-    if (act.isPending || !cap(action)?.enabled) return false
+    if (act.isPending || !canRunAction(d, action, extra.target_node_id)) return false
     const body: Parameters<typeof act.mutateAsync>[0] = { action, ...extra }
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段
     if (action === 'approve' || (action === 'add_sign' && extra.sign_mode === 'after')) {
@@ -528,7 +528,9 @@ function ActionBar({
           </DialogFooter>
         </DialogContent>
       </Dialog>}
+      {/* Detail 已按实例和本人待办隔离。仅在重新打开或切换动作时初始化，标已读回读不覆盖编辑。 */}
       <ActionDialog
+        key={dialog}
         action={dialog}
         detail={d}
         pending={act.isPending}
@@ -553,33 +555,23 @@ function ActionDialog({
   const { t } = useTranslation()
   const [opinion, setOpinion] = React.useState('')
   const [users, setUsers] = React.useState<string[]>([])
-  const [node, setNode] = React.useState<string | null>(null)
-  const [task, setTask] = React.useState<string | null>(null)
+  const pendingTasks = d.tasks.filter(x => x.status === 'pending')
+  const [node, setNode] = React.useState<string | null>(() => d.send_back_targets.at(-1)?.node_id ?? null)
+  const [task, setTask] = React.useState<string | null>(() => pendingTasks.length === 1 ? pendingTasks[0].id : null)
   const [resume, setResume] = React.useState(false)
   const [signMode, setSignMode] = React.useState<'before' | 'after'>('before')
-  const pendingTasks = React.useMemo(() => d.tasks.filter((x) => x.status === 'pending'), [d.tasks])
-  React.useEffect(() => {
-    if (action) {
-      setOpinion('')
-      setUsers([])
-      // 默认选最近的那一步（列表最后一个）；改办理人只有一条待办时直接选上
-      setNode(d.send_back_targets.at(-1)?.node_id ?? null)
-      setTask(pendingTasks.length === 1 ? pendingTasks[0].id : null)
-      setResume(false)
-      setSignMode('before')
-    }
-  }, [action, d.send_back_targets, pendingTasks])
   const need = action ? DIALOG[action] : undefined
   const okOpinion = need?.opinion !== 'required' || opinion.trim().length > 0
-  const okUsers = !need?.users || users.length > 0
-  const okNode = !need?.node || !!node
-  const okTask = !need?.task || !!task
+  const okTask = !need?.task || pendingTasks.some(x => x.id === task)
   const text = action ? DIALOG_TEXT[action] : undefined
   // 转交 / 改办理人不能给发起人，也不能给这一步里已经有份的人（服务端同样会拒）
   const exclude =
     action === 'transfer' || action === 'reassign' || action === 'add_sign'
       ? [d.instance.initiator_id, ...pendingTasks.map((x) => x.assignee_id)]
       : undefined
+
+  const okUsers = !need?.users || (users.length > 0 && users.every(id => !exclude?.includes(id)))
+  const allowed = canRunAction(d, action, node)
 
   return (
     <Dialog open={!!action} onOpenChange={(o) => !o && onClose()}>
@@ -707,7 +699,7 @@ function ActionDialog({
           <DialogClose render={<Button variant="outline" type="button" />}>{t('取消')}</DialogClose>
           <Button
             variant={action === 'terminate' || action === 'withdraw' ? 'destructive' : 'default'}
-            disabled={!okOpinion || !okUsers || !okNode || !okTask || pending}
+            disabled={!allowed || !okOpinion || !okUsers || !okTask || pending}
             onClick={() =>
               onSubmit({
                 opinion: opinion.trim() || undefined,

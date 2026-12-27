@@ -1,5 +1,5 @@
 import { formRules, missingRequired } from '@admin/api'
-import type { FormData, InstanceDetail } from './api'
+import type { Action, FormData, InstanceDetail } from './api'
 
 type Access = Pick<InstanceDetail, 'my_task_id' | 'business_actions' | 'field_perms' | 'form_schema' | 'form_data'>
 
@@ -46,4 +46,14 @@ export function customPayload(body: CustomRequest, key: string) {
     ...(body.opinion ? { opinion: body.opinion } : {}),
     ...(body.form ? { form: body.form } : {}),
   }
+}
+
+/** 弹窗打开后详情仍会刷新。渲染和提交都按最新能力及可退回范围检查。 */
+export function canRunAction(
+  detail: Pick<InstanceDetail, 'capabilities' | 'send_back_targets'>,
+  action: Action | null,
+  target?: string | null
+) {
+  if (!detail.capabilities.some(c => c.action === action && c.enabled)) return false
+  return action !== 'send_back' || detail.send_back_targets.some(x => x.node_id === target)
 }
