@@ -85,6 +85,40 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Upgrading to 1.5.0
+
+Upgrading from 1.4.0 runs **one database migration**. Back up the database and record the current image commit before upgrading the server. Users keep their personal dashboards. Existing roles receive no new permissions automatically.
+
+### Upgrade and verification
+
+1. For [image deployments](#upgrading-image-deployments), pin the release by setting `TAG` to `sha-` followed by the full commit ID for v1.5.0 on both `bash prod.sh pull` and `bash prod.sh up`. The latter runs migrations first. For [a fork](#upgrading-a-fork), merge `v1.5.0` and run `pnpm db:upgrade`.
+2. Verify that the database advanced from `bb000000mcpdirgrant` to `bc000000dashboard` and gained the `sys_dashboard_default` table. Check the deployed commit with `bash prod.sh status` and confirm that `/api/health/status` returns 200 with `version` set to `1.5.0`.
+3. Update clients after the server. Desktop and Android builds take their version from the release tag. The 1.4.0 dashboard does not read published defaults. The 1.5.0 dashboard needs the new server endpoints. See [Compatibility promises](#compatibility-promises) for the scope of support for older clients. Mixed versions have not been tested on every client.
+
+### Dashboard permissions
+
+Under **System → Roles**, select the role used by the staff account. Open **Permissions → Dashboard**, select the buttons needed, save and ask the user to refresh.
+
+| Permission | Code | Actions under Dashboard → Manage default layout |
+|---|---|---|
+| Edit the default layout | `sys:dashboard:edit` | Edit, save and preview the shared draft |
+| Publish the default layout | `sys:dashboard:publish` | Preview and confirm publication of a saved draft |
+
+The migration adds buttons only in Snowflake ID mode under an existing `Dashboard` menu. If you use auto-increment IDs or customized menus, check the parent and add any missing buttons in **Menus** before granting access. Previews reflect the current account’s permissions. Publishing grants no access to the underlying data.
+
+**Layout priority** runs from a valid personal layout to the published default and then the built-in layout. Saving a draft affects no one else’s dashboard. Users without a personal layout see the new default on their next load. Everyone else keeps their card order, widths, visibility (even with all cards hidden) and shortcuts. Confirming **Dashboard → Custom → Restore defaults** removes only your own `dashboard.layout` and makes your dashboard follow the default again. See [Publishing a default layout](/en/features/workspace/#publishing-a-default-layout).
+
+### Themes and sandbox
+
+- Open **Profile → Theme → Theme preset** to choose **Default** or **Coastal pine** in light or dark mode. Returning to **Default** restores your accent and corner radius. Density stays independent.
+- Under **Developer tools → Component sandbox**, open `/sandbox/components?c=query-grid` to preview themes locally on the customer filter and table example, inspect dependencies and copy the source. If the entry is missing, check `DEV_CONFIG_STATUS=1` and `DEV_SANDBOX_ENABLED=true` in **Config**.
+
+### Rollback to 1.4.0
+
+**Keep a copy of any draft, published layout and role grants you need.** Follow [Rolling back](#rolling-back) to pull both images and stop the services. In step 3, run `alembic downgrade bb000000mcpdirgrant` in `/app/backend` inside the **1.5.0** `migrate` container. Only after it succeeds, start the 1.4.0 images, check the commit and health status and switch clients back to the matching version.
+
+Downgrading drops `sys_dashboard_default`, including the draft and published layout. In Snowflake ID mode it also removes both buttons and their role grants where the names and IDs still match the seed data. Personal preferences remain unchanged. A layout that a user cleared stays cleared. Restoring the pre-upgrade backup instead loses writes made since that backup.
+
 ## Upgrading to 1.4.0
 
 Upgrading from 1.3.2 has **no database migrations and nothing you need to do**: follow [Upgrading image deployments](#upgrading-image-deployments). Forks merge `v1.4.0` as described in [Upgrading a fork](#upgrading-a-fork) below. Coming from an older version, read [Upgrading to 1.3.2](#upgrading-to-132), [Upgrading to 1.3.1](#upgrading-to-131) and [Upgrading to 1.3.0+](#upgrading-to-130) first.
