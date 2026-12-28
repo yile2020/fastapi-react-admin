@@ -91,7 +91,12 @@ Upgrading from 1.5.0 runs **one database migration**. Review workflow drafts fir
 
 ### Before migrating
 
-Pause workflow editing, publication and other writes. Record the deployed commit and database revision. Back up the database and verify that you can restore it. In 1.5.0, drafts and published versions share display settings. Check each definition’s name, category, icon, description and sort order against published forms, routes and historical request titles. Pay particular attention to drafts with a new name or template. Keep a copy of unpublished changes and, where necessary, restore the five settings users should see in the old editor.
+1. Restrict writes to display corrections by a designated administrator. Pause other edits, publication and task processing. Record the deployed commit and database revision. Back up the database, verify that you can restore it and save unpublished drafts separately. In 1.5.0, drafts and published versions share display settings, so corrections also affect the start list.
+2. With read access, call `GET /api/v1/sys/workflow/definitions/{pk}` on 1.5.0, using the definition ID for `pk`. Check `name`, `category`, `icon`, `description` and `sort` against published forms, routes and historical requests.
+3. Under **Approvals → Workflow definitions → Basic info**, the old editor can change only the name, category and description among these five settings. Saving also submits the draft form and flow, so check that both are current. Use the old definition API for the icon and sort order. To change only display settings, use an account with edit access and send a `PUT` to the same path with **only the fields to change**. For example, send `{"sort": 0}` to reset only the sort order. Omitted fields stay unchanged. Do not send the whole response, `form` or `model`.
+4. Skip writes if no correction is needed. Repeat the same `GET` and verify all five values, then stop all writes before migrating. **Postpone the upgrade if you cannot verify them.**
+
+**Plan client rollback in advance.** Android normally blocks installing 1.5.0 (`versionCode` `1005000`) over 1.6.0 (`1006000`). If you need to uninstall and reinstall, save local data and settings first and prepare to sign in again. Windows and Linux AppImage clients check for and download updates automatically and install them on exit by default. To pin a version, set `"autoUpdate": false` in the client’s `config.json` in advance. Check for pending downloads separately and avoid manual update checks. Update macOS manually.
 
 ### Upgrade order
 
@@ -103,20 +108,32 @@ Pause workflow editing, publication and other writes. Record the deployed commit
 
 The migration adds the five display settings and `return_policy` to `wf_definition_version`. Each existing version receives the **definition values at migration time**, including unpublished renames. Nullable settings retain nulls and a sort order of zero stays zero. Historical names cannot be reconstructed. Existing instance titles and form and route JSON snapshots stay intact, so a title may differ from the backfilled name. Both policies use `schemaVersion` 1.
 
-- **Policy 1** applies to existing versions, including in-flight requests and new requests started from those versions. Standard returns still use the current form path and previous approvals. A return into a previously visited branch may remain possible after a merge. Re-enabling a definition or republishing unchanged content keeps this policy.
-- **Policy 2** applies to newly created versions. Even publishing a name change alone creates a version. Standard returns and custom return buttons can target the initiator or a strict predecessor human step visited in this round and still on the current path. After a merge, targets inside the branches are unavailable.
+- **Policy 1** applies to versions brought over on the first upgrade from 1.5.0, including in-flight requests and new requests started from those versions. Standard returns still use the current form path and previous approvals. A return into a previously visited branch may remain possible after a merge. Re-enabling a definition or republishing unchanged content keeps this policy.
+- **Policy 2** applies to versions created in 1.6.0. Even publishing a name change alone creates a version. Standard returns and custom return buttons can target the initiator or a strict predecessor human step visited in this round and still on the current path. After a merge, targets inside the branches are unavailable.
 
 ### Access and verification
 
-- **Approvals → Workflow definitions** (`/workflow/definition`). Under **System → Roles → Permissions**, check `workflow:definition:list` for viewing definitions. Grant the other permissions under the same prefix as needed, namely `add` for creation, `edit` for saving drafts, `publish` for publishing and enabling or disabling, and `del` for deletion. The migration adds no menus or grants. In the [designer](/en/features/approval-workflow/), click **+** on a connector and confirm the new step in the drawer. Browser trials create no instances, tasks or notifications.
-- **Approvals → Approval center** (`/workflow/inbox`). Signed-in users can enter. The server determines visible fields and actions per request. Role-based tasks with custom buttons recheck active membership and department scope. Admin reassignment is authorized separately. Check the start list and form with a regular account. In an isolated environment, save a rename as a draft and confirm users still see the published name. After publishing, compare names and return targets on old and new requests.
+Review **System → Roles → Permissions → Approvals → Workflow definitions**. The migration adds no menus or grants. In the default role-menu mode, non-superusers need an enabled role with active menus and the applicable permission. Writes and POST validation also require staff access (`is_staff=true`). Grant permissions by responsibility.
+
+| Permission | Purpose |
+|---|---|
+| `workflow:definition:list` | List and read definitions (GET), view versions and validate drafts |
+| `workflow:definition:edit` | Save drafts (PUT) and use AI generation |
+| `workflow:definition:add` | Create definitions |
+| `workflow:definition:publish` | Publish, enable and disable definitions |
+| `workflow:definition:del` | Delete definitions |
+
+- **Approvals → Workflow definitions** (`/workflow/definition`). In the [designer](/en/features/approval-workflow/), click **+** on a connector and confirm the new step in the drawer. Browser trials create no instances, tasks or notifications.
+- **Approvals → Approval center** (`/workflow/inbox`). Signed-in users can enter without definition permissions. The server determines visible fields and actions per request. Role-based tasks with custom buttons recheck active membership and department scope. Admin reassignment is authorized separately. Check the start list and form with a regular account. In an isolated environment, save a rename as a draft and confirm users still see the published name. After publishing, compare names and return targets on old and new requests.
 - **Profile → Layout → Page padding** (`/profile?section=layout`). The browser stores [page padding](/en/features/workspace/) per account. Choose 8, 12 or 16 px, or set a custom value from 4 to 24 px in steps of 2 px. **Reset page padding** restores only this setting to 8 px.
 
 ### Rolling back to 1.5.0
 
-Pause writes, back up the database and check the current revision. Review new definitions, custom buttons and in-flight tasks. Older code may be unable to read them or continue processing. Follow [Rolling back](#rolling-back) to stop services and run `alembic downgrade bc000000dashboard` with the **1.6.0** migration environment. Only after it succeeds, restore 1.5.0 services and clients and verify the commit, health and pending tasks.
+Pause writes, back up the database and check the current revision. Review new definitions, custom buttons and in-flight tasks. Older code may be unable to read them or continue processing. Follow [Rolling back](#rolling-back) to stop services and run `alembic downgrade bc000000dashboard` with the **1.6.0** migration environment. Only after it succeeds, restore 1.5.0 services, follow the client rollback plan and verify the commit, health and pending tasks.
 
-Downgrading drops all six columns and keeps the versions, instances and original JSON. **It does not convert new workflows to the old format.** Older code shares display settings across versions again and cannot enforce the new return policy. Upgrading again copies the then-current settings and assigns policy 1. Restoring the pre-upgrade database from backup loses writes made after that backup.
+Downgrading drops the five display columns and the return policy column. It keeps the versions, instances and original JSON. **It does not convert new workflows to the old format.** Older code shares display settings across versions again and cannot enforce the new return policy. Restoring the pre-upgrade database from backup loses writes made after that backup.
+
+**Upgrading again** copies the then-current settings and resets `return_policy` to 1 for every existing version. New requests started from those versions use policy 1. In-flight instances that retain `return_path` still restrict return targets to the recorded path and strict predecessors. Older code does not maintain that path. Before resuming work, check each instance processed during rollback, including its current step and available return targets.
 
 ## Upgrading to 1.5.0
 
