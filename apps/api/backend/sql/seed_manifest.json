@@ -23,9 +23,9 @@
   "plugin/sms/sql/mysql/init_snowflake.sql": "afcb645520ef8abb48db1c00413393079fd02114a7052e2ee53a7c5ccbf72548",
   "plugin/sms/sql/postgresql/init_snowflake.sql": "afcb645520ef8abb48db1c00413393079fd02114a7052e2ee53a7c5ccbf72548",
   "plugin/sms/sql/sqlserver/init_snowflake.sql": "0274e51c81bc4ab9e695bf632f946b4e0a2ee0aa4b31b2762c9a27f4a007af4a",
-  "plugin/workflow/sql/mysql/init_snowflake.sql": "f92202ddbfbc4f59f3b8955b2db2cfa3f57a1dbba8c78ea04a3c46f0c20ea19d",
-  "plugin/workflow/sql/postgresql/init_snowflake.sql": "b10a80e1ec0993b3894f1f5f5c6dbf504fe809e0b45f9a7a5dbcc2b5338074e3",
-  "plugin/workflow/sql/sqlserver/init_snowflake.sql": "4c7e057868a41fc88206104568b5a0e042f089da35e10d27b456fb4cbef1448e",
+  "plugin/workflow/sql/mysql/init_snowflake.sql": "d15af7290ec2587223b2105761e7120103077d41035de00759b678031c647f88",
+  "plugin/workflow/sql/postgresql/init_snowflake.sql": "e8ade856e46043698bac1b38851de0c4878ddf6a25204cd4341bb692b90b95bb",
+  "plugin/workflow/sql/sqlserver/init_snowflake.sql": "917cca7c81aadc4627a1af0e22e782d7128be587424c731ee9371339b345c2ac",
   "sql/mysql/init_snowflake_test_data.sql": "af1fe00468454dd25a6028c512cdc1fb65dbd8d0b2b6a6340c0b3fd71c305294",
   "sql/postgresql/init_snowflake_test_data.sql": "10d162415834612d4d81e350ed32d1f841940785ae950e7bfc42a9c071651e48",
   "sql/sqlserver/init_snowflake_test_data.sql": "20b10b648e462ce80beb1d180bd18570cc82f4ae8c40c651b71cfd207975117f"

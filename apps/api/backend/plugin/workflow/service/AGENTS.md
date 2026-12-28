@@ -105,3 +105,37 @@ Webhook `workflow.ai_review.requested`（只有 `review_id` / `instance_id`）�
 **实测证据**（2026-12-11，PG 私有库）：`test_ai_reviewer_port.py::test_token_counts_beyond_a_32_bit_column_are_dropped_not_left_pending`，
 修之前红在 `asyncpg.exceptions.DataError: invalid input for query argument $6: 2147483648 (value out of int32 range)`；
 `2**31 - 1` 那一半照记（边界对照）。
+
+## 业务按钮要区分没传字段与显式空值（#571）
+
+`business_actions` 只给当前待办的办理人，提交必须用该轮的 `task_id` 和快照里的 `action_id`。
+普通审批保留原能力信封。业务按钮只能传契约列出的参数，去向、状态和人员都由引擎决定。
+`validate: false` 要完全省略 `form`。旧动作 DTO 会忽略未知键，并把缺省和显式 null 都解成 None，
+因此要在入口检查原请求，再在认领后的事务里按快照检查按钮，拒绝时回滚并独立记审计。
+
+实测 `tests/test_studio.py::test_purchase_thresholds_and_button_authority` 先在显式 null 处收到 200，
+修复后空对象、伪造值和 null 都返回 409，三次拒绝都没有改变表单或待办，省略该键才能取消。普通审批仍接受 null。
+
+关联字段只允许选择本人发起且已通过的表单。查询、提交和详情共用 `record_service` 的范围，
+轨迹统一隐去关联历史值。审批人没有目标权限时不能写这个字段，合并其他改动要保留库里原值。
+
+For custom actions, send the current task ID and the button ID from the detail response.
+Omit `form` entirely when validation is disabled. The server determines routing and business status
+from the instance snapshot. Record references are restricted to the current user's approved submissions.
+An unrelated edit must preserve inaccessible references without disclosing them in history.
+
+## 发布信息与退回路径都要跟随版本（#571）
+
+旧版只快照表单和模型。管理员保存改名草稿后，发起页和新实例标题立即变了，实际仍执行旧流程；
+只改名再发布还会被判为没有变更。管理端继续读定义行，发起页和发起草稿列表读当前发布版本，
+待办、已办、抄送、我发起的、监控及详情按实例的 `version_id` 读名称。发布判重包含五项展示信息，
+不能用 `or` 把已发布的空值或排序 0 换成草稿值。迁移前的各版本只能冻结升级时的定义值，无法还原原名。
+
+过去普通退回只查走过的路径，汇合后仍能退回某条分支内部。两代设计器都用 `schemaVersion: 1`。
+迁移版本保留 `return_policy=1`，无改动重发不切换。新版本使用规则 2，发起时在实例变量中初始化
+`return_path`。办理完一个节点才追加，退回时截短，拿回沿用原撤销快照。候选与执行都取这条记录、
+当前表单选中的路径和结构前驱的交集。只看全部历史通过记录，会把本轮直达时跳过的节点也带回来。
+
+实测 `tests/test_publication.py` 在修复前复现草稿名称泄露、纯改名不出版本、两档金额汇合后仍能退入分支。
+修复后独立 PostgreSQL 与 HTTP 复查两档金额，六个非法目标各带两种 resume，24 次均为 409，
+每张单都有 12 条拒绝记录，原任务和表单不变。跨升级的在途单和仍从旧版本发起的单据都能按旧规则退回。

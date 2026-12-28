@@ -94,7 +94,10 @@ def split_fields(form_schema: dict[str, Any], root: dict[str, Any]) -> tuple[lis
     fillable: list[dict] = []
     skipped: list[dict[str, str]] = []
     for f in form_schema.get('fields') or []:
-        if f['type'] == 'description' or f['id'] not in editable:
+        if f['type'] == 'description' or (
+            f['id'] not in editable
+            and not (f.get('calc') and (root.get('fieldPerms') or {}).get(f['id'], 'editable') == 'editable')
+        ):
             continue  # 发起人填不了 / 看不到的，连提都不提
         reason = None
         if f.get('calc'):

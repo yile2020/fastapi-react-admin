@@ -305,7 +305,7 @@ JSON 字符串里的 glob 当成了块注释开头：`"@/*"` 里那两个字符�
 | 规则 | 违反后的表现 |
 |---|---|
 | `page-shell-handwritten` —— `pages/` 里出现 `@container/main` | 又在手抄三层外壳，抄漏一层的页查询区贴着标签条 |
-| `page-root-padding` —— `pages/<目录>/index.tsx` 里 `*Page` return 的根元素带竖向 padding / 上下 margin | 四边 16px 不再只有外壳一个来源，顶距又分叉 |
+| `page-root-padding` —— `pages/<目录>/index.tsx` 里 `*Page` return 的根元素带竖向 padding / 上下 margin | 四边留白不再只有外壳一个来源，顶距又分叉 |
 | `page-root-unscanned` —— 某个 `*Page` 一个根元素都没认出来 | 扫描器盲区：那一页的根从此没人查 |
 
 「根元素」认得比看上去宽，每一条都是代码评审翻出来的漏网写法：

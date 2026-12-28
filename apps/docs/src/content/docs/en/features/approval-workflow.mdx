@@ -38,11 +38,46 @@ The approval center only requires a sign-in, not a permission code: approvers ar
 
 Walk through the seeded sample workflow "请假" (leave), about five minutes:
 
-1. Sign in as an admin, open **Approvals → Workflow definitions** and open "请假" in the designer (basic info → form → flow). Creating a new workflow needs `workflow:definition:add`.
+1. Sign in as an admin, open **Approvals → Workflow definitions** and open "请假" in the designer (basic info → form → flow → publishing). Creating a new workflow needs `workflow:definition:add`.
 2. In the flow tab, click the "直属主管" (direct manager) node and check its approver rule and **When no approver is found**. That setting decides what happens when a department has no manager — see [below](#rejected-right-after-submitting).
-3. Click publish. Validation only runs on publish and lists every problem; saving a draft does not validate.
+3. Check the draft under Publishing. Select an issue to locate the field or node. Publishing runs validation again.
 4. Switch to a regular account, open **Approvals → Approval center** and start a "请假" request. Under the form, **Approval flow** previews who the request will go to. If a step says no approver was found, don't submit yet — go back to step 2.
 5. Sign in as the approver shown in the preview and approve it under "To approve". The initiator's bell gets an "Approved" notification.
+
+## Drafts and examples
+
+Create a workflow with a name and unique code. Click its name in the designer to switch examples. Replacing a draft keeps its code and group and replaces the name, description, form and flow. All four steps share one draft with undo and redo. Saving the draft preserves the design without trial values.
+
+- **Purchase request**. Select the assignees when starting the request. Amounts below CNY 5,000 go to the manager. At or above CNY 5,000 the quotation field appears and the director reviews the request. The branches merge at purchasing. The buyer must enter an order number to complete the purchase, or give a reason to return or cancel it. The requester can read the number and accept delivery or request rework.
+- **Hazard remediation**. The assignee records corrective measures. The inspector can accept them or return the task with a comment. Each resubmission goes through inspection again.
+- **Visitor registration**. Submission completes the workflow. For other registration forms, connect the start directly to the end.
+- **Blank workflow**. For equipment loans, add the equipment name, date and asset number, then insert handling and confirmation steps. Hide the asset number at the start, require it during handling and make it read-only at confirmation. Assign confirmation to the requester. Preview the object mapping to check the code, field IDs and action IDs locally.
+
+### Rearrange a workflow
+
+Open the node list in the upper left of the canvas and search by name. Use the arrow keys and Enter to select, or Esc to close. Numbers distinguish duplicate names. The second line shows the branch path, priority or step type. Drag the background to pan, or scroll on a touchscreen. **Center selected node** brings the selection back into view. Navigation, panning and zooming leave the draft unchanged.
+
+- **Add or edit a step.** Click **+** on a line and choose a type, or click an existing card. The settings drawer opens over the canvas and keeps your view in place. Set assignees, field access, actions or time limits and confirm to update the draft. Cancel or press Esc to discard just these changes, including a newly added step. If a picker is open, Esc closes it first.
+- **Branch priority.** Click the left or right arrow on a condition card, or drop it on another condition in the same group. The entire branch moves with it. The first matching branch from left to right runs. The default branch stays last and runs only if nothing else matches.
+- **Execution order.** Click **Move to** on an approval, handling, entry, confirmation, CC or data step, then click a highlighted **Move here** button. You can also drag the card onto a plus sign. Its old neighbors reconnect and only the selected step moves. Stay on the same path or move to a sibling branch in the same group. Hold near the edge to scroll. Start and end are fixed. A move cannot cross nesting levels or leave a return target outside the earlier steps on its path.
+
+Press Esc, drop in place or release outside a valid target to leave the draft unchanged. Undo or redo each confirmed edit, insertion, reorder or move in one step. Try the new paths before saving and publishing. The flow diagram in an instance is read-only.
+
+### Trial runs and publishing
+
+Start a trial directly or carry over values from the form preview. Act as each participant and inspect editable fields, destinations, business status and history. Retry the last step or reset. The browser runs the current draft and discards inputs on exit. A trial displays attachment names locally without uploading files or creating instances, tasks or notifications. Pickers still query authorized directories. Verify organization rules, initiator department conditions, joint votes and timeouts after publishing in an isolated environment.
+
+The designer supports manual starts. Schedules, data changes and external events are unavailable. See the integration section below for existing programmatic starts. Check a saved draft independently and review published versions under Publishing.
+
+### Custom actions and business status
+
+Handling, data entry and confirmation use human tasks. Review steps can also use custom actions. Configure assignees, fallback behavior, permissions and timeouts. Step requirements extend global requirements for editable fields. Configure button styles, optional or mandatory comments or no comment, and an optional business status. Data operations can only change this instance's business status. The workflow tracks execution status separately.
+
+- Every action set needs a validated forward action. Advancing from the last step completes the workflow.
+- Return to the initiator or a previously completed human predecessor still on the current path. After a merge, targets inside individual branches are excluded. Resubmission runs the subsequent steps again.
+- Reject ends as rejected. Cancel ends as terminated. Turning off validation for a non-forward action discards that step's form edits.
+- Custom actions require any-one approval and exclude standard task actions, AI approval and automatic approval on timeout. Mobile and mini program clients direct users to the latest web app for these tasks.
+- The detail response provides the user's `capabilities` and `business_actions`. The existing action endpoint accepts `action=custom`, `action_id`, the string `task_id`, an idempotency `key` and permitted comments and edits. The server resolves destinations and statuses from the instance snapshot.
 
 ## Processing order
 
@@ -50,7 +85,7 @@ A request goes through these steps from submission to the end. A rejection at an
 
 <DiagramFlow {...flows.approval.en} />
 
-- **A missing approver never passes silently**: each approval node has **When no approver is found** with three choices — reject (the default), skip, or send to admin. The initiator is always removed from the result, so "the department manager is the initiator" also counts as no approver.
+- **A missing approver never passes silently**: each approval node has **When no approver is found** with three choices — reject (the default), skip, or send to admin. The initiator is excluded unless explicitly assigned by the initiator rule, so "the department manager is the initiator" also counts as no approver.
 - **Any / all / in-sequence only change when a step counts as done**. Rejection works the same in all three: one rejection rejects the whole request.
 - **Sending back is not rejecting**: the request goes back to the initiator or an earlier node and stays open. Once that step is handled it continues from there (or jumps straight back to the sender, if "come back to me" was ticked).
 
@@ -58,10 +93,10 @@ A request goes through these steps from submission to the end. A rejection at an
 
 A definition is two JSON documents: a form schema and a flow model. Both are validated by Pydantic shapes in [`engine/schema.py`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/plugin/workflow/engine/schema.py) on publish, and stored as raw JSON.
 
-- **Form fields** (13 types): text, textarea, number, amount, date, date range, single / multi select, user, department, attachment, description and detail table. A detail table is one level deep (no table inside a table).
+- **Form controls** include text, multiline text, numbers, amounts, radio buttons, multi-selects, dropdowns, dates, date ranges, times, phone numbers, people, departments, related records, detail tables, images, attachments, section headings and notes. Detail tables support one level.
 - **Conditional visibility** (`visibleWhen`): a field that is not visible is not validated and its value is not saved — for example a sick-note attachment that only appears when the leave type is "sick".
 - **Calculated fields** (`calc`): days in a date range (inclusive, 11-02 → 11-06 = 5) or the sum of a table column. The server recomputes them; submitted values are ignored.
-- **Flow nodes**: start, approval, CC and condition. Conditions are structured `all` / `any` trees with leaves like `{"var": "f_days", "op": "gt", "value": 3}` — no string expressions to parse or inject into. Publishing fails if a condition node does not have exactly one default branch.
+- **Flow nodes**: start, approval, handling, data entry, confirmation, CC, condition and data operation. Conditions are structured `all` / `any` trees with leaves like `{"var": "f_days", "op": "gt", "value": 3}` — no string expressions to parse or inject into. Publishing fails if a condition node does not have exactly one default branch.
 
 This is an excerpt of the seeded "请假" (leave) sample from [`sql/postgresql/init_snowflake.sql`](https://github.com/yile2020/fastapi-react-admin/blob/main/apps/api/backend/plugin/workflow/sql/postgresql/init_snowflake.sql): direct manager first, an upper manager only for leave longer than 3 days, then HR.
 
@@ -74,7 +109,11 @@ This is an excerpt of the seeded "请假" (leave) sample from [`sql/postgresql/i
    {"id": "b_default", "default": true, "child": null}]}}
 ```
 
-The designer edits a draft (saved without validation); **publish** validates it and copies it into a new version row. In-flight requests keep the snapshot they started with, so editing or disabling a definition never changes them. A definition that already has requests cannot be deleted, only disabled.
+After you save a draft, the start menu still uses the published name, description, category, icon, sort order, form and workflow. Publishing validates the draft. Only a change creates a new version, which applies to future requests. Existing requests keep their version and snapshots. Once a definition has requests, you can disable it but cannot delete it.
+
+Older versions did not store the name, description, category, icon or sort order separately. The upgrade freezes those five values from the definition as it stands at migration time. Earlier names and other historical edits cannot be recovered. Existing request titles and form and workflow snapshots stay intact.
+
+For a newly published version, **Send back** allows the initiator or a human step already visited on the current path that is a strict predecessor. After branches rejoin, you can return to a common approval step before the split. You cannot return inside one branch. Older published versions and in-flight requests keep their original rules. Republishing an unchanged draft keeps the existing version and rules.
 
 ## Approvers
 
@@ -101,7 +140,7 @@ Except for the `initiator` rule, the initiator is always removed from the result
 |---|---|
 | Transfer | Hands the task to someone else. Refused if that person already approved this step in the current round. |
 | CC | Copies people in; they see it under "CC'd to me". |
-| Send back | Returns the request to the initiator or to an earlier approval step that is still on the path for the *current* form data. Optionally "come straight back to me" after it is re-handled — the jump only happens if this step is still on the path after the initiator's edits. |
+| Send back | The available targets depend on the version in use at submission and the current path. See [Workflow definitions](#workflow-definitions). If you choose to come straight back to this step, the system checks that it still lies on the path after the edits. Otherwise, the request continues on its new path. |
 | Add approver | Before me (they all approve, then it comes back to me) or after me (I approve now; the step moves on once they all approve). Added people can only approve / reject / transfer / CC; one rejection from them rejects the request. |
 | Take back | After you approve, until anyone on the next step acts. Restores the instance variables your approval consumed, not just your task. |
 
@@ -127,7 +166,18 @@ If Celery beat is not running, or the seeded `workflow.handle_timeouts` entry un
 
 **Instance monitor → Handover** moves every pending task from one person to another. The "from" list is built from people who currently hold tasks — including disabled and deleted accounts — because the normal user picker only lists active users, which would hide exactly the person who left. Each task is reassigned in its own transaction, the result lists a reason for any task that could not move, and a repeated click with the same idempotency key does not move anything twice.
 
+## Form design
+
+1. In **Workflow definitions**, open a draft and select the form step. Search the controls, click to append or drag to a position. Use **Half row** on two adjacent fields to place them side by side. Narrow screens stack them. Use the field list to locate a field by title or ID.
+2. Add an amount before a quotation attachment. In **Field rules** for the attachment, choose the amount, “greater than or equal to” and `5000`. In the preview, try `4999.99` and `5000`. Select a file and lower the amount again. The attachment disappears and is omitted from the start data. The preview keeps only the file name. Real uploads use the private workflow file service.
+3. Add an amount column to a detail table. After the table, add a second amount and select the column sum under **Field rules**. Add rows for `0.10` and `0.20` to check the total of `0.30`. A date range can also supply an inclusive day count for a number field.
+4. Switch preview roles to check each step. Return to the initiator and select **Test with these values**. Only active, editable input travels into the trial. Defaults apply when starting a form. Clearing a value keeps it empty.
+
+Use the arrow buttons for keyboard reordering. Renaming a field preserves its ID. A copy appears immediately after the original with new field and column IDs and the same permissions. Remove references before deleting a field. Keep condition and calculation sources before the fields that depend on them. For a referenced column, remove the sum first.
+
 ## Field permissions
+
+Use **Permissions** on a field or edit the same field on a workflow step. To require a purchase order number only during processing, leave **Required on the form** off. Hide it at the start, require it on the processing step and make it read-only at acceptance. A global requirement applies to every editable step. Selecting **Editable** removes only the step requirement. **Restore defaults** removes the explicit setting for that step.
 
 Each node sets `hidden` / `readonly` / `editable` per field (start node defaults to editable, approval nodes to read-only). This is enforced on the server: the detail API removes hidden fields from the schema, the data and the before/after values in the history. Hidden values are also kept out of list summaries, branch records ("took the large-amount branch" reveals the amount range) and the path preview; publishing a condition on a hidden field gives a `CONDITION_VAR_HIDDEN` warning.
 
@@ -189,8 +239,8 @@ Cause: the person is already an approver of this step in the current round (incl
 ## Limitations
 
 - No parallel branches: the flow is a tree, so a request is always at exactly one node.
-- The designer's condition editor edits one level of "all"; hand-written nested `any` conditions are kept but not editable in the UI.
-- Form fields are reordered with up / down buttons, not drag and drop.
+- Form rules support a single group using all or any. The editor preserves nested conditions but cannot edit them.
+- Related records are limited to your own approved requests. The preview uses your signed-in directory access. Switching roles changes field permissions only.
 - Timeouts count calendar hours, not working days.
 
 ## Settings

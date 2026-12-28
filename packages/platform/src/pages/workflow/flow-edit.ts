@@ -8,7 +8,7 @@
  * 🔴 未知字段要原样保留：只改要改的键，不要「按已知字段重建节点」——
  * 那正是 avc-bp「`approveMode` 丢了，重新打开总显示单人」的根因。
  */
-import type { AssigneeRule, ApprovalNode, Branch, CcNode, ConditionNode, FlowModel, FlowNode, StartNode } from './api'
+import type { AssigneeRule, ApprovalNode, Branch, CcNode, ConditionNode, FlowModel, FlowNode, StartNode, TaskKind, BusinessAction } from './api'
 
 type Holder = StartNode | FlowNode
 
@@ -51,16 +51,25 @@ function findHolder(model: FlowModel, id: string): Holder | null {
   return findNode(model, id)
 }
 
-export function blankNode(type: FlowNode['type']): FlowNode {
-  if (type === 'approval') {
+export type InsertKind = FlowNode['type'] | TaskKind
+
+export function newAction(name: string): BusinessAction {
+  return { id: newId('a'), name, target: 'next', style: 'primary', validate: true, opinion: 'optional' }
+}
+
+export function blankNode(type: InsertKind): FlowNode {
+  if (type === 'data') return { type, id: newId('d'), name: '数据操作', businessStatus: '', next: null }
+  if (type !== 'cc' && type !== 'condition') {
     return {
       type: 'approval',
       id: newId('n'),
-      name: '审批人',
+      name: { approval: '审批人', handle: '办理', fill: '填写', confirm: '确认' }[type],
+      taskKind: type,
       mode: 'any',
       assignee: null,
       onEmpty: 'reject',
-      actions: null,
+      actions: type === 'approval' ? null : [],
+      businessActions: type === 'approval' ? [] : [newAction('完成')],
       fieldPerms: {},
       next: null,
     } satisfies ApprovalNode
@@ -117,12 +126,25 @@ export function patchNode<T extends FlowNode>(model: FlowModel, id: string, patc
   return m
 }
 
-export function addBranch(model: FlowModel, condId: string): FlowModel {
+/** 兜底分支不参与优先级排序。 */
+export function moveBranch(model: FlowModel, condId: string, branchId: string, by: number): FlowModel {
+  const m = structuredClone(model)
+  const cond = findNode(m, condId)
+  if (cond?.type !== 'condition') return model
+  const list = cond.branches
+  const index = list.findIndex(b => b.id === branchId)
+  if (!Number.isInteger(by) || !by || index < 0 || list[index].default || !list[index + by] || list[index + by].default) return model
+  const [item] = list.splice(index, 1)
+  list.splice(index + by, 0, item)
+  return m
+}
+
+export function addBranch(model: FlowModel, condId: string, name?: string): FlowModel {
   const m = structuredClone(model)
   const cond = findNode(m, condId)
   if (cond?.type === 'condition') {
     const at = cond.branches.findIndex((b) => b.default)
-    const br: Branch = { id: newId('b'), name: `条件 ${cond.branches.length}`, when: null, child: null }
+    const br: Branch = { id: newId('b'), name: name ?? `条件 ${cond.branches.length}`, when: null, child: null }
     cond.branches.splice(at < 0 ? cond.branches.length : at, 0, br)
   }
   return m
@@ -158,7 +180,13 @@ export function usedFields(model: FlowModel): Set<string> {
   const scanRule = (r: AssigneeRule | null | undefined) => {
     if (r?.kind === 'var_user' && r.field) out.add(r.field)
   }
+  const permissions = (n: ApprovalNode | StartNode) => {
+    Object.keys(n.fieldPerms ?? {}).forEach(id => out.add(id))
+    n.requiredFields?.forEach(id => out.add(id))
+  }
+  permissions(model.root)
   walk(model, (n) => {
+    if (n.type === 'approval') permissions(n)
     if (n.type === 'condition') n.branches.forEach((b) => scanCond(b.when))
     if (n.type === 'approval') scanRule(n.assignee)
     if (n.type === 'cc') n.targets.forEach(scanRule)

@@ -1,5 +1,5 @@
 import { ScrollView, Text, View } from '@tarojs/components'
-import { useState } from 'react'
+import { type ComponentType, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { type FormData, type FormField, isEmpty, type TrackItem } from '@admin/api'
@@ -76,7 +76,13 @@ export function FieldBody({ field: f, value, text, files }: { field: FormField; 
  * 申请内容（只读）。空值的字段整行不画：分不清「没填」和「显示条件不成立、本来就不该出现」，
  * 画成「—」会让审批人以为申请人漏填了
  */
-export function FormFields({ fields, data, files }: { fields: FormField[]; data: FormData; files: Files }) {
+export function FormFields({ fields, data, files, RecordField }: {
+  fields: FormField[]
+  data: FormData
+  files: Files
+  RecordField: ComponentType<{ value: unknown }>
+}) {
+  const { t } = useTranslation()
   const shown = fields.filter((f) => f.type === 'description' || !isEmpty(data[f.id]))
   const text = useFieldText(shown, data)
 
@@ -86,7 +92,9 @@ export function FormFields({ fields, data, files }: { fields: FormField[]; data:
       {shown.map((f) => (
         <View key={f.id} id={`field-${f.id}`} className='field'>
           <View className='field-label'>{f.type === 'description' ? (f.content ?? f.label) : f.label}</View>
-          {f.type !== 'description' && <FieldBody field={f} value={data[f.id]} text={text} files={files} />}
+          {f.type === 'relation' ? (
+            f.source === 'my_approved' ? <RecordField value={data[f.id]} /> : <View className='field-error'>{t('记录来源不可用')}</View>
+          ) : f.type !== 'description' && <FieldBody field={f} value={data[f.id]} text={text} files={files} />}
         </View>
       ))}
     </View>

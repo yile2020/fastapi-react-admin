@@ -7,6 +7,9 @@ import {
   ApiError,
   forecastItems,
   type FormData,
+  activeFormData,
+  initialFormData,
+  isBlankDraft,
   formRules,
   keepUntouchedMarks,
   missingRequired,
@@ -104,7 +107,7 @@ function Filler({
   }, [start])
 
   // 流程可能改过版本，旧内容只取现在还能填的字段
-  const [form, setForm] = useState<FormData>(() => Object.fromEntries(Object.entries(initial).filter(([k]) => editable.has(k))))
+  const [form, setForm] = useState<FormData>(() => initialFormData({ fields }, initial, editable))
   const [marks, setMarksState] = useState(() => restoreMarks(restored?.ai_filled, initial, editable))
   const [selected, setSelected] = useState<Record<string, string[]>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -134,9 +137,10 @@ function Filler({
   }
   useDidShow(() => void refreshMarks())
 
-  const draft = useDraftAutosave(code, form, marks, applyServerMarks, !fromOld)
+  const draft = useDraftAutosave(code, form, marks, applyServerMarks, !fromOld, isBlankDraft({ fields }, form))
 
-  const inputs = useMemo(() => ({ form, selected }), [form, selected])
+  const active = useMemo(() => activeFormData({ fields }, form, editable), [fields, form, editable])
+  const inputs = useMemo(() => ({ form: active, selected }), [active, selected])
   const settled = useDebounced(inputs, 400)
   const preview = usePreview(code, settled.form, settled.selected)
   const steps = preview.data?.steps
@@ -174,7 +178,7 @@ function Filler({
       try {
         const { instance_id } = await submitter.mutateAsync({
           code,
-          form,
+          form: active,
           // 走不到的节点上选过的人不带过去
           selected: Object.fromEntries(pickNodes.map((n) => [n.id, selected[n.id]])),
           key,

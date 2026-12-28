@@ -125,12 +125,13 @@ In the **Theme**, **Layout** and **Tabs** sections of Profile; changes apply imm
 | Accent color | Indigo | 7 colors |
 | Corner radius | Soft | 6 levels |
 | Interface density | Standard | 5 levels (24–36 px controls) |
+| Page padding | Compact (8 px) | Medium (12 px) / Spacious (16 px) / Custom (4–24 px in steps of 2 px) |
 | Scroll behavior | Content area | Content area (top bar and tab bar stay put) / Whole page |
 | Show tab bar | On | |
 | Tab appearance | Card | Button / Card / Soft / Underline |
 | Tab icons · middle-click to close · drag to reorder | On | |
 
-These are stored **in the browser** (`admin:prefs` in `localStorage`) and do not follow the account: another browser starts from the defaults. **Restore defaults** resets all of them. The sign-in page follows the theme too, and has its own theme and language switches.
+Changing page padding under **Layout** updates all four sides of the main content. The current browser saves it separately for each account. **Reset page padding** returns that setting to 8 px. The other appearance options are shared by accounts in the browser. **Restore defaults** resets those options and the current account’s page padding. The sign-in page follows the theme and offers theme and language switches.
 
 ## List view settings
 
@@ -179,7 +180,7 @@ Cause: the stored layout couldn't be read at all (rare — hand-edited, say). Cu
 
 ### Appearance differs elsewhere
 
-Theme colour, radius, density and tab style are stored **in the browser**, not the account, so a new browser starts from the defaults. The dashboard layout and time zone follow the account.
+Accounts in the same browser share theme colour, radius, density and tab style. Each account has its own page padding in that browser. A new browser starts with the appearance defaults. The dashboard layout and time zone follow the account.
 
 ### Times look wrong
 
@@ -191,7 +192,7 @@ The command palette lists only pages **in your sidebar**: pages you lack permiss
 
 ## Limitations
 
-- Appearance preferences, language and saved views live only in the current browser and are not synced with the account; only the dashboard layout and the time zone are stored on the server.
+- Appearance preferences, language and saved views live in the current browser. The dashboard layout and time zone are stored on the server.
 - There is only the one shell tour; per-page tours do not exist yet.
 - The command palette does not match pinyin initials.
 - Changing the time zone does not convert already-open tabs until their data is refreshed.

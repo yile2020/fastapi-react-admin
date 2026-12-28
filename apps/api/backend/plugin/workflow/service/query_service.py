@@ -17,19 +17,22 @@ from itertools import starmap
 from math import ceil
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Select, delete, func, or_, select, true
+from sqlalchemy import Select, bindparam, delete, func, or_, select, true
+from sqlalchemy.orm import load_only
 
 from backend.app.admin.model import Dept, File, Role, User
 from backend.app.admin.service.file_service import register_file_access
 from backend.common.exception import errors
 from backend.common.i18n import t
 from backend.common.pagination import count_rows
+from backend.plugin.workflow.engine.assignee import RoleCandidates
 from backend.plugin.workflow.engine.flow import index_nodes
 from backend.plugin.workflow.engine.form import (
     hidden_fields_for,
     is_bigint_id,
     node_field_perm,
     start_editable_fields,
+    visible_schema,
 )
 from backend.plugin.workflow.engine.simulate import simulate
 from backend.plugin.workflow.enums import (
@@ -51,13 +54,16 @@ from backend.plugin.workflow.model import (
     WfInstance,
     WfTask,
 )
+from backend.plugin.workflow.service import record_service
 from backend.plugin.workflow.service.runtime_service import (
     FILE_TARGET,
     Actor,
+    business_actions,
     capabilities,
     draft_summary,
     due_time,
     resume_jump,
+    retains_assignment,
     send_back_targets,
     timeout_of,
 )
@@ -140,6 +146,42 @@ _ATTENTION_SORT_CAP = 500
 _NO_DUE = _dt.datetime.min.replace(tzinfo=_dt.UTC)
 
 
+async def _eligible_todos(
+    db: AsyncSession, user_id: int, models: dict[str, tuple[dict[str, Any], dict[str, Any]]], keyword: str | None = None
+) -> Select:
+    """列表和角标共用资格判定，在分页、工作台截断及所有计数之前过滤。"""
+    stmt = _search(
+        select(WfTask, WfInstance)
+        .join(WfInstance, WfInstance.id == WfTask.instance_id)
+        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending),
+        keyword,
+    )
+    # 每个版本只取一份实例快照。普通审批仍按快照，明确改派保留管理员的独立授权。
+    one = stmt.with_only_columns(func.min(WfInstance.id)).group_by(WfInstance.version_id)
+    snapshots = await db.execute(select(WfInstance.version_id, WfInstance.model_snapshot).where(WfInstance.id.in_(one)))
+    nodes = {}
+    for version, snapshot in snapshots:
+        if snapshot not in models:
+            model = json.loads(snapshot)
+            models[snapshot] = model, index_nodes(model)
+        nodes[version] = models[snapshot][1]
+    rows = await db.execute(
+        stmt.options(
+            load_only(WfTask.node_id, WfTask.assignee_id, WfTask.origin_assignee_id),
+            load_only(WfInstance.version_id, WfInstance.initiator_id, WfInstance.initiator_dept_id),
+        )
+    )
+    allowed = []
+    candidates = RoleCandidates()
+    for task, inst in rows:
+        ref = nodes.get(inst.version_id, {}).get(task.node_id)
+        if ref and await retains_assignment(db, inst, task, ref.node, candidates=candidates):
+            allowed.append(task.id)
+    # 仅使用本轮核验过的整数主键，避免 SQL Server 大批量参数上限。
+    ids = bindparam('eligible_task_ids', allowed, expanding=True, literal_execute=True)
+    return stmt.where(WfTask.id.in_(ids))
+
+
 async def todo(
     db: AsyncSession, user_id: int, *, keyword: str | None, page: int, size: int, sort: str | None = None
 ) -> dict[str, Any]:
@@ -152,14 +194,11 @@ async def todo(
     工作台那一份另给两个全量数（大标题和分段要用，不能从取回来的那一页数）：`urgent_total` 加急的几件 ·
     `returned_total` 退回给我、等我改完重新提交的几件
     """
-    stmt = (
-        select(WfTask, WfInstance, WfDefinition.name)
-        .join(WfInstance, WfInstance.id == WfTask.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
-        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending)
-    )
-    stmt = _search(stmt, keyword)
     models: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+    eligible = await _eligible_todos(db, user_id, models, keyword)
+    stmt = eligible.add_columns(WfDefinitionVersion.name).join(
+        WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id
+    )
     extra: dict[str, int] = {}
     if sort == 'attention':
         # 🔴 超过上限时留**加急的 + 最老的**：截掉的应该是最不急的那批（最新到手、没加急）。
@@ -325,9 +364,9 @@ async def _latest_send_back(db: AsyncSession, instance_ids: list[int]) -> dict[i
 
 async def done(db: AsyncSession, user_id: int, *, keyword: str | None, page: int, size: int) -> dict[str, Any]:
     stmt = (
-        select(WfTask, WfInstance, WfDefinition.name)
+        select(WfTask, WfInstance, WfDefinitionVersion.name)
         .join(WfInstance, WfInstance.id == WfTask.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(
             WfTask.assignee_id == user_id,
             WfTask.status.in_([TaskStatus.done, TaskStatus.transferred]),
@@ -383,8 +422,8 @@ async def initiated(
     progress: bool = False,
 ) -> dict[str, Any]:
     stmt = (
-        select(WfInstance, WfDefinition.name)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        select(WfInstance, WfDefinitionVersion.name)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(WfInstance.initiator_id == user_id)
     )
     if status:
@@ -517,7 +556,7 @@ async def _next_steps(
         start_from=resume_jump(inst, nodes, current) or nodes[current].after,
     )
     out = []
-    for st in _mask_forecast(steps, nodes, hidden):
+    for st in mask_forecast(steps, nodes, hidden):
         if st.get('outcome') == 'skip' or st.get('type') != 'approval':
             continue
         users = st.get('users') or []
@@ -531,9 +570,9 @@ async def cc_me(
     db: AsyncSession, user_id: int, *, keyword: str | None, unread: bool | None, page: int, size: int
 ) -> dict[str, Any]:
     stmt = (
-        select(WfCc, WfInstance, WfDefinition.name)
+        select(WfCc, WfInstance, WfDefinitionVersion.name)
         .join(WfInstance, WfInstance.id == WfCc.instance_id)
-        .join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id)
         .where(WfCc.user_id == user_id)
     )
     if unread is True:
@@ -559,7 +598,9 @@ async def monitor(
     page: int,
     size: int,
 ) -> dict[str, Any]:
-    stmt = select(WfInstance, WfDefinition.name).join(WfDefinition, WfDefinition.id == WfInstance.definition_id)
+    stmt = select(WfInstance, WfDefinitionVersion.name).join(
+        WfDefinitionVersion, WfDefinitionVersion.id == WfInstance.version_id
+    )
     if status:
         stmt = stmt.where(WfInstance.status == status)
     if definition_id:
@@ -599,11 +640,7 @@ async def monitor(
 
 
 async def counts(db: AsyncSession, user_id: int) -> dict[str, int]:
-    todo_n = await db.scalar(
-        select(func.count())
-        .select_from(WfTask)
-        .where(WfTask.assignee_id == user_id, WfTask.status == TaskStatus.pending)
-    )
+    todo_n = await count_rows(db, await _eligible_todos(db, user_id, {}))
     cc_n = await db.scalar(
         select(func.count()).select_from(WfCc).where(WfCc.user_id == user_id, WfCc.read_time.is_(None))
     )
@@ -636,7 +673,15 @@ async def _viewer(db: AsyncSession, inst: WfInstance, actor: Actor) -> tuple[lis
     model = json.loads(inst.model_snapshot)
     nodes = index_nodes(model)
     approval_nodes = [r.node for r in nodes.values() if r.node['type'] == 'approval']
-    participant_nodes = [nodes[tk.node_id].node for tk in my_tasks if tk.node_id in nodes]
+    my_tasks = [
+        tk
+        for tk in my_tasks
+        if tk.node_id in nodes
+        and (tk.status != TaskStatus.pending or await retains_assignment(db, inst, tk, nodes[tk.node_id].node))
+    ]
+    if not (is_initiator or my_tasks or is_cc or is_monitor):
+        raise errors.NotFoundError(msg=t('error.workflow.instance_not_found'))
+    participant_nodes = [nodes[tk.node_id].node for tk in my_tasks]
     # 发起人按开始节点的字段权限看（没配 = 看得到）；被设成 hidden 的是留给审批人的字段
     if is_initiator:
         participant_nodes.append(model['root'])
@@ -646,6 +691,12 @@ async def _viewer(db: AsyncSession, inst: WfInstance, actor: Actor) -> tuple[lis
         see_all=is_monitor,
         participant_nodes=participant_nodes,
     )
+    # 同一个人在前一步看得到，不代表当前待办也能看。无当前待办时保留原历史参与者口径。
+    for task in my_tasks:
+        if task.status == TaskStatus.pending:
+            node = nodes[task.node_id].node
+            hidden.update(k for k, v in (node.get('fieldPerms') or {}).items() if v == 'hidden')
+    hidden |= await record_service.inaccessible(db, actor.id, form_schema, json.loads(inst.form_data))
     return tasks, ccs, hidden
 
 
@@ -665,9 +716,11 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
     nodes = index_nodes(model)
     # 🔴 隐藏字段在**服务端**裁掉：schema 里删字段、数据里删值。前端藏起来不算权限
     form_data = {k: v for k, v in json.loads(inst.form_data).items() if k not in hidden}
-    form_schema = {**form_schema, 'fields': [f for f in form_schema.get('fields') or [] if f['id'] not in hidden]}
-
+    # 关联字段的旧值可能来自另一位办理人的私有记录。轨迹不展示关联 ID。
+    history_hidden = hidden | {f['id'] for f in form_schema.get('fields') or [] if f['type'] == 'relation'}
     caps, my_task = await capabilities(db, inst, actor)
+    current = nodes[my_task.node_id].node if my_task else None
+    form_schema = visible_schema(form_schema, current, hidden)
     perms: dict[str, str] = {}
     if my_task is not None and my_task.node_id == model['root']['id']:
         # 被退回到发起人：按开始节点的权限改（默认可填）
@@ -690,18 +743,17 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
     )
     names = await _initiator_names(db, {inst.initiator_id, *(c.user_id for c in ccs)})
     definition_name, definition_code = (
-        await db.execute(select(WfDefinition.name, WfDefinition.code).where(WfDefinition.id == inst.definition_id))
+        await db.execute(
+            select(WfDefinitionVersion.name, WfDefinition.code)
+            .join(WfDefinition, WfDefinition.id == WfDefinitionVersion.definition_id)
+            .where(WfDefinitionVersion.id == inst.version_id)
+        )
     ).one()
 
     # 🔴 条件分支用到了这个查看人看不到的字段：走了哪条分支 = 那个字段的取值区间（「金额 > 1 万」走了左边）。
     # 对他抹掉分支标签和整段预告；用到隐藏的人员字段取审批人的，预告里也不给名字（独立审查发现）。
     # ⚠️ 抹不干净：已经走过的节点本身就暴露了路径 —— 发布校验对这种配置给 WARN（CONDITION_VAR_HIDDEN）
-    sensitive_conds = {
-        r.node['id']
-        for r in nodes.values()
-        if r.node['type'] == 'condition'
-        and any(v in hidden for b in r.node['branches'] for v in _cond_vars(b.get('when')))
-    }
+    sensitive_conds = sensitive_conditions(nodes, hidden)
     records = [r for r in records if not (r.action == 'branch' and r.node_id in sensitive_conds)]
 
     # 只读流程图要知道每个节点的状态：走过的 / 当前的 / 没走到的
@@ -711,7 +763,7 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
         if node_state.get(tk.node_id) != 'current':
             node_state[tk.node_id] = state
     for r in records:
-        if r.action in {'skip', 'auto_reject', 'cc', 'branch'} and r.node_id:
+        if r.action in {'skip', 'auto_reject', 'cc', 'branch', 'data'} and r.node_id:
             node_state.setdefault(r.node_id, 'done' if r.action != 'auto_reject' else 'rejected')
         if r.action == 'branch' and r.detail:
             node_state[f'branch:{json.loads(r.detail)["branch"]}'] = 'taken'
@@ -765,17 +817,19 @@ async def detail(db: AsyncSession, pk: int, actor: Actor) -> dict[str, Any]:  # 
                 'node_name': r.node_name,
                 'target_user_name': r.target_user_name,
                 'opinion': render_opinion(r.opinion, r.opinion_i18n),
-                'detail': _strip_hidden(json.loads(r.detail), hidden) if r.detail else None,
+                'detail': _strip_hidden(json.loads(r.detail), history_hidden) if r.detail else None,
                 'created_time': r.created_time,
             }
             for r in records
         ],
         'ccs': [{'user_id': c.user_id, 'user_name': names.get(c.user_id), 'read_time': c.read_time} for c in ccs],
+        'business_actions': await business_actions(db, inst, current) if current else [],
+        'business_status': json.loads(inst.variables).get('business_status'),
         'capabilities': [{'action': c.action, 'enabled': c.enabled, 'reason': c.reason} for c in caps],
         'names': await model_names(db, model),
         'files': await _attachment_meta(db, form_schema, form_data),
         # 还没走到的步骤（预告）。只在运行中时有；和真实推进同一套规则（engine/simulate.py）
-        'forecast': _mask_forecast(
+        'forecast': mask_forecast(
             await simulate(
                 db,
                 model,
@@ -976,7 +1030,16 @@ def _cond_vars(cond: dict[str, Any] | None) -> list[str]:
     return out
 
 
-def _mask_forecast(steps: list[dict[str, Any]], nodes: dict[str, Any], hidden: set[str]) -> list[dict[str, Any]]:
+def sensitive_conditions(nodes: dict[str, Any], hidden: set[str]) -> set[str]:
+    return {
+        r.node['id']
+        for r in nodes.values()
+        if r.node['type'] == 'condition'
+        and any(v in hidden for b in r.node['branches'] for v in _cond_vars(b.get('when')))
+    }
+
+
+def mask_forecast(steps: list[dict[str, Any]], nodes: dict[str, Any], hidden: set[str]) -> list[dict[str, Any]]:
     """预告里由「表单人员字段」解析出来的人，字段对查看人隐藏时不给名字"""
     if not hidden:
         return steps
@@ -1053,7 +1116,12 @@ async def drafts(db: AsyncSession, user_id: int) -> list[dict[str, Any]]:
     defs: dict[str, tuple[str, str, str]] = {}
     if rows:
         found = await db.execute(
-            select(WfDefinition.code, WfDefinition.name, WfDefinitionVersion.form_json, WfDefinitionVersion.model_json)
+            select(
+                WfDefinition.code,
+                WfDefinitionVersion.name,
+                WfDefinitionVersion.form_json,
+                WfDefinitionVersion.model_json,
+            )
             .join(WfDefinitionVersion, WfDefinitionVersion.id == WfDefinition.current_version_id)
             .where(WfDefinition.code.in_([d.code for d in rows]), WfDefinition.deleted == 0)
         )

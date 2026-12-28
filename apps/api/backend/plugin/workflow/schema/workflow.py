@@ -1,6 +1,6 @@
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from backend.common.schema import ColumnLengthChecked, SchemaBase, SnowflakeIdIn
 from backend.plugin.workflow.enums import FORM_BIZ_TYPE, Action
@@ -69,9 +69,15 @@ class PreviewParam(SchemaBase):
     selected: dict[str, list[str]] = Field(default_factory=dict, description='已自选的审批人')
 
 
+class WorkflowRecordOption(BaseModel):
+    id: str
+    title: str
+
+
 class ActionParam(SchemaBase):
     """对实例执行一个动作"""
 
+    action_id: str | None = Field(None, max_length=64, description='业务按钮 ID，必须同时提交当前待办 ID')
     action: Action = Field(description='动作')
     key: str = IdempotencyKey
     opinion: str | None = Field(None, max_length=512, description='意见 / 原因')

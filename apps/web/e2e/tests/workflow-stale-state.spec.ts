@@ -165,11 +165,21 @@ test("详情抽屉换一张单：上一张写了一半的意见不会留到下�
   await sheet.getByTestId("wf-action-opinion").fill("这是给 A 的意见")
   await sheet.getByTestId("wf-field-f_note").locator("textarea").fill("A 的备注")
 
+  await sheet.getByTestId("wf-act-send_back").click()
+  const dialog = z.getByTestId("wf-action-dialog")
+  await dialog.getByTestId("wf-dialog-opinion").fill("仅退回 A")
+  await dialog.getByTestId("wf-back-resume-me").click()
+
   // 回到 B：B 在缓存里，直接渲染
   await z.goBack()
   await expect(sheet.getByTestId("wf-field-f_reason")).toContainText("B 单")
   await expect(sheet.getByTestId("wf-action-opinion")).toHaveValue("")
   await expect(sheet.getByTestId("wf-field-f_note").locator("textarea")).toHaveValue("")
+  await expect(dialog).toBeHidden()
+  await sheet.getByTestId("wf-act-send_back").click()
+  await expect(dialog.getByTestId("wf-dialog-opinion")).toHaveValue("")
+  await expect(dialog.getByTestId("wf-back-resume-restart")).toBeChecked()
+  await expect(dialog.getByTestId("wf-action-submit")).toBeDisabled()
   await z.close()
 })
 
@@ -406,4 +416,54 @@ test("发起草稿：补发还在路上就重开，看到的是刚填的", async
   await expect(input).toHaveValue("马上重开")
   await landed
   await p.close()
+})
+
+const registration = { schemaVersion: 1, root: { type: "start", id: "start", next: null } }
+
+test("条件字段首次显示保留默认值，清空和隐藏后都不重填", async ({ authedPage: page }) => {
+  const code = CODE + "COND"
+  await publish(code, registration, [
+    { id: "note", label: "备注", type: "text" },
+    { id: "show", label: "开关", type: "text" },
+    { id: "extra", label: "补充", type: "text", defaultValue: "原始值", visibleWhen: { var: "show", op: "eq", value: "开" } },
+  ])
+  await page.goto(`/workflow/inbox?start=${code}`)
+  const input = (key: string) => page.getByTestId("wf-field-" + key).locator("input")
+  await input("note").fill("无关")
+  await expect(input("extra")).toHaveCount(0)
+  await input("show").fill("开")
+  await expect(input("extra")).toHaveValue("原始值")
+  await input("extra").clear()
+  await input("note").fill("更新")
+  await expect(input("extra")).toHaveValue("")
+  await input("extra").fill("丢弃")
+  await input("show").clear()
+  await expect(input("extra")).toHaveCount(0)
+  await input("show").fill("开")
+  await expect(input("extra")).toHaveValue("")
+})
+
+test("清空最后一个默认值保存后重开仍为空，丢弃草稿后恢复默认值", async ({ authedPage: page }) => {
+  const code = CODE + "EMPTY"
+  await publish(code, registration, [{ id: "f", label: "备注", type: "text", defaultValue: "初始" }])
+  const url = `/workflow/inbox?start=${code}`
+  await page.goto(url)
+  const sheet = page.getByTestId("wf-start-sheet")
+  const input = sheet.getByTestId("wf-field-f").locator("input")
+  await expect(input).toHaveValue("初始")
+  const write = () => page.waitForResponse(r => r.url().endsWith(`/drafts/${code}`) && ["PUT", "DELETE"].includes(r.request().method()))
+  const cleared = write()
+  await input.clear()
+  const response = await cleared
+  expect(response.request().method()).toBe("PUT")
+  expect((await response.json()).code).toBe(200)
+  await expect(sheet.getByTestId("wf-draft-status")).toContainText("已保存")
+  await sheet.getByRole("button", { name: "取消", exact: true }).click()
+  await page.goto(url)
+  await expect(input).toHaveValue("")
+  const discarded = write()
+  await sheet.getByTestId("wf-draft-clear").click()
+  expect((await discarded).request().method()).toBe("DELETE")
+  await page.reload()
+  await expect(input).toHaveValue("初始")
 })

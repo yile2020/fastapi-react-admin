@@ -2,14 +2,13 @@ import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
 
 /**
- * 外壳偏好设置。
+ * 外壳的设备级偏好设置。按账号保存的页面边距由 page-padding.ts 管理。
  *
  * 与 `tab-store` 的区别：
  *   tab-store  = 会话状态（开了哪些 tab）→ sessionStorage，新窗口应当是干净的
  *   这里       = 用户偏好（长什么样）    → localStorage，跨会话保留
  *
- * 为「偏好设置」页预留：这里是**唯一**的读写入口，
- * 设置页只需要 `usePreferences()` + `patch({...})`，不要另起一套状态。
+ * 设备级偏好用 `usePreferences()` + `patch({...})` 统一读写。
  * 后端将来要落库（`sys_frontend_config` 字典类型已经在），
  * 也只需在这一层加一次同步，UI 侧不用动。
  */

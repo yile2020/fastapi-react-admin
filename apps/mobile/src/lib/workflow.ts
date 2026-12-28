@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, createIdempotentSender, type FormField, type FormData as FormValues } from '@admin/api'
-import { useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { api } from '@/lib/api'
 import { retry } from '@/lib/query'
@@ -135,6 +135,8 @@ export type InstanceDetail = {
   records: RecordRow[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
+  business_actions?: { id: string; name: string }[]
+  business_status?: string | null
   my_task_id: string | null
   files: Record<string, FileMeta>
   forecast: ForecastStep[]
@@ -219,12 +221,31 @@ export function useWorkflowCounts() {
   })
 }
 
-export function useInstance(id: string, enabled = true) {
+const focused = () => focusManager.isFocused()
+
+/** 详情页每次可见都重验。按页面和账号隔离，离开时只取消这一页的请求，防止重进时沿用旧答复。 */
+export function useInstance(id: string, enabled = true, viewer?: string) {
+  const page = useId()
+  const client = useQueryClient()
+  const foreground = useSyncExternalStore(focusManager.subscribe, focused)
+  const active = !!id && enabled && (viewer === undefined || (!!viewer && foreground))
+  const queryKey = useMemo(() => {
+    const detail = workflowKeys.detail(id)
+    return viewer === undefined ? detail : [...detail, viewer, page]
+  }, [id, page, viewer])
+  useLayoutEffect(() => {
+    if (viewer !== undefined && !active) {
+      void client.cancelQueries({ queryKey, exact: true })
+      void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' })
+    }
+  }, [active, client, queryKey, viewer])
   return useQuery({
-    queryKey: workflowKeys.detail(id),
-    enabled: enabled && !!id,
-    queryFn: async () =>
-      (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } } })) as InstanceDetail,
+    queryKey,
+    enabled: active,
+    // 离开时才过期，避免列表刚显示时把将要卸载的详情也顺带刷新。
+    ...(viewer !== undefined && { staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false }),
+    queryFn: async ({ signal }) =>
+      (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } }, signal })) as InstanceDetail,
   })
 }
 

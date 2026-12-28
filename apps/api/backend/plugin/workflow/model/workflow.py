@@ -67,6 +67,13 @@ class WfDefinitionVersion(DataClassBase, DateTimeMixin):
     id: Mapped[id_key] = mapped_column(init=False)
     definition_id: Mapped[int] = mapped_column(sa.BigInteger, index=True, comment='流程定义 ID')
     version_no: Mapped[int] = mapped_column(comment='版本号')
+    # 定义行上的展示信息属于草稿。发起和查询实例只读各自版本的这五列。
+    name: Mapped[str] = mapped_column(UniversalStr(64), comment='发布名称')
+    category: Mapped[str | None] = mapped_column(UniversalStr(32), comment='发布分组')
+    icon: Mapped[str | None] = mapped_column(UniversalStr(64), comment='发布图标')
+    description: Mapped[str | None] = mapped_column(UniversalStr(256), comment='发布说明')
+    sort: Mapped[int] = mapped_column(comment='发布排序')
+    return_policy: Mapped[int] = mapped_column(comment='退回规则（1 历史路径，2 严格前驱）')
     # 表单和流程存在同一个版本里一起发布（#107 设计 6.5）：分开存版本就会出现
     # 「表单 v3 + 流程 v2」，条件节点引用的字段可能根本不存在
     form_json: Mapped[str] = mapped_column(UniversalText, comment='表单 schema（唯一真源）')

@@ -1,6 +1,6 @@
 """流程定义：草稿 / 发布 / 版本（#107 设计 3 / 9）
 
-- 编辑永远在草稿上做（`wf_definition.draft_*`），**保存草稿时不校验**
+- 编辑永远在草稿上做（`wf_definition` 的展示列和 `draft_*`），**保存草稿时不校验**
 - 发布时才校验，有 ERROR 就拒绝；通过后把草稿**原样**拷进一条新的 version 行
 - 在途实例拿的是自己的快照，改定义不影响它们
 """
@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 
 from backend.common.exception import errors
 from backend.common.i18n import t
-from backend.plugin.workflow.engine.flow import validate_publish
+from backend.plugin.workflow.engine.flow import index_nodes, validate_publish
 from backend.plugin.workflow.enums import FORM_BIZ_TYPE, DefinitionStatus
 from backend.plugin.workflow.handler import get_handler
 from backend.plugin.workflow.model import WfDefinition, WfDefinitionVersion, WfInstance
@@ -110,7 +110,23 @@ async def delete(db: AsyncSession, pk: int) -> None:
 
 
 def check(d: WfDefinition) -> list[dict[str, str]]:
-    return validate_publish(json.loads(d.draft_form_json), json.loads(d.draft_model_json))
+    model = json.loads(d.draft_model_json)
+    issues = validate_publish(json.loads(d.draft_form_json), model)
+    if d.biz_type != FORM_BIZ_TYPE and not any(i['level'] == 'ERROR' for i in issues):
+        for ref in index_nodes(model).values():
+            if ref.node.get('businessActions') or ref.node['type'] == 'data':
+                issues.append({
+                    'level': 'ERROR',
+                    'code': 'FORM_ONLY',
+                    'nodeId': ref.node['id'],
+                    'message': '业务按钮和状态操作仅限表单流程',
+                })
+    return issues
+
+
+def metadata(source: WfDefinition | WfDefinitionVersion) -> dict[str, Any]:
+    """展示字段是一个整体。版本里的空值不能回退到草稿。"""
+    return {key: getattr(source, key) for key in ('name', 'category', 'icon', 'description', 'sort')}
 
 
 async def publish(
@@ -121,13 +137,27 @@ async def publish(
     草稿和当前版本**一字不差**时不再出新版本：反复点「发布」会刷出一串内容相同的 v3 v4 v5，
     版本历史就没法看了。停用状态下点发布 = 重新启用当前版本。
     """
-    d = await get(db, pk)
+    # 同一定义的两次发布串行读草稿和版本号，避免并发生成同一个版本号。
+    d = await db.scalar(
+        select(WfDefinition)
+        .where(WfDefinition.id == pk, WfDefinition.deleted == 0)
+        .execution_options(populate_existing=True)
+        .with_for_update()
+        .with_hint(WfDefinition, 'WITH (UPDLOCK)', dialect_name='mssql')
+    )
+    if d is None:
+        raise errors.NotFoundError(msg=t('error.workflow.definition_not_found'))
     issues = check(d)
     if any(i['level'] == 'ERROR' for i in issues):
         return None, issues, False
     if d.current_version_id is not None:
         cur = await db.get(WfDefinitionVersion, d.current_version_id)
-        if cur is not None and cur.form_json == d.draft_form_json and cur.model_json == d.draft_model_json:
+        if (
+            cur is not None
+            and cur.form_json == d.draft_form_json
+            and cur.model_json == d.draft_model_json
+            and metadata(cur) == metadata(d)
+        ):
             d.status = DefinitionStatus.published
             return cur, issues, False
     last = await db.scalar(
@@ -138,6 +168,8 @@ async def publish(
     v = WfDefinitionVersion(
         definition_id=pk,
         version_no=last + 1,
+        **metadata(d),
+        return_policy=2,
         # 原样拷贝，不经过解析再序列化
         form_json=d.draft_form_json,
         model_json=d.draft_model_json,
@@ -185,15 +217,16 @@ async def my_recent_counts(db: AsyncSession, user_id: int) -> dict[int, int]:
     return dict(rows.all())
 
 
-async def startable(db: AsyncSession) -> list[WfDefinition]:
+async def startable(db: AsyncSession) -> list[tuple[WfDefinition, WfDefinitionVersion]]:
     """发起页：已发布的表单审批。业务审批由业务页面发起，不出现在这里"""
     stmt = (
-        select(WfDefinition)
+        select(WfDefinition, WfDefinitionVersion)
+        .join(WfDefinitionVersion, WfDefinitionVersion.id == WfDefinition.current_version_id)
         .where(
             WfDefinition.deleted == 0,
             WfDefinition.status == DefinitionStatus.published,
             WfDefinition.biz_type == FORM_BIZ_TYPE,
         )
-        .order_by(WfDefinition.sort, WfDefinition.id)
+        .order_by(WfDefinitionVersion.sort, WfDefinition.id)
     )
-    return list((await db.scalars(stmt)).all())
+    return [(d, v) for d, v in await db.execute(stmt)]

@@ -13,6 +13,8 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
+from pydantic import ValidationError
+
 from backend.plugin.workflow.engine.schema import COLUMN_TYPES, CONDITION_TYPES, FlowModel, FormSchema
 
 if TYPE_CHECKING:
@@ -24,6 +26,8 @@ class NodeRef:
     node: dict[str, Any]
     #: 这个节点走完之后去哪：它自己的 `next`，没有就是外层条件节点的出口（None = 结束）
     after: dict[str, Any] | None
+    #: 最近的公共发起 / 人工前驱。分支内部的最后一个节点不能带到汇合点。
+    previous: str | None
 
 
 def index_nodes(model: dict[str, Any]) -> dict[str, NodeRef]:
@@ -34,16 +38,18 @@ def index_nodes(model: dict[str, Any]) -> dict[str, NodeRef]:
     """
     out: dict[str, NodeRef] = {}
 
-    def walk(node: dict[str, Any] | None, cont: dict[str, Any] | None) -> None:
+    def walk(node: dict[str, Any] | None, cont: dict[str, Any] | None, previous: str | None) -> None:
         while node is not None:
             after = node.get('next') or cont
-            out[node['id']] = NodeRef(node, after)
+            out[node['id']] = NodeRef(node, after, previous)
             if node['type'] == 'condition':
                 for br in node.get('branches') or []:
-                    walk(br.get('child'), after)
+                    walk(br.get('child'), after, previous)
+            elif node['type'] in {'start', 'approval'}:
+                previous = node['id']
             node = node.get('next')
 
-    walk(model['root'], None)
+    walk(model['root'], None, None)
     return out
 
 
@@ -154,8 +160,18 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
     try:
         form = FormSchema.model_validate(form_json)
         FlowModel.model_validate(model_json)
-    except Exception as e:
-        err('SCHEMA_INVALID', str(e)[:500])
+    except ValidationError as e:
+        problem = e.errors(include_input=False)[0]
+        ref = {}
+        part = form_json if problem['loc'][:1] == ('fields',) else model_json
+        for key in problem['loc']:
+            if isinstance(part, dict):
+                if isinstance(part.get('id'), str) and part.get('type'):
+                    ref['fieldId' if problem['loc'][0] == 'fields' else 'nodeId'] = part['id']
+                part = part.get(key, part)
+            elif isinstance(part, list) and isinstance(key, int):
+                part = part[key]
+        err('SCHEMA_INVALID', str(e)[:500], **ref)
         return issues
 
     fields = {f.id: f for f in form.fields}
@@ -184,14 +200,44 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
             err(
                 'FIELD_PERM_UNKNOWN', '发起人的字段权限引用了不存在的字段', nodeId=model_json['root']['id'], fieldId=fid
             )
+    if any(
+        n.node['type'] not in {'approval', 'start'} and ('fieldPerms' in n.node or 'requiredFields' in n.node)
+        for n in nodes.values()
+    ):
+        err('FIELD_PERM_NODE', '仅发起和人工节点能配置字段权限')
+        return issues
     if len(nodes) != _count_nodes(model_json['root']):
         err('NODE_DUPLICATE_ID', '流程里有重复的节点 ID')
     approvals = 0
+    branch_ids = set()
     for ref in nodes.values():
         n = ref.node
         nid = n['id']
+        if (
+            not nid.strip()
+            or len(nid) > 64
+            or not isinstance(n.get('name', ''), str)
+            or not n.get('name', 'ok').strip()
+            or len(n.get('name', '')) > 64
+        ):
+            err('NODE_NAME', '节点 ID 和名称不能为空且不能超过 64 个字符', nodeId=nid)
+        if n['type'] != 'approval' and ('businessActions' in n or 'taskKind' in n):
+            err('BUSINESS_NODE', '业务按钮只能配置在人工节点上', nodeId=nid)
+        if n['type'] in {'start', 'approval'}:
+            default = 'editable' if n['type'] == 'start' else 'readonly'
+            for fid in n.get('requiredFields') or []:
+                f = fields.get(fid)
+                if (
+                    not f
+                    or f.calc
+                    or f.type == 'description'
+                    or (n.get('fieldPerms') or {}).get(fid, default) != 'editable'
+                ):
+                    err('REQUIRED_FIELD', '节点必填只能引用本节点可编辑的输入项', nodeId=nid, fieldId=fid)
         if n['type'] == 'approval':
             approvals += 1
+            if n.get('businessActions') or n.get('taskKind', 'approval') != 'approval':
+                _check_business(n, strict_predecessors(nodes, nid), err)
             a = n.get('assignee')
             if not a:
                 err('APPROVER_EMPTY', f'「{n["name"]}」没配审批人', nodeId=nid)
@@ -216,6 +262,8 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
                     err('FIELD_PERM_UNKNOWN', f'「{n["name"]}」的字段权限引用了不存在的字段', nodeId=nid, fieldId=fid)
                 elif perm == 'editable' and fields[fid].type == 'description':
                     err('FIELD_PERM_INVALID', '说明文字不能设成可编辑', nodeId=nid, fieldId=fid)
+        elif n['type'] == 'data' and not n['businessStatus'].strip():
+            err('DATA_STATUS', '业务状态不能是空白', nodeId=nid)
         elif n['type'] == 'cc':
             if not n.get('targets'):
                 warn('CC_EMPTY', f'「{n.get("name") or "抄送"}」没配抄送人', nodeId=nid)
@@ -226,9 +274,12 @@ def validate_publish(form_json: dict[str, Any], model_json: dict[str, Any]) -> l
             if len(defaults) != 1:
                 err('CONDITION_NO_DEFAULT', '条件节点要有且只有一个兜底分支', nodeId=nid)
             for b in n['branches']:
+                if not b['id'].strip() or b['id'] in branch_ids:
+                    err('BRANCH_ID', '分支 ID 为空或重复', nodeId=nid)
+                branch_ids.add(b['id'])
                 if b.get('default'):
                     continue
-                if not b.get('when'):
+                if not b.get('when') or not _valid_condition(b['when']):
                     err('CONDITION_EMPTY', f'分支「{b["name"]}」没写条件', nodeId=nid)
                 for var in _vars(b.get('when')):
                     if var in BUILTIN_VARS:
@@ -269,11 +320,18 @@ def _check_form_rules(  # ruff:ignore[complex-structure]
     # 对任何人 hidden 的字段：显示条件引用它，看得到「这个字段出没出现」就能推出它的值
     hidden_any = {k for k, v in (model_json['root'].get('fieldPerms') or {}).items() if v == 'hidden'}
     for ref in nodes.values():
+        if ref.node['type'] not in {'approval', 'start'}:
+            continue
         hidden_any |= {k for k, v in (ref.node.get('fieldPerms') or {}).items() if v == 'hidden'}
 
     for i, f in enumerate(raw):
         label, fid = f.get('label') or f['id'], f['id']
-        for c in f.get('columns') or []:
+        _check_properties(f, fid, err)
+        columns = f.get('columns') or []
+        if len({c['id'] for c in columns}) != len(columns):
+            err('COLUMN_ID', '明细列 ID 不能重复', fieldId=fid)
+        for c in columns:
+            _check_properties(c, fid, err)
             if c.get('visibleWhen') or c.get('calc'):
                 err('COLUMN_RULE', f'明细表「{label}」的列不支持显示条件 / 自动计算', fieldId=fid)
         for var in _vars(f.get('visibleWhen')):
@@ -303,6 +361,14 @@ def _check_form_rules(  # ruff:ignore[complex-structure]
             if src['type'] != 'table' or col is None or col['type'] not in {'number', 'amount'}:
                 err('CALC_SOURCE', f'「{label}」要选明细表里的一列数字 / 金额来合计', fieldId=fid)
 
+        if src and any(
+            (r.node.get('fieldPerms') or {}).get(src['id']) == 'hidden'
+            and (r.node.get('fieldPerms') or {}).get(fid) != 'hidden'
+            for r in nodes.values()
+            if r.node['type'] in {'approval', 'start'}
+        ):
+            err('CALC_HIDDEN', '计算结果不能暴露隐藏字段', fieldId=fid)
+
 
 def _count_nodes(node: dict[str, Any] | None) -> int:
     n = 0
@@ -327,7 +393,11 @@ def _vars(cond: dict[str, Any] | None) -> list[str]:
 
 
 def _check_assignee(a: dict[str, Any], fields: dict, nid: str, name: str, err: Callable[..., None]) -> None:
+    from backend.plugin.workflow.engine.form import is_bigint_id
+
     kind = a.get('kind')
+    if any(not is_bigint_id(pk) for pk in [*(a.get('user_ids') or []), *(a.get('role_ids') or [])]):
+        err('APPROVER_INVALID', '指定成员或角色 ID 不合法', nodeId=nid)
     if kind == 'user' and not a.get('user_ids'):
         err('APPROVER_EMPTY', f'「{name}」指定了成员却一个都没选', nodeId=nid)
     if kind == 'role' and not a.get('role_ids'):
@@ -344,3 +414,97 @@ def _check_assignee(a: dict[str, Any], fields: dict, nid: str, name: str, err: C
 def condition_variables(form_data: dict[str, Any], initiator_dept_id: int | None) -> dict[str, Any]:
     """条件求值用的变量表：表单字段 + 内置变量。ID 一律字符串（硬纪律 6）"""
     return {**form_data, '$initiator_dept': str(initiator_dept_id) if initiator_dept_id else None}
+
+
+def _check_business(node: dict[str, Any], ancestors: set[str], err: Callable[..., None]) -> None:
+    nid = node['id']
+    buttons = node.get('businessActions') or []
+    if (
+        node.get('mode', 'any') != 'any'
+        or node.get('actions')
+        or (node.get('timeout') or {}).get('action') == 'approve'
+        or (node.get('aiApprove') or {}).get('enabled')
+    ):
+        err('BUSINESS_MODE', '业务按钮仅支持或签，不能混用普通动作或自动同意', nodeId=nid)
+    if not any(btn['target'] == 'next' for btn in buttons):
+        err('BUSINESS_EXIT', '人工任务至少需要一个前进按钮', nodeId=nid)
+    if len({btn['id'] for btn in buttons}) != len(buttons):
+        err('BUSINESS_ID', '按钮 ID 不能重复', nodeId=nid)
+    for btn in buttons:
+        _check_button(btn, nid, ancestors, err)
+
+
+def _check_button(btn: dict[str, Any], nid: str, ancestors: set[str], err: Callable[..., None]) -> None:
+    target = btn['target']
+    if not btn['name'].strip() or not (btn.get('businessStatus') or 'ok').strip():
+        err('BUSINESS_NAME', '按钮名称和业务状态不能是空白', nodeId=nid)
+    if target == 'next' and not btn['validate']:
+        err('BUSINESS_VALIDATE', '前进按钮必须校验表单', nodeId=nid)
+    if target == 'return':
+        if btn.get('targetNodeId') not in ancestors:
+            err('BUSINESS_RETURN', '只能退回到此前的发起或人工节点', nodeId=nid)
+    elif btn.get('targetNodeId') is not None:
+        err('BUSINESS_TARGET', '只有退回按钮能指定节点', nodeId=nid)
+
+
+def strict_predecessors(nodes: dict[str, NodeRef], node_id: str) -> set[str]:
+    """发布检查和实际执行共用，遇到未发布草稿里的重复 ID 也能停止。"""
+    result = set()
+    while node_id in nodes and (prev := nodes[node_id].previous) is not None and prev not in result:
+        result.add(prev)
+        node_id = prev
+    return result
+
+
+def _valid_condition(cond: dict[str, Any]) -> bool:
+    groups = [cond[k] for k in ('all', 'any') if cond.get(k) is not None]
+    if groups:
+        return (
+            len(groups) == 1
+            and not cond.get('var')
+            and not cond.get('op')
+            and bool(groups[0])
+            and all(_valid_condition(item) for item in groups[0])
+        )
+    if not cond.get('var') or not cond.get('op'):
+        return False
+    if cond['op'] in {'empty', 'not_empty'}:
+        return True
+    value = cond.get('value')
+    if isinstance(value, list):
+        return cond['op'] in {'in', 'not_in'} and bool(value) and all(isinstance(v, (str, int, float)) for v in value)
+    return isinstance(value, (str, int, float)) and not isinstance(value, bool)
+
+
+def _check_properties(field: dict[str, Any], fid: str, err: Callable[..., None]) -> None:
+    from backend.plugin.workflow.engine.form import normalize_value
+
+    kind = field['type']
+    widget = field.get('widget')
+    if not field['label'].strip():
+        err('FIELD_LABEL', '字段名称不能为空', fieldId=fid)
+    if widget and {'radio': 'select', 'section': 'description', 'image': 'attachment'}[widget] != kind:
+        err('FIELD_WIDGET', '控件外观与字段类型不匹配', fieldId=fid)
+    if (kind == 'relation') != (field.get('source') == 'my_approved'):
+        err('FIELD_SOURCE', '关联来源只能是本人已通过的表单', fieldId=fid)
+    low, high = field.get('min'), field.get('max')
+    if any(field.get(k) is not None for k in ('min', 'max', 'precision')) and kind not in {'amount', 'number'}:
+        err('FIELD_RANGE_TYPE', '只有数字和金额可设置范围和精度', fieldId=fid)
+    if low is not None and high is not None and low > high:
+        err('FIELD_RANGE', '最小值不能超过最大值', fieldId=fid)
+    if kind in {'select', 'multiselect'} and (
+        not field.get('options') or any(not o['value'].strip() or not o['label'].strip() for o in field['options'])
+    ):
+        err('FIELD_OPTION_EMPTY', '选项名称和值不能为空', fieldId=fid)
+    if field.get('visibleWhen') is not None and not _valid_condition(field['visibleWhen']):
+        err('VISIBLE_WHEN_INVALID', '显示条件不完整', fieldId=fid)
+    value = field.get('defaultValue')
+    if value is not None and (
+        kind in {'description', 'table', 'user', 'dept', 'relation', 'attachment'}
+        or field.get('calc')
+        or value == []
+        or (isinstance(value, str) and not value.strip())
+        or normalize_value(field, value)[1]
+        or (kind in {'date', 'daterange'} and normalize_value(field, value)[0] != value)
+    ):
+        err('FIELD_DEFAULT', '默认值不符合字段类型、范围或精度', fieldId=fid)

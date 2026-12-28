@@ -3001,6 +3001,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sys/workflow/directory/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 关联记录：本人已通过的表单 */
+        get: operations["get_directory_records_api_v1_sys_workflow_directory_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sys/workflow/directory/depts": {
         parameters: {
             query?: never;
@@ -4676,12 +4693,17 @@ export interface components {
          * @description 动作。数值是前后端契约，能力信封里的 `action` 就是它
          * @enum {string}
          */
-        Action: "approve" | "reject" | "withdraw" | "transfer" | "cc" | "remind" | "terminate" | "send_back" | "reassign" | "take_back" | "add_sign";
+        Action: "custom" | "approve" | "reject" | "withdraw" | "transfer" | "cc" | "remind" | "terminate" | "send_back" | "reassign" | "take_back" | "add_sign";
         /**
          * ActionParam
          * @description 对实例执行一个动作
          */
         ActionParam: {
+            /**
+             * Action Id
+             * @description 业务按钮 ID，必须同时提交当前待办 ID
+             */
+            action_id?: string | null;
             /** @description 动作 */
             action: components["schemas"]["Action"];
             /**
@@ -14059,6 +14081,23 @@ export interface components {
             /** Data */
             data: components["schemas"]["WebhookEventItem"][];
         };
+        /** ResponseSchemaModel[list[WorkflowRecordOption]] */
+        ResponseSchemaModel_list_WorkflowRecordOption__: {
+            /**
+             * Code
+             * @description 返回状态码
+             * @default 200
+             */
+            code: number;
+            /**
+             * Msg
+             * @description 返回信息
+             * @default 请求成功
+             */
+            msg: string;
+            /** Data */
+            data: components["schemas"]["WorkflowRecordOption"][];
+        };
         /** ResponseSchemaModel[list[dict[str, Any]]] */
         ResponseSchemaModel_list_dict_str__Any___: {
             /**
@@ -15657,6 +15696,13 @@ export interface components {
             sample: {
                 [key: string]: unknown;
             };
+        };
+        /** WorkflowRecordOption */
+        WorkflowRecordOption: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
         };
         /**
          * _Links
@@ -22668,6 +22714,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseModel"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_directory_records_api_v1_sys_workflow_directory_records_get: {
+        parameters: {
+            query?: {
+                /** @description 标题 / 摘要关键字 */
+                keyword?: string | null;
+                /** @description 逗号分隔的实例 ID */
+                ids?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseSchemaModel_list_WorkflowRecordOption__"];
                 };
             };
             /** @description Validation Error */

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  IconArrowsSplit2, IconCopy, IconGitBranch, IconPlus, IconSend, IconUserCheck, IconX,
+  IconChevronLeft, IconChevronRight, IconArrowMoveRight, IconGripVertical, IconLock, IconArrowsSplit2, IconCopy, IconGitBranch, IconPlus, IconSend, IconUserCheck, IconX,
 } from '@tabler/icons-react'
 
 import { Button } from '@admin/ui/components/button'
@@ -10,6 +10,7 @@ import {
 } from '@admin/ui/components/dropdown-menu'
 import { cn } from '@admin/ui/lib/utils'
 
+import type { InsertKind } from './flow-edit'
 import type { AssigneeRule, Branch, Cond, FlowModel, FlowNode, FormSchema } from './api'
 
 /**
@@ -23,12 +24,17 @@ import type { AssigneeRule, Branch, Cond, FlowModel, FlowNode, FormSchema } from
  */
 type Ctx = {
   editable: boolean
+  drag?: { id: string; target?: string; by?: number }
+  target?: string | null
   form?: FormSchema
   selected?: string | null
-  onSelect?: (id: string) => void
-  onInsert?: (at: InsertAt, type: FlowNode['type']) => void
+  onSelect?: (id: string, trigger: HTMLElement) => void
+  onShift?: (from: string, to: string) => void
+  onMove?: (id: string, name: string, trigger: HTMLElement) => void
+  moving?: { id: string; targets: Map<string, string>; place: (key: string) => void }
+  onInsert?: (at: InsertAt, type: InsertKind, trigger: HTMLElement | null) => void
   onRemove?: (id: string) => void
-  onAddBranch?: (condId: string) => void
+  onAddBranch?: (condId: string, trigger: HTMLElement) => void
   onRemoveBranch?: (condId: string, branchId: string) => void
   /** 只读模式：节点 ID → done / current / rejected；`branch:<id>` → taken */
   state?: Record<string, string>
@@ -59,19 +65,27 @@ export function FlowView({ model, ...ctx }: Ctx & { model: FlowModel }) {
 function Pill({ tone, id, children }: { tone: 'start' | 'end'; id?: string; children: React.ReactNode }) {
   const ctx = React.useContext(FlowCtx)
   // 设计器里「发起人」可以点：配发起人的字段权限
-  const clickable = tone === 'start' && ctx.editable && !!id
+  const clickable = tone === 'start' && ctx.editable && !ctx.moving && !!id
   return (
     <div
       role={clickable ? 'button' : undefined}
       tabIndex={clickable ? 0 : undefined}
-      onClick={() => clickable && id && ctx.onSelect?.(id)}
-      onKeyDown={(e) => clickable && id && e.key === 'Enter' && ctx.onSelect?.(id)}
+      onClick={e => clickable && id && ctx.onSelect?.(id, e.currentTarget)}
+      onKeyDown={e => {
+        if (clickable && id && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          ctx.onSelect?.(id, e.currentTarget)
+        }
+      }}
       className={cn(
         'rounded-full px-4 py-1.5 text-xs font-medium',
         tone === 'start' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
         clickable && 'cursor-pointer hover:opacity-90',
+        ctx.target === (id ?? '$end') && 'ring-4 ring-emerald-500/40',
         clickable && ctx.selected === id && 'ring-3 ring-primary/30'
       )}
+      data-fixed={ctx.editable || undefined}
+      data-flow-id={id ?? '$end'}
       data-testid={tone === 'start' ? 'flow-start' : 'flow-end'}
     >
       {children}
@@ -91,19 +105,37 @@ function Chain({ node }: { node: FlowNode | null }) {
 
 /** 连线 + 插入按钮 */
 function Connector({ at, short }: { at: InsertAt; short?: boolean }) {
-  const { editable, onInsert } = React.useContext(FlowCtx)
+  const { editable, onInsert, drag, moving } = React.useContext(FlowCtx)
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const insert = (kind: InsertKind) => onInsert?.(at, kind, trigger.current)
+  const key = 'after' in at ? at.after : `${at.cond}:${at.branch}`
+  const destination = moving?.targets.get(key)
+  const landing = drag && !drag.id.includes(':') && drag.target === key
   const { t } = useTranslation()
   return (
-    <div className={cn('relative flex flex-col items-center', short ? 'h-6' : 'h-12')}>
+    <div data-flow-drop={editable ? key : undefined} data-landing={landing || undefined}
+      className={cn('relative flex flex-col items-center', editable && 'w-40', short ? (editable ? 'h-9' : 'h-6') : 'h-12',
+        landing && 'rounded-lg bg-primary/10')}>
+      {landing && <div className="absolute top-1/2 h-0.5 w-full bg-primary" />}
       <div className="h-full w-px bg-border" />
-      {editable && onInsert && (
+      {editable && moving && destination !== undefined && (
+        <button type="button" data-flow-place={key} onClick={() => moving.place(key)}
+          aria-label={t('移到「{{name}}」之后', { name: destination || t('发起人') })}
+          className="absolute top-1/2 flex h-7 -translate-y-1/2 items-center gap-1 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground shadow-sm ring-4 ring-primary/15 hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2">
+          <IconArrowMoveRight className="size-4" />{t('移到这里')}
+        </button>
+      )}
+      {editable && !moving && onInsert && (
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
               <Button
+                ref={trigger}
                 variant="outline"
                 size="icon"
-                className="absolute top-1/2 size-6 -translate-y-1/2 rounded-full bg-background shadow-xs"
+                className={cn('absolute top-1/2 size-7 -translate-y-1/2 rounded-full bg-background shadow-xs',
+                  drag && !drag.id.includes(':') && 'border-primary/60 text-primary',
+                  landing && 'border-primary bg-primary text-primary-foreground')}
                 aria-label={t('添加节点')}
                 data-testid={'after' in at ? `flow-add-after-${at.after}` : `flow-add-in-${at.branch}`}
               />
@@ -111,16 +143,22 @@ function Connector({ at, short }: { at: InsertAt; short?: boolean }) {
           >
             <IconPlus className="size-3.5" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center">
-            <DropdownMenuItem onClick={() => onInsert(at, 'approval')} data-testid="flow-add-approval">
+          <DropdownMenuContent align="center" className="min-w-40">
+            <DropdownMenuItem onClick={() => insert('approval')} data-testid="flow-add-approval">
               <IconUserCheck className="size-4 text-amber-600" />
               {t('审批人')}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onInsert(at, 'cc')} data-testid="flow-add-cc">
+            {([['handle', t('办理')], ['fill', t('填写')], ['confirm', t('确认')], ['data', t('数据操作')]] as const).map(([kind, label]) =>
+              <DropdownMenuItem key={kind} onClick={() => insert(kind)} data-testid={`flow-add-${kind}`}>
+                {kind === 'data' ? <IconCopy className="size-4 text-sky-600" /> : <IconUserCheck className="size-4 text-primary" />}
+                {label}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => insert('cc')} data-testid="flow-add-cc">
               <IconSend className="size-4 text-sky-600" />
               {t('抄送人')}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onInsert(at, 'condition')} data-testid="flow-add-condition">
+            <DropdownMenuItem onClick={() => insert('condition')} data-testid="flow-add-condition">
               <IconGitBranch className="size-4 text-emerald-600" />
               {t('条件分支')}
             </DropdownMenuItem>
@@ -155,39 +193,52 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
   const summary = isApproval
     ? describeRule(node.assignee, ctx, t) +
       (node.mode === 'all' ? ` · ${t('会签')}` : node.mode === 'seq' ? ` · ${t('依次审批')}` : '')
-    : node.targets.length
+    : node.type === 'data' ? node.businessStatus || t('请填写业务状态') : node.targets.length
       ? node.targets.map((r) => describeRule(r, ctx, t)).join('、')
       : t('未设置抄送人')
   return (
     <div
-      role={ctx.editable ? 'button' : undefined}
-      tabIndex={ctx.editable ? 0 : undefined}
-      onClick={() => ctx.onSelect?.(node.id)}
-      onKeyDown={(e) => e.key === 'Enter' && ctx.onSelect?.(node.id)}
       className={cn(
+        ctx.target === node.id && 'ring-4 ring-emerald-500/40',
         'group relative w-64 overflow-hidden rounded-xl border bg-card text-start shadow-sm transition-shadow',
-        ctx.editable && 'cursor-pointer hover:shadow-md',
-        ctx.selected === node.id && 'border-primary ring-3 ring-primary/20',
+        ctx.editable && 'hover:shadow-md has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+        ctx.moving?.id === node.id && 'border-primary bg-primary/5 ring-2 ring-primary/30',
+        ctx.drag?.id === node.id && 'opacity-50',
+        ctx.selected === node.id && 'border-primary bg-primary/5',
         ctx.issues?.has(node.id) && 'border-destructive ring-3 ring-destructive/20',
         !ctx.editable && ctx.state && !state && 'opacity-50',
         state && STATE_RING[state]
       )}
+      data-moving={ctx.moving?.id === node.id || undefined}
+      data-flow-id={node.id}
       data-testid={`flow-node-${node.id}`}
       data-state={state}
     >
+      {ctx.editable && (
+        <button type="button" data-flow-open disabled={!!ctx.moving}
+          className="absolute inset-0 cursor-pointer rounded-xl outline-none disabled:cursor-default"
+          title={t('拖到连线上的加号插入节点')} aria-label={`${node.name} · ${summary}`}
+          onClick={e => ctx.onSelect?.(node.id, e.currentTarget)} />
+      )}
       <div
         className={cn(
-          'flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white',
-          isApproval ? 'bg-gradient-to-r from-amber-500 to-orange-500' : 'bg-gradient-to-r from-sky-500 to-blue-500'
+          'flex items-center gap-1.5 px-3.5 pt-3 text-sm font-semibold',
+          isApproval ? 'text-foreground' : 'text-sky-700 dark:text-sky-300'
         )}
       >
+        {ctx.editable && <IconGripVertical className="-ms-1 size-3.5 shrink-0 text-muted-foreground" />}
         {isApproval ? <IconUserCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
         <span className="truncate">{node.name}</span>
+        <span className="ms-auto shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
+          {isApproval ? { approval: t('审批'), handle: t('办理'), fill: t('填写'), confirm: t('确认') }[node.taskKind ?? 'approval']
+            : node.type === 'data' ? t('数据操作') : t('抄送')}
+        </span>
         {ctx.editable && ctx.onRemove && (
           <button
             type="button"
+            disabled={!!ctx.moving}
             aria-label={t('删除节点')}
-            className="ms-auto rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-white/20 focus:opacity-100"
+            className="relative rounded p-0.5 text-muted-foreground hover:bg-muted focus:opacity-100"
             onClick={(e) => {
               e.stopPropagation()
               ctx.onRemove?.(node.id)
@@ -198,7 +249,20 @@ function Card({ node }: { node: Exclude<FlowNode, { type: 'condition' }> }) {
           </button>
         )}
       </div>
-      <p className={cn('flex min-h-11 items-center px-3.5 py-2.5 text-sm', !isApproval || node.assignee ? '' : 'text-destructive')}>{summary}</p>
+      <div className="flex min-h-9 items-center gap-1 px-3.5 pb-2 text-xs">
+        <p className={cn('min-w-0 break-words text-muted-foreground', isApproval && !node.assignee && 'text-destructive')}>{summary}</p>
+        {ctx.editable && ctx.onMove && (
+          <button type="button" className="relative ms-auto flex h-6 shrink-0 items-center gap-1 rounded px-1 text-primary hover:bg-primary/10 disabled:opacity-40"
+            data-testid={`flow-move-${node.id}`} disabled={!!ctx.moving}
+            onClick={e => ctx.onMove?.(node.id, node.name, e.currentTarget)}>
+            <IconArrowMoveRight className="size-3.5" />{t('移动到')}
+          </button>
+        )}
+      </div>
+      {ctx.editable && isApproval && !!node.businessActions?.length &&
+        <div className="flex flex-wrap gap-1 border-t px-3 py-2">
+          {node.businessActions.map(a => <span key={a.id} className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 text-xs">{a.name}</span>)}
+        </div>}
     </div>
   )
 }
@@ -216,7 +280,8 @@ function ConditionBlock({ node }: { node: Extract<FlowNode, { type: 'condition' 
               variant="outline"
               size="sm"
               className="h-6 rounded-full bg-background px-2 text-xs text-emerald-700 dark:text-emerald-400"
-              onClick={() => ctx.onAddBranch?.(node.id)}
+              disabled={!!ctx.moving}
+              onClick={e => ctx.onAddBranch?.(node.id, e.currentTarget)}
               data-testid={`flow-add-branch-${node.id}`}
             >
               <IconArrowsSplit2 className="size-3.5" />
@@ -227,6 +292,7 @@ function ConditionBlock({ node }: { node: Extract<FlowNode, { type: 'condition' 
               variant="ghost"
               size="icon"
               className="size-6 rounded-full"
+              disabled={!!ctx.moving}
               aria-label={t('删除整个条件分支')}
               onClick={() => ctx.onRemove?.(node.id)}
               data-testid={`flow-remove-${node.id}`}
@@ -267,35 +333,48 @@ function BranchColumn({
   const taken = ctx.state?.[`branch:${branch.id}`] === 'taken'
   const selectKey = `${cond.id}:${branch.id}`
   return (
-    <div className="relative flex flex-col items-center px-6">
+    <div className={cn('relative flex flex-col items-center px-6', ctx.drag?.id === selectKey && 'opacity-50')}>
+      {ctx.drag?.by && ctx.drag.target === selectKey && (
+        <div data-landing="true" className={cn('absolute inset-y-4 w-1 rounded-full bg-primary', ctx.drag.by < 0 ? 'left-2' : 'right-2')} />
+      )}
       {/* 分叉和汇合的横线：首列只画右半、末列只画左半，拼出「凹」形。
           画真的线而不是用背景色盖掉一半 —— 画布是点阵底，盖上去会留一道白条 */}
       <div aria-hidden className="absolute top-0 h-px bg-border" style={{ left: first ? '50%' : 0, right: last ? '50%' : 0 }} />
       <div aria-hidden className="absolute bottom-0 h-px bg-border" style={{ left: first ? '50%' : 0, right: last ? '50%' : 0 }} />
       <div className="h-6 w-px bg-border" />
       <div
-        role={ctx.editable ? 'button' : undefined}
-        tabIndex={ctx.editable ? 0 : undefined}
-        onClick={() => ctx.onSelect?.(selectKey)}
-        onKeyDown={(e) => e.key === 'Enter' && ctx.onSelect?.(selectKey)}
         className={cn(
-          'group w-60 rounded-xl border bg-card px-3.5 py-2.5 text-start shadow-sm',
-          ctx.editable && 'cursor-pointer hover:border-emerald-500/60',
-          ctx.selected === selectKey && 'border-emerald-500 ring-3 ring-emerald-500/20',
+          'group relative w-60 rounded-xl border bg-card px-3.5 py-2.5 text-start shadow-sm',
+          ctx.editable && 'hover:border-emerald-500/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
+          ctx.drag?.by && ctx.drag.target === selectKey && 'border-primary bg-primary/10',
+          ctx.target === cond.id && 'ring-4 ring-emerald-500/40',
+          ctx.selected === selectKey && 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950',
           ctx.issues?.has(cond.id) && 'border-destructive',
           taken && 'border-emerald-500 ring-3 ring-emerald-500/20',
           !ctx.editable && ctx.state && !taken && 'opacity-50'
         )}
+        title={ctx.editable ? (branch.default ? t('默认分支固定在最后') : t('拖到同组条件卡上调整优先级')) : undefined}
+        data-fixed={ctx.editable && branch.default || undefined}
+        data-flow-branch={ctx.editable ? selectKey : undefined}
+        data-flow-id={selectKey}
         data-testid={`flow-branch-${branch.id}`}
       >
+        {ctx.editable && (
+          <button type="button" data-flow-open disabled={!!ctx.moving}
+            aria-label={branch.name}
+            className="absolute inset-0 cursor-pointer rounded-xl outline-none disabled:cursor-default"
+            onClick={e => ctx.onSelect?.(selectKey, e.currentTarget)} />
+        )}
         <div className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          {ctx.editable && (branch.default ? <IconLock className="size-3.5 shrink-0" /> : <IconGripVertical className="size-3.5 shrink-0" />)}
           <span className="truncate">{branch.name}</span>
-          {!branch.default && <span className="ms-auto text-muted-foreground">{t('优先级 {{n}}', { n: index + 1 })}</span>}
+          {!branch.default && <span className="ms-auto shrink-0 text-muted-foreground">{t('优先级 {{n}}', { n: index + 1 })}</span>}
           {ctx.editable && !branch.default && cond.branches.length > 2 && (
             <button
               type="button"
+              disabled={!!ctx.moving}
               aria-label={t('删除这个条件')}
-              className="rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-muted focus:opacity-100"
+              className="relative rounded p-0.5 opacity-0 group-hover:opacity-100 hover:bg-muted focus:opacity-100"
               onClick={(e) => {
                 e.stopPropagation()
                 ctx.onRemoveBranch?.(cond.id, branch.id)
@@ -305,9 +384,26 @@ function BranchColumn({
             </button>
           )}
         </div>
-        <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
-          {branch.default ? t('其他条件都不满足时走这里') : describeCond(branch.when, ctx.form, t)}
-        </p>
+        <div className="mt-1 flex min-h-6 items-center gap-1">
+          <p className="line-clamp-2 min-w-0 text-sm text-muted-foreground">
+            {branch.default ? t('其他条件都不满足时走这里') : describeCond(branch.when, ctx.form, t)}
+          </p>
+          {ctx.editable && !branch.default && ctx.onShift && (
+            <div className="relative ms-auto flex shrink-0 text-primary">
+              {([-1, 1] as const).map(by => {
+                const adjacent = cond.branches[index + by]
+                const label = by < 0 ? t('左移') : t('右移')
+                const Icon = by < 0 ? IconChevronLeft : IconChevronRight
+                return <button type="button" key={by} aria-label={label} title={label}
+                  className="grid size-6 place-items-center rounded hover:bg-primary/10 disabled:opacity-25"
+                  disabled={!!ctx.moving || !adjacent || !!adjacent.default}
+                  onClick={() => ctx.onShift?.(selectKey, `${cond.id}:${adjacent.id}`)}>
+                  <Icon className="size-4" />
+                </button>
+              })}
+            </div>
+          )}
+        </div>
       </div>
       <Connector at={{ cond: cond.id, branch: branch.id }} short />
       <Chain node={branch.child} />

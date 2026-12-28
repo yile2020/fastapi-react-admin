@@ -3,8 +3,10 @@ import {
   createSerialQueue,
   draftSnapshot,
   forecastItems,
+  activeFormData,
+  initialFormData,
   formRules,
-  isEmpty,
+  isBlankDraft,
   keepUntouchedMarks,
   missingRequired,
   pendingMarks,
@@ -156,7 +158,7 @@ function Filler({
 
   // 旧单 / 草稿的内容只取当前表单里还在、发起人能填的字段 —— 流程改过版本的话旧字段可能已经没了
   const [form, setForm] = React.useState<FormData>(() =>
-    initial ? Object.fromEntries(Object.entries(initial).filter(([k]) => editable.has(k))) : {},
+    initialFormData(schema, initial, editable),
   )
   // 和表单初值同一个口径：草稿里有、而且现在能填的字段（`editable`）—— 只读 / 已删的字段上的标记会永久拦着提交
   const [aiFilled, setAiFilledState] = React.useState<string[]>(() => restoreMarks(initialAiFilled, initial, editable))
@@ -207,11 +209,12 @@ function Filler({
     return () => sub.remove()
   }, [fromOld, refreshMarks])
 
-  const draft = useDraftAutosave(code, form, aiFilled, applyServerMarks, !fromOld)
+  const draft = useDraftAutosave(code, form, aiFilled, applyServerMarks, !fromOld, isBlankDraft(schema, form))
   // 一次填写 = 一个幂等键：网络抖动重试 / 双击提交不会建出两张单
   const [key] = React.useState(idempotencyKey)
 
-  const inputs = React.useMemo(() => ({ form, selected }), [form, selected])
+  const active = React.useMemo(() => activeFormData(schema, form, editable), [schema, form, editable])
+  const inputs = React.useMemo(() => ({ form: active, selected }), [active, selected])
   const debounced = useDebounced(inputs, 400)
   const preview = usePreview(code, debounced.form, debounced.selected)
 
@@ -280,7 +283,7 @@ function Filler({
     try {
       // 走不到的节点上选过的人不带过去
       const picked = Object.fromEntries(pickNodes.filter((n) => selected[n.id]).map((n) => [n.id, selected[n.id]]))
-      const res = await start.mutateAsync({ code, form, selected: picked, key, urgent, keep_draft: fromOld })
+      const res = await start.mutateAsync({ code, form: active, selected: picked, key, urgent, keep_draft: fromOld })
       toast.success(t('已提交'))
       router.replace({ pathname: '/workflow/[id]', params: { id: String(res.instance_id) } })
     } catch (e) {
@@ -475,10 +478,11 @@ function useDraftAutosave(
   /** 存之前对过的服务端标记，交回去同步本地（只删不加） */
   onServerMarks: (server: readonly string[] | null) => unknown,
   enabled: boolean,
+  blank: boolean,
 ) {
   const qc = useQueryClient()
   const [status, setStatus] = React.useState<'idle' | 'saving' | 'error'>('idle')
-  const [savedAt, setSavedAt] = React.useState<string | null>(null)
+  const [saved, setSaved] = React.useState<{ at: string; raw: string } | null>(null)
   const stoppedRef = React.useRef(false)
   // 🔴 保存排成一条链（`@admin/api` 的 `draft-save.ts`）：GET + PUT 可能超过 1.5 秒，不排队的话旧表单那次后到会盖掉新表单
   const [queue] = React.useState(createSerialQueue)
@@ -494,7 +498,6 @@ function useDraftAutosave(
         if (draftSnapshot(form, aiFilled) === lastRef.current) return
         setStatus('saving')
         try {
-          const blank = Object.values(form).every(isEmpty)
           const r = await persistDraft(form, aiFilled, blank, {
             fetchMarks: async () => {
               const d = await fetchDraft(code)
@@ -508,7 +511,7 @@ function useDraftAutosave(
           lastRef.current = draftSnapshot(form, r.marks)
           if (r.server !== undefined) onServerMarks(r.server)
           void invalidateDraftList(qc)
-          setSavedAt(new Date().toISOString())
+          setSaved({ at: new Date().toISOString(), raw: lastRef.current })
           setStatus('idle')
         } catch {
           setStatus('error')
@@ -516,10 +519,10 @@ function useDraftAutosave(
       })
     }, 1500)
     return () => clearTimeout(h)
-  }, [code, form, aiFilled, onServerMarks, enabled, qc, queue])
+  }, [code, form, aiFilled, onServerMarks, enabled, blank, qc, queue])
   return {
     status,
-    savedAt,
+    savedAt: saved?.raw === draftSnapshot(form, aiFilled) ? saved.at : null,
     stop: async () => {
       stoppedRef.current = true
       // 等排着的、路上的**全部**落地（只等最后一次的话，前面那次可能在服务端删完草稿之后才到）

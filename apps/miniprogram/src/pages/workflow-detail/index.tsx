@@ -1,9 +1,9 @@
 import { Text, Textarea, View } from '@tarojs/components'
-import { useRouter } from '@tarojs/taro'
-import { type PropsWithChildren, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
+import { type PropsWithChildren, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { editPatch, type FormData, missingRequired, progressItems } from '@admin/api'
+import { editPatch, formRules, type FormData, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { GroupHeader } from '@/components/grouped'
@@ -11,6 +11,7 @@ import { Screen } from '@/components/screen'
 import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
 import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
 import { WorkflowForm } from '@/components/workflow-form'
+import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
 import { go, goBack, toast } from '@/lib/nav'
 import { useMe } from '@/lib/session'
@@ -43,7 +44,10 @@ function Loader() {
   const { t } = useTranslation()
   const id = useRouter().params.id ?? ''
   const me = useMe()
-  const q = useInstance(id)
+  const [visible, setVisible] = useState(true)
+  useDidHide(() => setVisible(false))
+  useDidShow(() => setVisible(true))
+  const q = useInstance(id, visible, me ? String(me.id) : '')
   const { mutate: markRead } = useMarkInstanceRead()
   const d = q.data
 
@@ -56,9 +60,9 @@ function Loader() {
     if (d.ccs.some((c) => c.user_id === String(me?.id) && !c.read_time)) markRead({ id, kind: 'cc' })
   }, [d, id, me, markRead])
 
-  if (d) return <Detail d={d} />
-  if (q.isError) return <ErrorBlock title={t('审批单打不开')} message={q.error.message} onRetry={() => void q.refetch()} />
-  return <Skeletons n={3} />
+  const failure = q.isError ? <ErrorBlock title={t('审批单打不开')} message={q.error.message} onRetry={() => void q.refetch()} /> : null
+  if (!d) return failure ?? <Skeletons n={3} />
+  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle'} failure={failure} />
 }
 
 /** 每个动作要填什么，照移动端和网页端 */
@@ -92,21 +96,22 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d }: { d: InstanceDetail }) {
+function Detail({ d, verified, failure }: { d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
   const i = d.instance
 
   // 按钮只按服务端给的 `capabilities` 出，不自己从状态推：推出来的规则迟早和服务端对不上
+  const custom = !!d.business_actions?.length
   const primary = (['reject', 'approve'] as const).flatMap((a) => d.capabilities.filter((c) => c.action === a))
-  const more = d.capabilities.filter((c) => c.action !== 'approve' && c.action !== 'reject')
+  const more = d.capabilities.filter((c) => Object.prototype.hasOwnProperty.call(ACTION_TEXT, c.action) && c.action !== 'approve' && c.action !== 'reject')
 
   // 被退回到自己手上：改好之后「同意」就是重新提交
   const mine = d.tasks.find((x) => x.id === d.my_task_id)
   const resubmit = mine?.node_id === d.model.root.id && !!mine
   const editable = useMemo(() => new Set(Object.keys(d.field_perms).filter((k) => d.field_perms[k] === 'editable')), [d.field_perms])
-  const sentBack = resubmit ? [...d.records].reverse().find((r) => r.action === 'send_back') : undefined
+  const sentBack = resubmit ? [...d.records].reverse().find((r) => (r.action === 'send_back' || r.action === 'custom') && r.detail?.to === d.model.root.id) : undefined
   const canRestart = i.initiator_id === String(me?.id) && (i.status === 'rejected' || i.status === 'withdrawn')
 
   // 只存改了的那几个字段，同意时一起交
@@ -129,11 +134,16 @@ function Detail({ d }: { d: InstanceDetail }) {
     setPicks(lastPicks())
   }
 
+  // 确认失败只显示错误；保留同一账号、同一任务尚未提交的编辑，供重试后继续。
+  if (failure) return failure
+
   /** 同意（和「在我之后」加签）要一起交的内容；还有没填的就抛出要说的话 */
   const formBody = (action: Action): Partial<ActBody> => {
     const missing = Object.values(missingRequired(d.form_schema, merged, editable))
     if (missing.length > 0) throw new Error(t('请先填写：{{f}}', { f: missing.join('、') }))
-    const body: Partial<ActBody> = Object.keys(patch).length > 0 ? { form: patch } : {}
+    const { inactive } = formRules(d.form_schema, merged)
+    const changes = Object.fromEntries(Object.entries(patch).filter(([id]) => editable.has(id) && !inactive.has(id)))
+    const body: Partial<ActBody> = Object.keys(changes).length > 0 ? { form: changes } : {}
     if (action !== 'approve' || nodes.length === 0) return body
     const empty = nodes.filter((n) => !picks[n.id]?.length)
     if (empty.length > 0) throw new Error(t('请选择审批人：{{n}}', { n: empty.map((n) => n.name).join('、') }))
@@ -150,6 +160,7 @@ function Detail({ d }: { d: InstanceDetail }) {
             </Text>
             <Badge tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Badge>
           </View>
+          {d.business_status && <Meta label={t('业务状态')} value={d.business_status} />}
           {i.summary && <View className='item-body'>{i.summary}</View>}
           <Meta label={t('申请人')} value={i.initiator_name ?? '—'} />
           <Meta label={t('流程')} value={i.definition_name ?? '—'} />
@@ -158,18 +169,19 @@ function Detail({ d }: { d: InstanceDetail }) {
           <Meta label={t('编号')} value={String(i.seq)} />
         </View>
 
+        {custom && <View className='banner wf-gap'>{t('此任务包含业务按钮，请使用新版 Web 办理。')}</View>}
         {resubmit ? (
           <View id='wf-sent-back' className='banner banner-warn wf-gap'>
             <View className='banner-title'>{t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}</View>
             {sentBack?.opinion && <View>{sentBack.opinion}</View>}
             <View>{t('改好之后点「重新提交」，审批从头开始')}</View>
           </View>
-        ) : editable.size > 0 ? (
+        ) : !custom && editable.size > 0 ? (
           <View className='banner wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</View>
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {editable.size > 0 ? (
+        {!verified ? <Skeletons n={1} /> : !custom && editable.size > 0 ? (
           <WorkflowForm
             fields={d.form_schema.fields}
             value={merged}
@@ -180,7 +192,12 @@ function Detail({ d }: { d: InstanceDetail }) {
             onUploading={(n) => setUploading((x) => x + n)}
           />
         ) : (
-          <FormFields fields={d.form_schema.fields} data={d.form_data} files={d.files} />
+          <FormFields
+            RecordField={RecordField}
+            fields={d.form_schema.fields.filter((f) => d.field_perms[f.id] !== 'hidden')}
+            data={d.form_data}
+            files={d.files}
+          />
         )}
 
         <PickNodes nodes={nodes} picks={picks} onChange={(id, users) => setPicks((old) => ({ ...old, [id]: users }))} />
@@ -189,7 +206,7 @@ function Detail({ d }: { d: InstanceDetail }) {
         <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </View>
 
-      {(d.capabilities.length > 0 || canRestart) && (
+      {(primary.length > 0 || more.length > 0 || canRestart) && (
         <View className='bottom-bar'>
           <View className='column bottom-bar-body wf-bar'>
             {more.length > 0 && (

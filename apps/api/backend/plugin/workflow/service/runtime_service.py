@@ -44,10 +44,11 @@ from backend.common.security.perms import split_perms
 from backend.common.socketio.actions import notification_new, workflow_todo_changed
 from backend.plugin.notification.service.notification_service import create_in_tx
 from backend.plugin.workflow.engine import assignee as assignee_rules
-from backend.plugin.workflow.engine.flow import condition_variables, index_nodes, pick_branch
+from backend.plugin.workflow.engine.flow import condition_variables, index_nodes, pick_branch, strict_predecessors
 from backend.plugin.workflow.engine.form import (
     FormDataError,
     editable_fields,
+    form_rules,
     is_bigint_id,
     start_editable_fields,
     validate_form_data,
@@ -76,7 +77,7 @@ from backend.plugin.workflow.model import (
     WfInstance,
     WfTask,
 )
-from backend.plugin.workflow.service import ai_review_service
+from backend.plugin.workflow.service import ai_review_service, record_service
 from backend.plugin.workflow.sys_opinion import SysOpinion
 from backend.utils.timezone import timezone
 
@@ -468,6 +469,8 @@ def _on_path(nodes: dict[str, Any], start: dict[str, Any] | None, target_id: str
             return False
         if node['id'] == target_id:
             return True
+        if node['type'] == 'data' or node.get('requiredFields') or node.get('businessActions'):
+            return False  # 旧客户端的直达参数不能跳过新版必填、业务办理和数据操作
         if node['type'] == 'condition':
             node = pick_branch(node, cond_vars).get('child') or nodes[node['id']].after
             continue
@@ -516,6 +519,7 @@ async def _leave_node(ctx: _Ctx, inst: WfInstance, nodes: dict[str, Any], node_i
 #: 推进流程的动作。「最近一次推进」只看这些（催办 / 手动抄送不算）
 _PROGRESS = (
     'start',
+    'custom',
     'approve',
     'resubmit',
     'reject',
@@ -633,6 +637,18 @@ async def _advance(ctx: _Ctx, inst: WfInstance, start_from: dict[str, Any] | Non
     node = start_from
     while node is not None:
         kind = node['type']
+        if kind == 'data':
+            _set_var(inst, 'business_status', node['businessStatus'])
+            _record(
+                ctx,
+                inst,
+                'data',
+                actor_type=ActorType.system,
+                node=node,
+                detail={'business_status': node['businessStatus']},
+            )
+            node = nodes[node['id']].after
+            continue
         if kind == 'condition':
             br = pick_branch(node, cond_vars)
             _record(
@@ -747,6 +763,33 @@ class Capability:
     reason: str | None = None
 
 
+async def retains_assignment(
+    db: AsyncSession,
+    inst: WfInstance,
+    task: WfTask,
+    node: dict[str, Any],
+    *,
+    candidates: assignee_rules.RoleCandidates | None = None,
+) -> bool:
+    """业务按钮由角色授予时重查成员和范围。管理员改派是独立授权，旧审批的队列仍按原快照。"""
+    rule = node.get('assignee') or {}
+    if not node.get('businessActions') or rule.get('kind') != 'role' or task.origin_assignee_id is not None:
+        return True
+    users = await assignee_rules.resolve(
+        db,
+        rule,
+        initiator_id=inst.initiator_id,
+        initiator_dept_id=inst.initiator_dept_id,
+        form_data={},
+        selected={},
+        node_id=task.node_id,
+        candidates=candidates,
+    )
+    if not users and node.get('onEmpty') == 'admin':
+        users = await assignee_rules.superusers(db, initiator_id=inst.initiator_id, candidates=candidates)
+    return any(uid == task.assignee_id for uid, _ in users)
+
+
 async def capabilities(  # ruff:ignore[complex-structure]
     db: AsyncSession, inst: WfInstance, actor: Actor
 ) -> tuple[list[Capability], WfTask | None]:
@@ -771,18 +814,23 @@ async def capabilities(  # ruff:ignore[complex-structure]
         # 被退回到发起人：他的「同意」就是改完重新提交。不能驳回 / 转交自己的单
         caps.append(Capability(Action.approve, True))
     elif my_task is not None:
-        caps += [Capability(Action.approve, True), Capability(Action.reject, True)]
         node = index_nodes(_json(inst.model_snapshot))[my_task.node_id].node
-        configured = node.get('actions')
-        allowed = get_handler(inst.biz_type).default_actions
-        if configured is not None:
-            allowed = allowed & {Action(a) for a in configured}
-        # 加签进来的人只表态（同意 / 驳回 / 转交 / 抄送）：不能再加签、也不能把整张单退回去
-        member = _sign_group(inst, my_task) is not None
-        optional = (
-            (Action.transfer, Action.cc) if member else (Action.transfer, Action.cc, Action.send_back, Action.add_sign)
-        )
-        caps += [Capability(a, True) for a in optional if a in allowed]
+        if not await retains_assignment(db, inst, my_task, node):
+            my_task = None
+        elif not node.get('businessActions'):
+            caps += [Capability(Action.approve, True), Capability(Action.reject, True)]
+            configured = node.get('actions')
+            allowed = get_handler(inst.biz_type).default_actions
+            if configured is not None:
+                allowed = allowed & {Action(a) for a in configured}
+            # 加签进来的人只表态（同意 / 驳回 / 转交 / 抄送）：不能再加签、也不能把整张单退回去
+            member = _sign_group(inst, my_task) is not None
+            optional = (
+                (Action.transfer, Action.cc)
+                if member
+                else (Action.transfer, Action.cc, Action.send_back, Action.add_sign)
+            )
+            caps += [Capability(a, True) for a in optional if a in allowed]
     elif not at_start and await _take_back_ctx(db, inst, actor.id) is not None:
         caps.append(Capability(Action.take_back, True))
 
@@ -823,12 +871,30 @@ def _require(caps: list[Capability], action: Action, inst: WfInstance) -> None:
 # ── 入口 ─────────────────────────────────────────────────────────────────────
 
 
-async def _replay(db: AsyncSession, key: str, actor_id: int) -> dict[str, Any] | None:
+async def _replay(
+    db: AsyncSession,
+    key: str,
+    actor_id: int,
+    *,
+    instance_id: int | None,
+    action: str,
+    task_id: int | None,
+    action_id: str | None,
+) -> dict[str, Any] | None:
     rec = await db.scalar(select(WfActionRecord).where(WfActionRecord.idempotency_key == key))
     if rec is None:
         return None
     # 键是别人用过的：不能把别人的结果当成「你这次已经成功了」还给你
-    if rec.actor_id != actor_id:
+    if (
+        rec.actor_id != actor_id
+        or (instance_id is not None and rec.instance_id != instance_id)
+        or (rec.action != action and not (rec.action == 'resubmit' and action == 'approve'))
+        or (
+            action == 'custom'
+            and rec.result == 'ok'
+            and (rec.task_id != task_id or _json(rec.detail).get('action_id') != action_id)
+        )
+    ):
         raise errors.ConflictError(msg=t('error.workflow.idempotency_key_invalid'))
     if rec.result != 'ok':
         raise errors.ConflictError(msg=rec.reject_reason or t('error.workflow.action_not_allowed'))
@@ -871,6 +937,10 @@ async def execute(  # ruff:ignore[complex-structure]
     action: str,
     actor: Actor,
     body: Callable[[_Ctx], Awaitable[int]],
+    requested_instance: int | None = None,
+    allow_replay: bool = True,
+    task_id: int | None = None,
+    action_id: str | None = None,
 ) -> dict[str, Any]:
     """所有动作的统一入口（见模块头注释）。`db` 必须是**不带事务**的会话（`CurrentSession`）。
 
@@ -878,6 +948,15 @@ async def execute(  # ruff:ignore[complex-structure]
     """
     if not key or len(key) > 64:
         raise errors.RequestError(msg=t('error.workflow.idempotency_key_invalid'))
+
+    async def replay_result() -> dict[str, Any] | None:
+        # 非法参数也可能带着已经用过的键。不能在权限和参数检查前直接返回成功。
+        if not allow_replay:
+            return None
+        return await _replay(
+            db, key, actor.id, instance_id=requested_instance, action=action, task_id=task_id, action_id=action_id
+        )
+
     for _ in range(_MAX_ATTEMPTS):
         # 依赖注入里可能已经隐式开了一个只读事务（autobegin），先收掉
         if db.in_transaction():
@@ -885,15 +964,24 @@ async def execute(  # ruff:ignore[complex-structure]
         ctx = _Ctx(db=db, actor_id=actor.id)
         try:
             async with db.begin():
-                replay = await _replay(db, key, actor.id)
+                replay = await replay_result()
                 if replay is not None:
                     return replay
                 instance_id = await body(ctx)
                 await ctx.flush_assigned()
         except _RetryError:
             continue
+        except errors.RequestError as e:
+            if requested_instance is not None:
+                await _record_rejection(db, key, requested_instance, action, actor, e.msg)
+            raise
         except ActionRejected as e:
             if e.instance_id is not None:
+                # 同键第二个请求可能在认领前就读过旧状态，等待期间第一个已提交。
+                async with db.begin():
+                    replay = await replay_result()
+                if replay is not None:
+                    return replay
                 await _record_rejection(db, key, e.instance_id, action, actor, e.msg)
             raise
         except IntegrityError:
@@ -901,7 +989,7 @@ async def execute(  # ruff:ignore[complex-structure]
             if db.in_transaction():
                 await db.rollback()
             async with db.begin():
-                replay = await _replay(db, key, actor.id)
+                replay = await replay_result()
             if replay is not None:
                 return replay
             raise
@@ -944,10 +1032,31 @@ async def start_in_tx(
     # 只收发起人能填的字段：开始节点上 hidden / readonly 的（留给审批人填的那种）直接不收，
     # 必填校验也不算它们 —— 否则「人事备注」必填就没人发得起来
     try:
-        data = validate_form_data(form_schema, form_data, only=start_editable_fields(form_schema, model['root']))
+        root = model['root']
+        allowed = start_editable_fields(form_schema, root)
+        # 旧客户端允许把整份表单发回来，原定义仍然丢弃不可写值。新版流程明确拒绝越权写入。
+        if (
+            any(
+                'requiredFields' in n.node
+                or 'taskKind' in n.node
+                or n.node.get('businessActions')
+                or n.node['type'] == 'data'
+                for n in nodes.values()
+            )
+            or model.get('trigger')
+            or any(
+                f['type'] in {'phone', 'time', 'relation'}
+                or f.keys() & {'widget', 'width', 'helpText', 'min', 'max', 'defaultValue'}
+                for f in form_schema.get('fields') or []
+            )
+        ):
+            illegal = set(form_data) - allowed
+            if illegal:
+                raise errors.RequestError(msg=t('error.workflow.field_not_editable', fields='、'.join(sorted(illegal))))
+        data = validate_form_data(form_schema, form_data, only=allowed, required=root.get('requiredFields'))
     except FormDataError as e:
         raise errors.RequestError(msg=t('error.workflow.form_invalid', detail=str(e)), data=e.errors) from e
-    await _check_attachments(db, form_schema, {}, data, actor.id)
+    await _check_references(db, form_schema, {}, data, actor.id)
 
     clean_selected = _clean_selected(nodes, selected)
 
@@ -981,13 +1090,17 @@ async def start_in_tx(
             )
         ) + 1
 
+    variables: dict[str, Any] = {'selected': clean_selected, 'biz': biz_vars}
+    # 旧版和已在途实例没有 return_path。新版本只记本轮已经实际办完的人工节点。
+    if version.return_policy == 2:
+        variables['return_path'] = []
     inst = WfInstance(
         definition_id=definition.id,
         version_id=version.id,
         biz_type=definition.biz_type,
         biz_id=biz_id,
         seq=seq,
-        title=snap.title or t('workflow.default_title', name=definition.name, user=actor.nickname),
+        title=snap.title or t('workflow.default_title', name=version.name, user=actor.nickname),
         summary=snap.summary or _summary(form_schema, data, model),
         initiator_id=actor.id,
         initiator_dept_id=actor.dept_id,
@@ -997,7 +1110,7 @@ async def start_in_tx(
         form_snapshot=version.form_json,
         model_snapshot=version.model_json,
         form_data=json.dumps(data, ensure_ascii=False),
-        variables=json.dumps({'selected': clean_selected, 'biz': biz_vars}, ensure_ascii=False),
+        variables=json.dumps(variables, ensure_ascii=False),
         active_key=active_key,
     )
     db.add(inst)
@@ -1018,7 +1131,11 @@ def _clean_selected(nodes: dict[str, Any], selected: dict[str, Any] | None) -> d
     for nid, ids in (selected or {}).items():
         ref = nodes.get(nid)
         if ref and ref.node['type'] == 'approval' and (ref.node.get('assignee') or {}).get('kind') == 'select_on_start':
-            if not isinstance(ids, list) or not all(isinstance(x, str) and is_bigint_id(x) for x in ids):
+            if (
+                not isinstance(ids, list)
+                or len(ids) > 200
+                or not all(isinstance(x, str) and is_bigint_id(x) for x in ids)
+            ):
                 raise errors.RequestError(msg=t('error.workflow.selected_invalid'))
             out[nid] = ids
     return out
@@ -1080,6 +1197,48 @@ async def _sync_file_relations(
         await db.execute(delete(FileRelation).where(FileRelation.id.in_(gone)))
 
 
+async def _check_references(
+    db: AsyncSession, form_schema: dict[str, Any], before: dict[str, Any], after: dict[str, Any], actor_id: int
+) -> None:
+    from backend.app.admin.model import Dept, User
+
+    changed = {k: v for k, v in after.items() if before.get(k) != v}
+    if await record_service.inaccessible(db, actor_id, form_schema, changed):
+        raise errors.RequestError(msg=t('error.workflow.reference_invalid'))
+    for kind, model in (('user', User), ('dept', Dept)):
+        ids = set()
+        for f in form_schema.get('fields') or []:
+            if f['type'] == kind and f['id'] in changed:
+                value = changed[f['id']]
+                ids.update(int(v) for v in (value if f.get('multiple') else [value]))
+        if len(ids) > 1000:
+            raise errors.RequestError(msg=t('error.workflow.reference_invalid'))
+        if ids:
+            valid = await db.scalars(select(model.id).where(model.id.in_(ids), model.status == 1, model.deleted == 0))
+            if ids != set(valid):
+                raise errors.RequestError(msg=t('error.workflow.reference_invalid'))
+    await _check_attachments(db, form_schema, before, after, actor_id)
+
+
+async def _check_image(db: AsyncSession, file: Any) -> None:
+    """文件分类来自扩展名。对已鉴权的新图片再核对存储对象的文件头，不能只信上传声明。"""
+    from backend.app.admin.service.storage_service import storage_service
+    from backend.utils.storage_ops import check_key
+
+    if file.type == 'image' and file.ext in {'png', 'jpg', 'jpeg', 'gif', 'webp'}:
+        target = await storage_service.target_for_file(db=db, file=file)
+        async with await target.op.open(check_key(file.path), 'rb') as reader:
+            header = bytes(await reader.read(12))
+        if (
+            (file.ext == 'png' and header.startswith(b'\x89PNG\r\n\x1a\n'))
+            or (file.ext in {'jpg', 'jpeg'} and header.startswith(b'\xff\xd8\xff'))
+            or (file.ext == 'gif' and header.startswith((b'GIF87a', b'GIF89a')))
+            or (file.ext == 'webp' and header.startswith(b'RIFF') and header[8:12] == b'WEBP')
+        ):
+            return
+    raise errors.RequestError(msg=t('error.workflow.image_invalid'))
+
+
 async def _check_attachments(
     db: AsyncSession, form_schema: dict[str, Any], before: dict[str, Any], after: dict[str, Any], actor_id: int
 ) -> None:
@@ -1092,29 +1251,40 @@ async def _check_attachments(
     from backend.app.admin.model import File
 
     new_ids: set[int] = set()
+    images: set[int] = set()
     for f in form_schema.get('fields') or []:
         if f['type'] != 'attachment':
             continue
         old = set(before.get(f['id']) or [])
-        new_ids |= {int(x) for x in after.get(f['id']) or [] if x not in old}
+        added = {int(x) for x in after.get(f['id']) or [] if x not in old}
+        new_ids |= added
+        if f.get('widget') == 'image':
+            images |= added
     if not new_ids:
         return
-    owned = set(
-        (
-            await db.scalars(
-                select(File.id).where(
-                    File.id.in_(new_ids), File.created_by == actor_id, File.is_public == false(), File.deleted == 0
-                )
+    if len(new_ids) > 1000:
+        raise errors.RequestError(msg=t('error.workflow.reference_invalid'))
+    owned = {
+        f.id: f
+        for f in await db.scalars(
+            select(File).where(
+                File.id.in_(new_ids), File.created_by == actor_id, File.is_public == false(), File.deleted == 0
             )
-        ).all()
-    )
-    if owned != new_ids:
+        )
+    }
+    if owned.keys() != new_ids:
         raise errors.RequestError(msg=t('error.workflow.attachment_not_yours'))
+    for pk in images:
+        await _check_image(db, owned[pk])
 
 
 def draft_summary(form_schema: dict[str, Any], data: dict[str, Any], model: dict[str, Any]) -> str | None:
     """草稿的摘要（工作台「待我处理」的草稿那一行）：和发起之后存下的 `summary` 同一个拼法"""
-    return _summary(form_schema, data, model)
+    # 编辑态要保留尚未首次显示的默认值。摘要只取当前可填、联动生效的字段，不改恢复用的原稿。
+    editable = start_editable_fields(form_schema, model['root'])
+    values = {k: v for k, v in data.items() if k in editable}
+    _, inactive = form_rules(form_schema, values)
+    return _summary(form_schema, {k: v for k, v in values.items() if k not in inactive}, model)
 
 
 def _summary(form_schema: dict[str, Any], data: dict[str, Any], model: dict[str, Any]) -> str | None:
@@ -1133,7 +1303,7 @@ def _summary(form_schema: dict[str, Any], data: dict[str, Any], model: dict[str,
         v = data.get(f['id'])
         if f['id'] in hidden:
             continue
-        if v in (None, '', []) or f['type'] in {'table', 'attachment', 'user', 'dept', 'description'}:
+        if v in (None, '', []) or f['type'] in {'relation', 'table', 'attachment', 'user', 'dept', 'description'}:
             continue
         if f['type'] == 'select':
             v = next((o['label'] for o in f.get('options') or [] if o['value'] == v), v)
@@ -1213,6 +1383,8 @@ async def act(  # ruff:ignore[complex-structure]
     selected: dict[str, Any] | None = None,
     sys_opinion: SysOpinion | None = None,
     forbid_resubmit: bool = False,
+    action_id: str | None = None,
+    invalid_params: bool = False,
 ) -> dict[str, Any]:
     """`sys_opinion`：意见不是人写的、是系统拟的（离职交接的改派）—— 轨迹里存消息键，读的时候按读的人的语言渲染。
     目前只有改派认它。
@@ -1222,6 +1394,7 @@ async def act(  # ruff:ignore[complex-structure]
     # 接口层的 SchemaBase 会把枚举还原成 str —— 这里统一回枚举，后面 match / .value 都按枚举写
     action = Action(action)
     opinion = (opinion or '').strip() or None
+    invalid_params = invalid_params or (action != Action.custom and action_id is not None)
 
     async def body(ctx: _Ctx) -> int:  # ruff:ignore[complex-structure]
         inst = await _load_instance(ctx.db, instance_id)
@@ -1233,6 +1406,8 @@ async def act(  # ruff:ignore[complex-structure]
         if inst.status != InstanceStatus.running:
             raise ActionRejected('instance_finished', instance_id=inst.id)
 
+        if invalid_params:
+            raise ActionRejected('action_not_allowed', instance_id=inst.id)
         if action == Action.remind:
             # 催办不改实例状态，不认领 —— 两个人同时催只会多一条通知
             caps, _ = await capabilities(ctx.db, inst, actor)
@@ -1250,8 +1425,21 @@ async def act(  # ruff:ignore[complex-structure]
 
         await _claim(ctx.db, inst)
         caps, my_task = await capabilities(ctx.db, inst, actor)
-        _require(caps, action, inst)
         nodes = index_nodes(_json(inst.model_snapshot))
+        if action == Action.custom:
+            if (
+                not my_task
+                or task_id != my_task.id
+                or target_user_ids is not None
+                or target_node_id is not None
+                or resume
+                or sign_mode is not None
+                or selected is not None
+            ):
+                raise ActionRejected('action_not_allowed', instance_id=inst.id)
+            await _execute_button(ctx, inst, nodes, my_task, actor, key, action_id, opinion, form_patch)
+            return inst.id
+        _require(caps, action, inst)
 
         match action:
             case Action.approve if my_task is not None and my_task.node_id == _root_id(inst):
@@ -1412,49 +1600,20 @@ async def act(  # ruff:ignore[complex-structure]
                 targets = {x['node_id']: x['name'] for x in await send_back_targets(ctx.db, inst)}
                 if target_node_id not in targets:
                     raise ActionRejected('send_back_target_invalid', instance_id=inst.id)
-                await _close_task(ctx.db, my_task, TaskStatus.done, 'send_back', opinion)
-                for other in await _pending_tasks(ctx.db, inst.id):
-                    await _close_task(ctx.db, other, TaskStatus.canceled, None, None)
-                    ctx.push_todo([other.assignee_id])
-                _drop_signs(inst, my_task.node_id)
-                # 「重新提交 / 那一步办完之后直接回到我这一步」：记下来，`_leave_node` 用
-                _set_var(inst, 'resume', {'from': target_node_id, 'to': my_task.node_id} if resume else None)
-                _record(
+                await _return_task(
                     ctx,
                     inst,
+                    nodes,
+                    my_task,
+                    actor,
+                    key,
                     action,
-                    key=key,
-                    actor_id=actor.id,
-                    actor_name=actor.nickname,
-                    task=my_task,
-                    opinion=opinion,
-                    detail={'to': target_node_id, 'to_name': targets[target_node_id], 'resume': resume},
+                    opinion,
+                    target_node_id,
+                    targets,
+                    resume=resume,
+                    extra={},
                 )
-                ctx.push_todo([actor.id])
-                if target_node_id == _root_id(inst):
-                    # 回到发起人手里：给他建一条待办（改完重新提交），并且**发通知** ——
-                    # 审批人收待办只推角标，发起人不一样，他并不在等这张单回来
-                    names = await _user_names(ctx.db, [inst.initiator_id])
-                    _new_task(
-                        ctx,
-                        inst,
-                        target_node_id,
-                        t('workflow.resubmit_node'),
-                        (inst.initiator_id, names.get(inst.initiator_id, '')),
-                        batch=inst.version,
-                    )
-                    inst.current_node_id = target_node_id
-                    ctx.push_todo([inst.initiator_id])
-                    await ctx.notify(
-                        [inst.initiator_id],
-                        t('workflow.notify.sent_back_title', title=inst.title),
-                        t('workflow.notify.sent_back_content', user=actor.nickname, opinion=opinion),
-                        detail_link(inst.id),
-                        kind='workflow.sent_back',
-                    )
-                else:
-                    # 重新进入那个节点：审批人按规则**重新解析**（和第一次进入同一套逻辑）
-                    await _advance(ctx, inst, nodes[target_node_id].node)
 
             case Action.reassign:
                 task = next(
@@ -1581,7 +1740,151 @@ async def act(  # ruff:ignore[complex-structure]
                 )
         return inst.id
 
-    return await execute(db, key=key, action=action.value, actor=actor, body=body)
+    return await execute(
+        db,
+        key=key,
+        action=action.value,
+        actor=actor,
+        body=body,
+        requested_instance=instance_id,
+        allow_replay=not invalid_params,
+        task_id=task_id,
+        action_id=action_id,
+    )
+
+
+async def _return_task(
+    ctx: _Ctx,
+    inst: WfInstance,
+    nodes: dict[str, Any],
+    my_task: WfTask,
+    actor: Actor,
+    key: str,
+    action: Action,
+    opinion: str | None,
+    target_node_id: str,
+    targets: dict[str, str],
+    *,
+    resume: bool,
+    extra: dict[str, Any],
+) -> None:
+    await _close_task(ctx.db, my_task, TaskStatus.done, 'send_back', opinion)
+    for other in await _pending_tasks(ctx.db, inst.id):
+        await _close_task(ctx.db, other, TaskStatus.canceled, None, None)
+        ctx.push_todo([other.assignee_id])
+    _drop_signs(inst, my_task.node_id)
+    # 「重新提交 / 那一步办完之后直接回到我这一步」：记下来，`_leave_node` 用
+    path = _json(inst.variables).get('return_path')
+    if path is not None:
+        # 退回后重走或直达，不能把上一轮的通过记录当成本轮实际经过。
+        _set_var(inst, 'return_path', path[: path.index(target_node_id)] if target_node_id in path else [])
+    _set_var(inst, 'resume', {'from': target_node_id, 'to': my_task.node_id} if resume else None)
+    _record(
+        ctx,
+        inst,
+        action,
+        key=key,
+        actor_id=actor.id,
+        actor_name=actor.nickname,
+        task=my_task,
+        opinion=opinion,
+        detail={**extra, 'to': target_node_id, 'to_name': targets[target_node_id], 'resume': resume},
+    )
+    ctx.push_todo([actor.id])
+    if target_node_id == _root_id(inst):
+        # 回到发起人手里：给他建一条待办（改完重新提交），并且**发通知** ——
+        # 审批人收待办只推角标，发起人不一样，他并不在等这张单回来
+        names = await _user_names(ctx.db, [inst.initiator_id])
+        _new_task(
+            ctx,
+            inst,
+            target_node_id,
+            t('workflow.resubmit_node'),
+            (inst.initiator_id, names.get(inst.initiator_id, '')),
+            batch=inst.version,
+        )
+        inst.current_node_id = target_node_id
+        ctx.push_todo([inst.initiator_id])
+        await ctx.notify(
+            [inst.initiator_id],
+            t('workflow.notify.sent_back_title', title=inst.title),
+            t('workflow.notify.sent_back_content', user=actor.nickname, opinion=opinion or ''),
+            detail_link(inst.id),
+            kind='workflow.sent_back',
+        )
+    else:
+        # 重新进入那个节点：审批人按规则**重新解析**（和第一次进入同一套逻辑）
+        await _advance(ctx, inst, nodes[target_node_id].node)
+
+
+async def business_actions(db: AsyncSession, inst: WfInstance, node: dict[str, Any]) -> list[dict[str, Any]]:
+    """只在 capabilities 判定本人有待办后调用，展示与执行共用退回范围。"""
+    if node['type'] != 'approval' or inst.biz_type != FORM_BIZ_TYPE:
+        return []
+    buttons = node.get('businessActions') or []
+    if not any(b['target'] == 'return' for b in buttons):
+        return buttons
+    valid = {item['node_id'] for item in await send_back_targets(db, inst)}
+    return [b for b in buttons if b['target'] != 'return' or b['targetNodeId'] in valid]
+
+
+async def _execute_button(
+    ctx: _Ctx,
+    inst: WfInstance,
+    nodes: dict[str, Any],
+    task: WfTask,
+    actor: Actor,
+    key: str,
+    action_id: str | None,
+    opinion: str | None,
+    patch: dict[str, Any] | None,
+) -> None:
+    node = nodes[task.node_id].node
+    buttons = await business_actions(ctx.db, inst, node)
+    button = next((b for b in buttons if b['id'] == action_id), None)
+    if not button:
+        raise ActionRejected('action_not_allowed', instance_id=inst.id)
+    if button['opinion'] == 'required' and not opinion:
+        raise ActionRejected('opinion_required', instance_id=inst.id)
+    if button['opinion'] == 'none' and opinion:
+        raise ActionRejected('action_not_allowed', instance_id=inst.id)
+    target = button['target']
+    detail = {'action_id': action_id, 'name': button['name'], 'target': target}
+    if button['validate'] or target == 'next':
+        detail.update(await _apply_form_patch(ctx.db, inst, node, patch or {}, actor.id))
+    elif patch is not None:
+        raise ActionRejected('action_not_allowed', instance_id=inst.id)
+    _set_var(inst, 'undo', None)
+    if status := button.get('businessStatus'):
+        _set_var(inst, 'business_status', status)
+        detail['business_status'] = status
+    if target == 'return':
+        # 改了条件字段后，目标必须仍在路径上。
+        targets = {x['node_id']: x['name'] for x in await send_back_targets(ctx.db, inst)}
+        dest = button['targetNodeId']
+        if dest not in targets:
+            raise ActionRejected('send_back_target_invalid', instance_id=inst.id)
+        await _return_task(
+            ctx, inst, nodes, task, actor, key, Action.custom, opinion, dest, targets, resume=False, extra=detail
+        )
+        return
+    await _close_task(ctx.db, task, TaskStatus.done, 'approve' if target == 'next' else target, opinion)
+    _record(
+        ctx,
+        inst,
+        Action.custom,
+        key=key,
+        actor_id=actor.id,
+        actor_name=actor.nickname,
+        task=task,
+        opinion=opinion,
+        detail=detail,
+    )
+    ctx.push_todo([actor.id])
+    if target == 'next':
+        await _after_approve(ctx, inst, nodes, node, task)
+    else:
+        await _finish(ctx, inst, InstanceStatus.rejected if target == 'reject' else InstanceStatus.terminated, opinion)
 
 
 async def _after_approve(ctx: _Ctx, inst: WfInstance, nodes: dict[str, Any], node: dict[str, Any], task: Any) -> None:
@@ -1602,6 +1905,9 @@ async def _after_approve(ctx: _Ctx, inst: WfInstance, nodes: dict[str, Any], nod
             await _close_task(ctx.db, other, TaskStatus.canceled, None, None)
             ctx.canceled.append(other)
             ctx.push_todo([other.assignee_id])
+        path = _json(inst.variables).get('return_path')
+        if path is not None:
+            _set_var(inst, 'return_path', [*path, task.node_id])
         await _leave_node(ctx, inst, nodes, task.node_id)
 
 
@@ -1702,11 +2008,17 @@ async def send_back_targets(db: AsyncSession, inst: WfInstance) -> list[dict[str
     root = model['root']
     variables = _json(inst.variables)
     cond_vars = condition_variables({**(variables.get('biz') or {}), **_json(inst.form_data)}, inst.initiator_dept_id)
-    approved = set(
-        (
-            await db.scalars(select(WfTask.node_id).where(WfTask.instance_id == inst.id, WfTask.decision == 'approve'))
-        ).all()
-    )
+    if 'return_path' in variables:
+        approved = strict_predecessors(nodes, inst.current_node_id or '') & set(variables['return_path'])
+    else:
+        # 旧发布版本不改变原普通退回范围。旧业务按钮仍有发布时的结构约束。
+        approved = set(
+            (
+                await db.scalars(
+                    select(WfTask.node_id).where(WfTask.instance_id == inst.id, WfTask.decision == 'approve')
+                )
+            ).all()
+        )
     before: list[dict[str, str]] = []
     node = nodes[root['id']].after
     reached = False
@@ -1740,19 +2052,24 @@ async def _apply_form_patch(
     allowed = (
         start_editable_fields(form_schema, node) if node['type'] == 'start' else editable_fields(form_schema, node)
     )
+    before = _json(inst.form_data)
+    allowed -= await record_service.inaccessible(db, actor_id, form_schema, before)
     illegal = set(patch) - allowed
     if illegal:
         raise ActionRejected('field_not_editable', instance_id=inst.id, fields='、'.join(sorted(illegal)))
     if not allowed:
         return {}
-    before = _json(inst.form_data)
     try:
-        data = validate_form_data(form_schema, {**before, **patch}, only=allowed, base=before)
+        data = validate_form_data(
+            form_schema, {**before, **patch}, only=allowed, base=before, required=node.get('requiredFields')
+        )
     except FormDataError as e:
         raise errors.RequestError(msg=t('error.workflow.form_invalid', detail=str(e)), data=e.errors) from e
-    await _check_attachments(db, form_schema, before, data, actor_id)
+    await _check_references(db, form_schema, before, data, actor_id)
     changes = {k: {'from': before.get(k), 'to': data.get(k)} for k in allowed if before.get(k) != data.get(k)}
     inst.form_data = json.dumps(data, ensure_ascii=False)
+    if inst.biz_type == FORM_BIZ_TYPE:
+        inst.summary = _summary(form_schema, data, _json(inst.model_snapshot))
     await _sync_file_relations(db, inst, form_schema, data, actor_id)
     return {'form_changes': changes} if changes else {}
 
@@ -1950,7 +2267,11 @@ def _approvable(inst: WfInstance, model: dict[str, Any], task: WfTask) -> bool:
     form_schema = _json(inst.form_snapshot)
     data = _json(inst.form_data)
     try:
-        validate_form_data(form_schema, data, only=editable_fields(form_schema, node), base=data)
+        if node.get('businessActions'):
+            return False
+        validate_form_data(
+            form_schema, data, only=editable_fields(form_schema, node), base=data, required=node.get('requiredFields')
+        )
     except FormDataError:
         return False
     return True

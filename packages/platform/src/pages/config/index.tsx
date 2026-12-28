@@ -239,21 +239,37 @@ export function ConfigPage({
   const save = useSaveConfigs()
   const del = useDeleteConfigs()
 
+  const topbarRef = React.useRef<HTMLDivElement>(null)
+  const navRef = React.useRef<HTMLElement>(null)
+  React.useLayoutEffect(() => {
+    const topbar = topbarRef.current
+    const nav = navRef.current
+    if (!topbar || !nav) return
+
+    // 顶栏可能因窗口、语言或按钮换行改变高度，侧导航应始终贴在它下面。
+    const update = () => {
+      const height = topbar.getBoundingClientRect().height
+      if (height > 0) nav.style.setProperty("--config-topbar-height", `${height}px`)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(topbar, { box: "border-box" })
+    return () => observer.disconnect()
+  }, [])
+
   const groupOff = groupSwitch !== null && valueOf(groupSwitch) === '0'
   const desc = navDesc(group)
 
   return (
-    <div className="flex flex-1 flex-col content-scroll:min-h-0">
+    // 顶栏的 sticky 受这个父盒底边约束。保留 flex 项的自动最小高度，让父盒随正文伸长。
+    <div className="flex flex-1 flex-col">
       <PageHeader title={t("参数配置")} description={t("系统级动态参数。登录与口令策略是活的 —— 改完立刻对所有人生效。")} />
 
-      {/* ── 顶部粘性栏 ──
-          负 margin 吃掉外壳内容列的 p-4（上 + 左右），再用同样的 padding 补回来：
-          静止时搜索框照旧落在距标签条 / 左边 16px（#209），吸顶时整条栏铺满滚动区，
-          两侧 16px 的槽里不会露出滚过去的行。
-          `content-scroll:-top-4`：内容区滚动时 sticky 的基准是滚动容器 padding 的**内沿**（实测吸在 16px，
-          上面那条缝里看得见滚过去的行），负 16 才贴到滚动区最上沿。整页滚动时基准是视口，照旧 top-0 */}
+      {/* 负 margin 抵消外壳的上、左右边距，让顶栏盖住整个滚动区。
+          补回内边距保持控件对齐，内容滚动再补偿 sticky 的上偏移，整页滚动以视口为准。 */}
       <div
-        className="sticky top-0 z-20 -mx-4 -mt-4 content-scroll:-top-4 flex flex-wrap items-center gap-3 border-b border-border bg-background/95 px-4 pt-4 pb-3 backdrop-blur"
+        ref={topbarRef}
+        className="sticky top-0 z-20 -mx-(--app-page-padding) -mt-(--app-page-padding) flex flex-wrap items-center gap-3 border-b border-border bg-background/95 px-(--app-page-padding) pt-(--app-page-padding) pb-3 backdrop-blur content-scroll:top-[calc(-1*var(--app-page-padding))]"
         data-testid="config-topbar"
       >
         <InputGroup className="h-9 w-full sm:w-72">
@@ -330,7 +346,10 @@ export function ConfigPage({
 
       {/* ── 左右主体 ── */}
       <div className="flex flex-1 flex-col gap-6 pt-5 md:flex-row">
-        <aside className="md:sticky md:top-20 content-scroll:md:top-16 md:h-fit md:w-52 md:shrink-0 lg:w-72">
+        <aside
+          ref={navRef}
+          className="md:sticky md:top-[calc(var(--config-topbar-height)+0.9375rem)] md:h-fit md:w-52 md:shrink-0 lg:w-72 content-scroll:md:top-[calc(var(--config-topbar-height)+0.9375rem-var(--app-page-padding))]"
+        >
           {isPending ? (
             <div className="flex flex-col gap-2">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}

@@ -9,7 +9,7 @@ const searchSchema = z.object({
   /** 正在设计的流程定义。雪花 ID，字符串（硬纪律 6） */
   id: z.string().optional(),
   /** 设计器当前步骤 */
-  step: z.enum(["basic", "form", "flow"]).optional(),
+  step: z.enum(["basic", "form", "flow", "publish"]).optional(),
   /** 设计器里选中的节点 / 字段 —— 刷新不丢（#107 设计 8） */
   sel: z.string().optional(),
 })

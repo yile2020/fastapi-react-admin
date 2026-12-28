@@ -1,5 +1,7 @@
 import * as React from "react"
 
+import { usePagePadding } from "./page-padding"
+
 import {
   DENSITY_PRESETS,
   RADIUS_PRESETS,
@@ -90,12 +92,17 @@ function applyPreset({ themePreset, themeColor, radius }: Pick<Preferences, "the
   }
 }
 
+function applyPagePadding(value: number): void {
+  document.documentElement.style.setProperty("--app-page-padding", `${value}px`)
+}
+
 /** 一次性全量应用。给「React 挂载前先上色」用，避免首帧闪白 */
 export function applyPreferencesNow(p: Preferences): void {
   applyThemeMode(p.themeMode)
   applyPreset(p)
   applyDensity(p.density)
   applyScrollMode(p.scrollMode)
+  applyPagePadding(usePagePadding.getState().value)
 }
 export function useApplyPreferences() {
   const themeMode = usePreferences((s) => s.themeMode)
@@ -104,6 +111,7 @@ export function useApplyPreferences() {
   const radius = usePreferences((s) => s.radius)
   const density = usePreferences((s) => s.density)
   const scrollMode = usePreferences((s) => s.scrollMode)
+  const pagePadding = usePagePadding((s) => s.preview ?? s.value)
 
   // 深浅色：`system` 要跟着系统偏好实时变，所以留一个 media query 监听
   React.useEffect(() => {
@@ -122,4 +130,7 @@ export function useApplyPreferences() {
   React.useEffect(() => applyDensity(density), [density])
 
   React.useEffect(() => applyScrollMode(scrollMode), [scrollMode])
+
+  // 路由守卫静默恢复账号后，在认证外壳绘制前应用该账号的值。
+  React.useLayoutEffect(() => applyPagePadding(pagePadding), [pagePadding])
 }
