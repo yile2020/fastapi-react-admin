@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { activeFormData, initialFormData } from '@admin/api'
+import { initialFormData } from '@admin/api'
 import { Button } from '@admin/ui/components/button'
 import { cn } from '@admin/ui/lib/utils'
 
@@ -61,7 +61,7 @@ export function FormPreview({
           {t('重置')}
         </Button>
         {onTrial && current.type === 'start' && (
-          <Button size="sm" data-testid="fd-trial" onClick={() => onTrial(activeFormData(form, starter, start.editable))}>
+          <Button size="sm" data-testid="fd-trial" onClick={() => onTrial(starter)}>
             {t('带值试跑')}
           </Button>
         )}

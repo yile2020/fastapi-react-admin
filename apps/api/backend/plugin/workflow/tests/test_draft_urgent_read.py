@@ -92,3 +92,40 @@ def test_assignee_read_time(client: TestClient, token_headers: dict[str, str], l
     # 只记第一次
     ok(client.put(f'/sys/workflow/instances/{pk}/read', headers=login('zhaolei')))
     assert read_time() == first
+
+
+def test_draft_summary_uses_visible_editable_fields(
+    client: TestClient, token_headers: dict, login: Login, uid: Uid
+) -> None:
+    code = 'PYTEST_DRAFT_VISIBLE'
+    fields = [
+        {'id': 'show', 'label': '显示', 'type': 'text'},
+        {
+            'id': 'amount',
+            'label': '金额',
+            'type': 'amount',
+            'defaultValue': '3200',
+            'visibleWhen': {'var': 'show', 'op': 'eq', 'value': '是'},
+        },
+        {'id': 'secret', 'type': 'text', 'label': '隐藏'},
+        {'id': 'note', 'type': 'text', 'label': '备注'},
+    ]
+    model = _model(_approval('approve', {'kind': 'user', 'user_ids': [uid('zhaolei')]}))
+    model['root']['fieldPerms'] = {'secret': 'hidden'}
+    _publish(client, token_headers, code, {'schemaVersion': 1, 'fields': fields}, model)
+    me = login('sunqiang')
+    path = '/sys/workflow/drafts'
+    edit = f'{path}/{code}'
+    try:
+        for show, amount, expected in [
+            ('', '3200', '备注：新建'),
+            ('是', '3200', '显示：是；金额：3200；备注：新建'),
+            ('是', '', '显示：是；备注：新建'),
+        ]:
+            data = {'show': show, 'amount': amount, 'note': '新建', 'secret': '不可见'}
+            ok(client.put(edit, headers=me, json={'form': data}))
+            assert ok(client.get(edit, headers=me))['form'] == data
+            row = next(d for d in ok(client.get(path, headers=me)) if d['code'] == code)
+            assert row['summary'] == expected
+    finally:
+        ok(client.delete(edit, headers=me))

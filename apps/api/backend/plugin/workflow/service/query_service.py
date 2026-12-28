@@ -25,6 +25,7 @@ from backend.app.admin.service.file_service import register_file_access
 from backend.common.exception import errors
 from backend.common.i18n import t
 from backend.common.pagination import count_rows
+from backend.plugin.workflow.engine.assignee import RoleCandidates
 from backend.plugin.workflow.engine.flow import index_nodes
 from backend.plugin.workflow.engine.form import (
     hidden_fields_for,
@@ -171,15 +172,10 @@ async def _eligible_todos(
         )
     )
     allowed = []
-    decisions = {}
+    candidates = RoleCandidates()
     for task, inst in rows:
         ref = nodes.get(inst.version_id, {}).get(task.node_id)
-        if not ref:
-            continue
-        key = (inst.version_id, task.node_id, inst.initiator_id, inst.initiator_dept_id, task.origin_assignee_id)
-        if key not in decisions:
-            decisions[key] = await retains_assignment(db, inst, task, ref.node)
-        if decisions[key]:
+        if ref and await retains_assignment(db, inst, task, ref.node, candidates=candidates):
             allowed.append(task.id)
     # 仅使用本轮核验过的整数主键，避免 SQL Server 大批量参数上限。
     ids = bindparam('eligible_task_ids', allowed, expanding=True, literal_execute=True)

@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import case, select, true
@@ -81,6 +82,14 @@ async def _dept_tree_ids(db: AsyncSession, dept_id: int) -> set[int]:
     return out
 
 
+@dataclass
+class RoleCandidates:
+    """仅用于一次待办查询。保存范围内的有效成员，排除发起人和空组兜底仍逐单计算。"""
+
+    members: dict[tuple[tuple[int, ...], str, int | None], list[tuple[int, str]]] = field(default_factory=dict)
+    admins: list[tuple[int, str]] | None = None
+
+
 async def resolve(  # ruff:ignore[complex-structure]
     db: AsyncSession,
     rule: dict[str, Any],
@@ -90,8 +99,11 @@ async def resolve(  # ruff:ignore[complex-structure]
     form_data: dict[str, Any],
     selected: dict[str, list[str]],
     node_id: str,
+    candidates: RoleCandidates | None = None,
 ) -> list[tuple[int, str]]:
     kind = rule.get('kind')
+    scope = rule.get('scope') or 'none'
+    cache_key = None
     ids: list[int] = []
     match kind:
         case 'user':
@@ -101,7 +113,12 @@ async def resolve(  # ruff:ignore[complex-structure]
             return await users_by_ids(db, [initiator_id])
         case 'role':
             role_ids = _ids(rule.get('role_ids'))
-            if role_ids:
+            if candidates is not None:
+                department = None if scope == 'none' else initiator_dept_id
+                cache_key = (tuple(sorted(set(role_ids))), scope, department)
+                if cache_key in candidates.members:
+                    return [(u, n) for u, n in candidates.members[cache_key] if u != initiator_id]
+            if role_ids and (scope == 'none' or initiator_dept_id is not None):
                 rows = await db.execute(
                     select(user_role.c.user_id)
                     .join(Role, Role.id == user_role.c.role_id)
@@ -131,7 +148,6 @@ async def resolve(  # ruff:ignore[complex-structure]
 
     users = await users_by_ids(db, ids)
 
-    scope = rule.get('scope') or 'none'
     if scope != 'none' and kind == 'role':
         # 范围限定取不到范围值（发起人没有部门）时**不静默放开成全平台**，结果为空交给 onEmpty
         if initiator_dept_id is None:
@@ -142,10 +158,14 @@ async def resolve(  # ruff:ignore[complex-structure]
         )
         users = [(u, n) for u, n in users if dept_of.get(u) in allowed]
 
+    if candidates is not None and cache_key is not None:
+        candidates.members[cache_key] = users
     return [(u, n) for u, n in users if u != initiator_id]
 
 
-async def superusers(db: AsyncSession, *, initiator_id: int) -> list[tuple[int, str]]:
+async def superusers(
+    db: AsyncSession, *, initiator_id: int, candidates: RoleCandidates | None = None
+) -> list[tuple[int, str]]:
     """onEmpty=admin 的去处。
 
     🔴 布尔列要写 `== true()`，**不能写 `.is_(True)`**：后者在 SQL Server 上编译成
@@ -155,9 +175,14 @@ async def superusers(db: AsyncSession, *, initiator_id: int) -> list[tuple[int, 
 
     同样去掉发起人：管理员自己发起的单子不能转回给他自己审批。
     """
+    if candidates is not None and candidates.admins is not None:
+        return [(u, n) for u, n in candidates.admins if u != initiator_id]
     rows = await db.execute(
         select(User.id, User.nickname)
         .where(User.is_superuser == true(), User.deleted == 0, User.status == 1)
         .order_by(User.id)
     )
-    return [(r[0], r[1]) for r in rows.all() if r[0] != initiator_id]
+    users = [(r[0], r[1]) for r in rows.all()]
+    if candidates is not None:
+        candidates.admins = users
+    return [(u, n) for u, n in users if u != initiator_id]

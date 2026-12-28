@@ -48,6 +48,7 @@ from backend.plugin.workflow.engine.flow import condition_variables, index_nodes
 from backend.plugin.workflow.engine.form import (
     FormDataError,
     editable_fields,
+    form_rules,
     is_bigint_id,
     start_editable_fields,
     validate_form_data,
@@ -762,7 +763,14 @@ class Capability:
     reason: str | None = None
 
 
-async def retains_assignment(db: AsyncSession, inst: WfInstance, task: WfTask, node: dict[str, Any]) -> bool:
+async def retains_assignment(
+    db: AsyncSession,
+    inst: WfInstance,
+    task: WfTask,
+    node: dict[str, Any],
+    *,
+    candidates: assignee_rules.RoleCandidates | None = None,
+) -> bool:
     """业务按钮由角色授予时重查成员和范围。管理员改派是独立授权，旧审批的队列仍按原快照。"""
     rule = node.get('assignee') or {}
     if not node.get('businessActions') or rule.get('kind') != 'role' or task.origin_assignee_id is not None:
@@ -775,9 +783,10 @@ async def retains_assignment(db: AsyncSession, inst: WfInstance, task: WfTask, n
         form_data={},
         selected={},
         node_id=task.node_id,
+        candidates=candidates,
     )
     if not users and node.get('onEmpty') == 'admin':
-        users = await assignee_rules.superusers(db, initiator_id=inst.initiator_id)
+        users = await assignee_rules.superusers(db, initiator_id=inst.initiator_id, candidates=candidates)
     return any(uid == task.assignee_id for uid, _ in users)
 
 
@@ -1271,7 +1280,11 @@ async def _check_attachments(
 
 def draft_summary(form_schema: dict[str, Any], data: dict[str, Any], model: dict[str, Any]) -> str | None:
     """草稿的摘要（工作台「待我处理」的草稿那一行）：和发起之后存下的 `summary` 同一个拼法"""
-    return _summary(form_schema, data, model)
+    # 编辑态要保留尚未首次显示的默认值。摘要只取当前可填、联动生效的字段，不改恢复用的原稿。
+    editable = start_editable_fields(form_schema, model['root'])
+    values = {k: v for k, v in data.items() if k in editable}
+    _, inactive = form_rules(form_schema, values)
+    return _summary(form_schema, {k: v for k, v in values.items() if k not in inactive}, model)
 
 
 def _summary(form_schema: dict[str, Any], data: dict[str, Any], model: dict[str, Any]) -> str | None:

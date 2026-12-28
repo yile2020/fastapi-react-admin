@@ -6,7 +6,7 @@ import {
   IconPencil, IconPlayerPause, IconPlayerPlay, IconPlus, IconRocket, IconSearch, IconSparkles, IconTrash,
 } from '@tabler/icons-react'
 
-import { activeFormData, initialFormData } from '@admin/api'
+import { initialFormData } from '@admin/api'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@admin/ui/components/dropdown-menu'
 import { Button } from '@admin/ui/components/button'
 import {
@@ -430,7 +430,7 @@ function Designer({
   }
   function startTrial(values?: FormData) {
     const { editable } = trialForm(cur.form, cur.model.root, {})
-    setTrial(values === undefined ? initialFormData(cur.form, {}, editable) : activeFormData(cur.form, values, editable))
+    setTrial(initialFormData(cur.form, values, editable))
   }
 
   async function doSave(): Promise<boolean> {

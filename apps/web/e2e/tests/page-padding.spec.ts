@@ -317,7 +317,8 @@ test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条",
       const bottom = measure(max)
       const back = measure(0)
       const deep = measure(Math.max(645, edge + Math.floor(root.clientHeight / 2)))
-      const roles = document.querySelectorAll('[data-testid^="role-item-"]').length
+      const tab = el.closest('[data-tab="/_auth/system/role"][data-visible="true"]')!
+      const roles = tab.querySelectorAll('[data-testid^="role-item-"]').length
       return { width: innerWidth, scrollMode, root: root.tagName, roles, threshold, max, before, after, bottom, back, deep }
     }, mode)
     const label = JSON.stringify(result)
