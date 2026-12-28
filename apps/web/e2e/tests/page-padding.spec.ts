@@ -275,7 +275,7 @@ for (const width of [390, 1023, 1208, 1528]) {
   })
 }
 
-test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条", async ({ authedPage: page, api }) => {
+test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条", async ({ authedPage: page, api }, info) => {
   test.slow()
   const roles = (await api.get("/api/v1/sys/roles/all")) as { id: string; name: string }[]
   const role = roles.find((item) => item.name === "普通员工")!
@@ -286,28 +286,67 @@ test("权限矩阵在窄屏贴顶，桌面内容滚动时保留静态工具条",
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(layout)
   await customPadding(page, 24)
-  for (const mode of ["content", "page"] as const) {
+
+  async function checkSticky(mode: "content" | "page") {
     await page.goto(layout)
     await page.getByTestId(`pref-scroll-mode-${mode}`).click()
+    await expect(page.locator("html")).toHaveAttribute("data-scroll-mode", mode)
     await page.goto(matrixPath)
     await expect(matrix.locator('[data-testid^="perm-row-"]').first()).toBeVisible()
+    await expect(matrix.getByTestId("perm-check-all")).toBeEnabled()
     await expect(toolbar).toHaveCSS("position", "sticky")
     await expect(toolbar).toHaveCSS("top", mode === "content" ? "-24px" : "0px")
-    await expect.poll(() => toolbar.evaluate((el, scrollMode) => {
-      const container = el.closest('[data-slot="content-scroll"]') as HTMLElement
-      if (scrollMode === "content") container.scrollTo(0, 645)
-      else window.scrollTo(0, 645)
-      const scroll = scrollMode === "content" ? container.scrollTop : window.scrollY
+
+    // 窄屏角色列表在矩阵上方。并行用例新增角色后，滚 645px 可能还没有到达矩阵。
+    // 用不吸顶的矩阵外框确定阈值，不能拿工具栏自身的偏移当成预期。
+    const result = await toolbar.evaluate((el, scrollMode) => {
+      const container = el.closest<HTMLElement>('[data-slot="content-scroll"]')!
+      const root = scrollMode === "content" ? container : document.scrollingElement!
+      root.scrollTop = 0
       const origin = scrollMode === "content" ? container.getBoundingClientRect().top : 0
-      return { scrolled: scroll > 0, top: Math.round(el.getBoundingClientRect().top - origin) }
-    }, mode)).toEqual({ scrolled: true, top: 0 })
+      const threshold = el.parentElement!.getBoundingClientRect().top - origin
+      const max = root.scrollHeight - root.clientHeight
+      const measure = (requested: number) => {
+        root.scrollTop = requested
+        const top = el.getBoundingClientRect().top - origin
+        return { requested, scroll: root.scrollTop, top }
+      }
+      const edge = Math.ceil(threshold)
+      const before = measure(edge - 1)
+      const after = measure(edge + 1)
+      const bottom = measure(max)
+      const back = measure(0)
+      const deep = measure(Math.max(645, edge + Math.floor(root.clientHeight / 2)))
+      const roles = document.querySelectorAll('[data-testid^="role-item-"]').length
+      return { width: innerWidth, scrollMode, root: root.tagName, roles, threshold, max, before, after, bottom, back, deep }
+    }, mode)
+    const label = JSON.stringify(result)
+    await info.attach(`matrix-${result.width}-${mode}`, { body: label, contentType: "application/json" })
+    const { threshold, max, before, after, bottom, back, deep } = result
+    expect(threshold, label).toBeGreaterThan(0)
+    expect(max, label).toBeGreaterThanOrEqual(deep.requested)
+    expect(before.top, label).toBe(threshold - before.requested)
+    expect(back.top, label).toBe(threshold)
+    for (const sample of [before, after, bottom, back, deep]) {
+      expect(sample.scroll, label).toBe(sample.requested)
+    }
+    for (const sample of [after, bottom, deep]) {
+      expect(sample.top, label).toBe(0)
+    }
+    const search = matrix.getByTestId("perm-search")
+    await search.click()
+    await expect(search).toBeFocused()
   }
+
+  await checkSticky("content")
+  await checkSticky("page")
 
   await page.setViewportSize({ width: 1208, height: 720 })
   await page.goto(layout)
   await page.getByTestId("pref-scroll-mode-content").click()
   await page.goto(matrixPath)
   await expect(toolbar).toHaveCSS("position", "static")
+  await checkSticky("page")
 })
 
 test("页面宽度测量能捕获真实横向滚动且不把滚动条槽算成溢出", async ({ authedPage: page }) => {
