@@ -1,0 +1,49 @@
+name: Deploy HK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-hk-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'yile2020/fastapi-react-admin' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: hk-production
+    timeout-minutes: 25
+    steps:
+      - name: 确认 main 当前提交的 CI 已通过
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          result=$(gh api "$repo/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].conclusion')
+          if [[ "$result" != success ]]; then
+            echo "::error::请等 main 的 CI 和镜像发布成功后重新运行"
+            exit 1
+          fi
+      - name: 备份数据库、发布指定提交的镜像并检查服务
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$tmp/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$tmp/known_hosts"
+          ssh -F /dev/null -i "$tmp/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$tmp/known_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 -o ServerAliveInterval=30 \
+            "root@$DEPLOY_HOST" "deploy $GITHUB_SHA"
+          echo "已发布 $GITHUB_SHA，健康检查通过" >> "$GITHUB_STEP_SUMMARY"
