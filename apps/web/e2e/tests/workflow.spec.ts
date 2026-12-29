@@ -185,6 +185,54 @@ test("设计器：打开定义、选中节点出属性面板、发布校验能�
   await expect(scope.getByTestId("wfd-dirty")).toHaveCount(0)
 })
 
+test("审批选人：加载更多失败保留首页，重试选中第 25 人，换词仍显示三个姓名", async ({ authedPage: page }) => {
+  const users = Array.from({ length: 26 }, (_, i) => ({
+    id: `20496291082452336${String(i).padStart(2, "0")}`,
+    nickname: i === 25 ? "其他人" : `张伟${i + 1}`,
+    username: `picker${i + 1}`,
+    dept_name: "测试组",
+  }))
+  let offline = true
+  await page.route("**/workflow/directory/users*", async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const ids = params.get("ids")?.split(",")
+    const after = params.get("after_id")
+    const keyword = params.get("keyword")
+    if (after && offline) return route.abort("internetdisconnected")
+    const data = ids ? users.filter((u) => ids.includes(u.id))
+      : keyword === "其他" ? users.slice(25)
+      : keyword !== "张伟" ? []
+      : after === users[19].id ? users.slice(20, 25) : users.slice(0, 20)
+    await route.fulfill({ json: { code: 200, msg: "ok", data } })
+  })
+  await page.goto("/workflow/definition")
+  const by = (id: string) => page.getByTestId(id)
+  await by(`wfd-open-${CODE}`).click()
+  await by("wfd-step-flow").click()
+  await by("flow-add-after-start").click()
+  await by("flow-add-approval").click()
+  await by("node-rule-kind-user").click()
+  await by("node-rule-users").click()
+  const search = by("node-rule-users-search")
+  await search.fill("张伟")
+  await search.press("Enter")
+  const first = by("node-rule-users-opt-picker1")
+  await first.click()
+  const more = by("node-rule-users-more")
+  await more.click()
+  await expect(more).toContainText("重试")
+  await expect(first).toContainText("测试组")
+  offline = false
+  await more.click()
+  await by("node-rule-users-opt-picker25").click()
+  await expect(more).toHaveCount(0)
+  await search.fill("其他")
+  await search.press("Enter")
+  await by("node-rule-users-opt-picker26").click()
+  await expect(first).toHaveCount(0)
+  await expect(by("node-rule-users")).toContainText("张伟1、张伟25、其他人")
+})
+
 test("流程定义搜索词在打开设计器、返回和整页刷新后保留", async ({ page }) => {
   await loginPageAs(page, "admin", "123456")
   await page.goto("/workflow/definition")

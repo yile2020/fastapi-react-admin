@@ -1,8 +1,8 @@
 import { ScrollView, Text, View } from '@tarojs/components'
-import { type ComponentType, type PropsWithChildren, useState } from 'react'
+import { type ComponentType, type PropsWithChildren, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormData, type FormField, isEmpty, visibleFormFields } from '@admin/api'
+import { directoryOptions, type FormData, type FormField, isEmpty, visibleFormFields } from '@admin/api'
 
 import { useDebounced } from '@/lib/debounce'
 import { useDepts, useDirectory, useFiles, useUsersByIds } from '@/lib/workflow'
@@ -205,8 +205,15 @@ export function UserPicker({
   const { t } = useTranslation()
   const [keyword, setKeyword] = useState('')
   const [picked, setPicked] = useState(initial)
-  const q = useDirectory(useDebounced(keyword))
-  const users = q.data?.filter((u) => !exclude.includes(u.id))
+  const debounced = useDebounced(keyword.trim())
+  const changing = keyword.trim() !== debounced
+  const q = useDirectory(debounced)
+  const { users, skipPage } = directoryOptions(q.data?.pages, exclude)
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = q
+  const canLoad = !changing && hasNextPage && !isFetching && !isFetchNextPageError
+  useEffect(() => {
+    if (skipPage && canLoad) void fetchNextPage({ cancelRefetch: false })
+  }, [skipPage, canLoad, fetchNextPage, q.data])
 
   const toggle = (u: Picked) => {
     if (!multiple) return onDone([u])
@@ -218,14 +225,16 @@ export function UserPicker({
       <View className='picker-search'>
         <SearchField id='picker-search' value={keyword} placeholder={t('搜索姓名或账号')} onChange={setKeyword} />
       </View>
-      <ScrollView scrollY className='picker-list'>
-        {!users ? (
+      <ScrollView key={debounced} id='picker-list' scrollY className='picker-list' onScrollToLower={() => {
+        if (canLoad) void fetchNextPage({ cancelRefetch: false })
+      }}>
+        {changing ? <Spinner /> : !q.data ? (
           q.isError ? (
             <ErrorBlock title={t('用户拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
           ) : (
             <Spinner />
           )
-        ) : users.length === 0 ? (
+        ) : users.length === 0 && !hasNextPage ? (
           <Empty icon='users' title={t('没有匹配的人')} />
         ) : (
           users.map((u) => (
@@ -237,6 +246,13 @@ export function UserPicker({
               {picked.some((x) => x.id === u.id) && <Icon name='check' className='on' />}
             </View>
           ))
+        )}
+        {!changing && hasNextPage && (
+          isFetching ? <Spinner /> : (
+            <View id='picker-more' className='list-footer link' onClick={() => void fetchNextPage({ cancelRefetch: false })}>
+              {isFetchNextPageError ? `${t('加载更多失败')} · ${t('重试')}` : t('加载更多')}
+            </View>
+          )
         )}
       </ScrollView>
       {multiple && (

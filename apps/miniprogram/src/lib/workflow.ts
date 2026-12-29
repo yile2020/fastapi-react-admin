@@ -1,7 +1,7 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
-import { ApiError, createIdempotentSender, createTodoRun, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormData, type FormField, type ProgressDetail } from '@admin/api'
+import { ApiError, createIdempotentSender, createTodoRun, nextDirectoryId, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormData, type FormField, type ProgressDetail } from '@admin/api'
 
 import { api } from '@/lib/api'
 import { nextPageParam } from '@/lib/paging'
@@ -132,13 +132,14 @@ export type DirectoryUser = { id: string; nickname: string; username: string; de
 
 /** 选人走审批自己的通讯录，不是 `/sys/users`（那个要管理权限） */
 export const useDirectory = (keyword: string) =>
-  useQuery({
+  useInfiniteQuery({
     queryKey: [...ALL, 'directory', keyword],
-    queryFn: async () =>
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
       (await api.GET('/api/v1/sys/workflow/directory/users', {
-        params: { query: { keyword: keyword.trim() || undefined } },
+        params: { query: { keyword: keyword.trim() || undefined, after_id: pageParam } },
       })) as DirectoryUser[],
-    placeholderData: (prev) => prev,
+    getNextPageParam: nextDirectoryId,
   })
 
 /** 表单里的人员字段存的是 ID，回查名字 */

@@ -548,6 +548,81 @@ test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 
   assert.equal(api.draft(), null)
 })
 
+test('小程序：加签选人跳过不可选整页，触底失败重试、去重和换词保留姓名', async () => {
+  const api = createFakeApi()
+  const handle = api.handle
+  const base = '/api/v1/sys/workflow'
+  const rows = Array.from({ length: 46 }, (_, i) => ({
+    id: '20496291082452336' + String(i).padStart(2, '0'),
+    nickname: i === 45 ? '新结果' : '张伟' + (i + 1),
+    username: 'picker' + (i + 1), dept_name: '测试组',
+  }))
+  const slow = Promise.withResolvers()
+  const calls = []
+  let offline = true
+  api.handle = (req) => {
+    if (req.path.startsWith(base + '/directory/users')) {
+      const params = new URL(req.path, 'http://localhost').searchParams
+      const keyword = params.get('keyword')
+      const after = params.get('after_id')
+      calls.push([keyword, after])
+      const send = (data, gate) => ({ status: 200, text: JSON.stringify({ code: 200, msg: 'ok', data }), cookies: [], gate })
+      if (keyword === '慢') return send([{ ...rows[0], id: '8', nickname: '迟到' }], slow.promise)
+      if (keyword === '新') return send(rows.slice(45))
+      if (keyword === '边界') return send(after ? [] : rows.slice(20, 40))
+      if (!keyword) return send(after ? [rows[20]] : rows.slice(0, 20))
+      if (!after) return send(rows.slice(20, 40))
+      if (offline) return { status: 422, text: JSON.stringify({ code: 422, msg: 'failed' }), cookies: [] }
+      return send(rows.slice(39, 45))
+    }
+    const result = handle(req)
+    if (req.path !== base + '/instances/' + api.ids.workflow) return result
+    const body = JSON.parse(result.text)
+    const d = body.data
+    d.tasks.push(...rows.slice(0, 20).map((u) => ({ ...d.tasks[0], id: u.id, assignee_id: u.id })))
+    d.capabilities.push({ action: 'add_sign', enabled: true, reason: null })
+    return { ...result, text: JSON.stringify(body) }
+  }
+  const mp = boot({ api, storage: new Map() })
+  await login(mp)
+  mp.go('/pages/workflow-detail/index?id=' + api.ids.workflow)
+  await mp.tap('wf-more')
+  await mp.tap('more-add_sign')
+  await mp.tap('wf-users')
+  await mp.see('picker21')
+  assert.deepEqual(calls, [[null, null], [null, rows[19].id]])
+  assert.doesNotMatch(mp.text(), /没有匹配的人/)
+  const search = value => mp.fire('picker-search', 'input', { value })
+  const bottom = () => mp.fire('picker-list', 'scrolltolower', { direction: 'bottom' })
+  search('张伟')
+  await mp.see('picker40')
+  await mp.tap('pick-' + rows[20].id)
+  bottom()
+  await mp.see('加载更多失败')
+  assert.match(mp.text(), /picker21/)
+  offline = false
+  await mp.tap('picker-more')
+  await mp.see('picker45')
+  assert.equal(mp.text().split('picker40').length, 2)
+  assert.deepEqual(calls.at(-1), ['张伟', rows[39].id])
+  await mp.tap('pick-' + rows[44].id)
+  search('边界')
+  await until('新词首屏', () => mp.has('picker-more') && mp.text().includes('picker40'))
+  bottom()
+  await until('满页后取空停止', () => calls.at(-1)[1] === rows[39].id && !mp.has('picker-more'))
+  assert.deepEqual(calls.slice(-2), [['边界', null], ['边界', rows[39].id]])
+  search('慢')
+  await until('慢请求发出', () => calls.at(-1)[0] === '慢')
+  search('新')
+  await mp.see('新结果')
+  slow.resolve()
+  await mp.tap('pick-' + rows[45].id)
+  await mp.see('确定（3）')
+  assert.doesNotMatch(mp.text(), /迟到|picker40/)
+  await mp.tap('picker-done')
+  await mp.see('张伟21、张伟45、新结果')
+})
+
 test('小程序：关联标题只认本次详情与受限目录，重进、迟到和失权不回显旧值', async () => {
   const api = createFakeApi()
   const id = '9007199254740993123'

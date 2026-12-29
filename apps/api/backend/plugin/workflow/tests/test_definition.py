@@ -5,9 +5,12 @@ import copy
 from collections.abc import Callable
 from typing import Any
 
+from sqlalchemy import delete
 from starlette.testclient import TestClient
 
+from backend.app.admin.model.user import User
 from backend.plugin.workflow.tests.conftest import key, ok
+from backend.tests.utils.db import async_test_db_session
 
 FORM = {
     'schemaVersion': 1,
@@ -196,6 +199,48 @@ def test_directory_is_open_to_any_logged_in_user(
     assert {r['nickname'] for r in rows} == {'赵磊', '陈静'}
     depts = ok(client.get('/sys/workflow/directory/depts', headers=login('sunqiang')))
     assert {'总部', '技术中心'} <= {d['name'] for d in depts}
+
+
+def test_directory_cursor_pages(client: TestClient, login: Callable[[str], dict[str, str]]) -> None:
+    keyword = f'张伟{key()[:10]}'
+    headers = login('sunqiang')
+
+    async def seed() -> list[str]:
+        async with async_test_db_session.begin() as db:
+            users = [User(username=key(), nickname=keyword, password=None, salt=None) for _ in range(27)]
+            db.add_all(users)
+            await db.flush()
+            users.sort(key=lambda u: u.id)
+            users[0].status = 0
+            users[-1].deleted = users[-1].id
+            return [str(u.id) for u in users[1:-1]]
+
+    async def cleanup() -> None:
+        async with async_test_db_session.begin() as db:
+            await db.execute(delete(User).where(User.nickname == keyword))
+
+    def search(**params: str) -> list[dict[str, Any]]:
+        return ok(client.get('/sys/workflow/directory/users', headers=headers, params={'keyword': keyword, **params}))
+
+    ids = client.portal.call(seed)
+    try:
+        first = search()
+        assert [u['id'] for u in first] == ids[:20]
+        second = search(after_id=first[-1]['id'])
+        assert [u['id'] for u in second] == ids[20:]
+        assert all(set(u) == {'id', 'nickname', 'username', 'dept_name'} for u in first + second)
+        assert len(search(after_id=ids[4])) == 20
+        assert search(after_id=ids[-1]) == []
+        assert search(ids=','.join(ids), after_id='invalid', keyword='other') == first + second
+    finally:
+        client.portal.call(cleanup)
+
+
+def test_directory_invalid_cursor(client: TestClient, login: Callable[[str], dict[str, str]]) -> None:
+    headers = login('sunqiang')
+    for cursor in ('', '0', '-1', '1.0', '²', 'abc', str(2**63), '9' * 100):
+        resp = client.get('/sys/workflow/directory/users', headers=headers, params={'after_id': cursor})
+        assert resp.json()['code'] == 400, cursor
 
 
 def test_required_editable_field_must_be_filled_before_approving(

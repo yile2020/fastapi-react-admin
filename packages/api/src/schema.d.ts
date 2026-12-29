@@ -22700,6 +22700,8 @@ export interface operations {
                 keyword?: string | null;
                 /** @description 逗号分隔的用户 ID（回显已选的人） */
                 ids?: string | null;
+                /** @description 上一页最后一个用户 ID，仅用于搜索 */
+                after_id?: string | null;
             };
             header?: never;
             path?: never;
