@@ -735,25 +735,33 @@ test("17 页面卡片和表格四角跟随主题和个人偏好", async ({
   }
 })
 
+const fileItems = ["5811", "5812"].map((id) => ({
+  id,
+  original_name: id + ".txt",
+  name: id + ".txt",
+  size: 581,
+  ext: "txt",
+  type: "document",
+  created_by: "1",
+  is_public: false,
+  created_time: time,
+  deleted_time: time,
+  purge_time: null,
+}))
+const shortFiles = {
+  items: fileItems,
+  total: 2,
+  page: 1,
+  size: 20,
+  total_pages: 1,
+}
+
 test("18 首末行悬停和选择时底色裁切在连续边框内", async ({
   authedPage: page,
 }) => {
   test.slow()
   await checkScrollbar(page)
-  const items = ["5811", "5812"].map((id) => ({
-    id,
-    original_name: id + ".txt",
-    name: id + ".txt",
-    size: 581,
-    ext: "txt",
-    type: "document",
-    created_by: "1",
-    is_public: false,
-    created_time: time,
-    deleted_time: time,
-    purge_time: null,
-  }))
-  const data = { items, total: 2, page: 1, size: 20, total_pages: 1 }
+  const { items } = shortFiles
   async function frame(el: Locator) {
     await corners(el, [10, 10, 10, 10])
     for (const edge of ["left", "right", "top", "bottom"]) {
@@ -762,7 +770,7 @@ test("18 首末行悬停和选择时底色裁切在连续边框内", async ({
     }
   }
   for (const recycle of [false, true]) {
-    await mock(page, recycle ? "files/recycle" : "files", data)
+    await mock(page, recycle ? "files/recycle" : "files", shortFiles)
     const body = await open(
       page,
       "/system/file?" + (recycle ? "scope=recycle" : "view=list")
@@ -790,7 +798,7 @@ test("18 首末行悬停和选择时底色裁切在连续边框内", async ({
     created_time: time,
     attachment_count: 0,
   }))
-  await mock(page, "notices/feed", { ...data, items: articles })
+  await mock(page, "notices/feed", { ...shortFiles, items: articles })
   for (const article of articles) {
     await mock(page, "notices/feed/" + article.id, {
       ...article,
@@ -847,11 +855,22 @@ test("19 窄屏逐一检查菜单、个人中心、消息中心和沙箱", async
     "/open/log",
   ])
   function visit(node: Menu) {
-    if (node.type === 1 && node.path) paths.add(node.path)
+    const deadLink =
+      /^E2EDead[A-Z0-9]{6}$/.test(node.name) &&
+      node.path === "/definitely-not-a-route/" + node.name.toLowerCase()
+    if (node.type === 1 && node.path && !deadLink) paths.add(node.path)
     if (node.type === 3) paths.add("/embedded/" + node.name)
     node.children?.forEach(visit)
   }
-  ;[...menus, iframe].forEach(visit)
+  // 与 menu-dead-link 并行时，侧栏响应可能含有它尚未清理的临时死链。
+  const temporary = {
+    name: "E2EDeadABC123",
+    type: 1,
+    path: "/definitely-not-a-route/e2edeadabc123",
+  }
+  ;[...menus, iframe, temporary].forEach(visit)
+  expect(paths.has(temporary.path)).toBe(false)
+  expect(paths.has("/embedded/" + iframe.name)).toBe(true)
   for (const path of [...paged, users, storage, "/system/role"])
     expect(paths.has(path), path).toBe(true)
   await page.setViewportSize({ width: 390, height: 900 })
@@ -939,3 +958,112 @@ for (const preview of [true, false]) {
     }
   })
 }
+
+for (const whole of [true, false]) {
+  test(`7 短页实际内容撑满视区（${whole ? "整页" : "内容区"}滚动）`, async ({
+    authedPage: page,
+    api,
+  }) => {
+    test.setTimeout(120_000)
+    await checkScrollbar(page)
+    const menus = (await api.get("/api/v1/sys/menus/sidebar")) as Menu[]
+    await mock(page, "menus/sidebar", [...menus, iframe])
+    await mock(page, "files", shortFiles)
+    await mock(page, "files/recycle", shortFiles)
+    if (whole) {
+      await page.goto("/profile?section=layout")
+      await page.getByTestId("pref-scroll-mode-page").click()
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-scroll-mode",
+        "page"
+      )
+    }
+    for (const size of [8, 24]) {
+      if (size !== 8) await padding(page, size)
+      for (const [path, target] of [
+        ["/embedded/" + iframe.name, "embedded-frame"],
+        ["/system/file?view=list", "file-list"],
+        ["/system/file?scope=recycle", "recycle-list"],
+      ]) {
+        const body = await open(page, path)
+        const loaded = body.getByTestId(target)
+        await expect(loaded).toBeVisible()
+        const embedded = target === "embedded-frame"
+        if (!embedded) await expect(loaded.locator("li")).toHaveCount(2)
+        const last = embedded ? loaded : body.locator(pagination)
+        await expect(last).toBeVisible()
+        const sample = await last.evaluate((el) => {
+          const box = el.closest<HTMLElement>('[data-slot="content-scroll"]')!
+          const root = document.documentElement
+          return {
+            bottom: root.clientHeight - el.getBoundingClientRect().bottom,
+            extra: [box, root].map((e) => e.scrollHeight - e.clientHeight),
+          }
+        })
+        expect(sample.extra, path).toEqual([0, 0])
+        expect
+          .soft(Math.abs(sample.bottom - size), path + JSON.stringify(sample))
+          .toBeLessThanOrEqual(1)
+      }
+    }
+  })
+}
+
+test("19 数据权限长列表窄屏无页面横滚，规则表独立滚动", async ({
+  authedPage: page,
+}) => {
+  test.slow()
+  await checkScrollbar(page)
+  // 左栏自身最多 40svh。用多条规则让窄屏内容列也真正滚动。
+  const rules = Array.from({ length: 12 }, (_, i) => ({
+    id: String(i + 1),
+    name: "演示规则 " + (i + 1),
+    model: "__ALL__",
+    column: "__dept_id__",
+    expression: 0,
+    value: "1",
+    operator: 0,
+  }))
+  await mock(page, "data-scopes", {
+    items: [{ id: "581", name: "演示范围", status: 1, created_time: time }],
+    total: 1,
+    page: 1,
+    size: 30,
+    total_pages: 1,
+  })
+  await mock(page, "data-scopes/581/rules", rules)
+  const body = await open(page, "/system/data-permission")
+  await expect(body.getByTestId("rule-row-12")).toBeVisible()
+  await expect(body.getByTestId("rule-add")).toBeEnabled()
+  const grid = body.getByTestId("rules-table").locator(table)
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const size = await page
+      .locator(shell)
+      .evaluate((box) => (box as HTMLElement).offsetWidth - box.clientWidth)
+    if (width === 390) expect(size).toBeGreaterThan(0)
+    const sample = await edges(page)
+    if (width === 390) {
+      expect(sample.extra).toBeGreaterThan(0)
+      expect(
+        await grid.evaluate((el) => {
+          el.scrollLeft = 100
+          return el.scrollLeft
+        })
+      ).toBeGreaterThan(0)
+    } else {
+      expect(sample.extra).toBe(0)
+      const left = (await body.getByTestId("scope-list").boundingBox())!
+      const right = (await body.getByTestId("scope-detail").boundingBox())!
+      near(right.x - left.x - left.width, 16, "数据权限两栏")
+    }
+    await body.getByTestId("add-scope").click()
+    await expect(page.getByTestId("ds-name")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("ds-name")).toBeHidden()
+    await body.getByTestId("rule-add").click()
+    await expect(page.getByTestId("dr-name")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(page.getByTestId("dr-name")).toBeHidden()
+  }
+})

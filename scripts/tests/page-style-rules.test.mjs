@@ -42,3 +42,20 @@ test('边框或内边距与大圆角在同一类串才报错，画布例外仅�
   assert.deepEqual(rules(src, 'workflow/flow-view.tsx'), ['page-gap-override'])
   assert.deepEqual(rules(src, 'dev-sandbox/demos/display.tsx'), [])
 })
+
+test('方向圆角和边框宽度兼容变体及前后 important，颜色和边框样式不当成线宽', () => {
+  for (const cls of [
+    'rounded-t-xl border', 'rounded-tl-[14px] border-2', 'border-2 rounded-xl',
+    'md:hover:!rounded-br-2xl focus:!border-4', 'rounded-s-xl! md:px-3!',
+    '[&:hover]:rounded-ss-[14px]! lg:border-2!', '!p-2 sm:!rounded-b-xl',
+  ]) {
+    assert.deepEqual(rules(`<div className="${cls}"/>`), ['page-frame-radius'], cls)
+  }
+  for (const cls of [
+    'rounded-t-lg border-2', 'rounded-full border', 'rounded-bl-xl border-0',
+    'rounded-xl border-primary', '!rounded-t-xl border-red-500!', 'rounded-xl border-dashed',
+    'rounded-xl hover:border-[#fff]', 'rounded-xl border-[color:var(--line)]',
+  ]) {
+    assert.deepEqual(rules(`<div className="${cls}"/>`), [], cls)
+  }
+})

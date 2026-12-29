@@ -111,7 +111,7 @@ export function EmbeddedPage({ params }: { params?: { name?: string } }) {
   }
 
   return (
-    <PageShell fill="always">
+    <PageShell fill="always" className="flex-1">
       <div className="flex items-center justify-between gap-2">
         {/* 地址要看得见：内嵌页最容易让人分不清自己在看谁的东西 */}
         <span className="truncate font-mono text-xs text-muted-foreground" title={src}>

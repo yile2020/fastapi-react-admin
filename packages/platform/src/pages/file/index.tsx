@@ -190,7 +190,7 @@ export function FilePage({
   const clearFilters = () => patch({ name: undefined, type: undefined, page: undefined })
 
   return (
-    <PageShell fill="always">
+    <PageShell fill="always" className="flex-1">
       <PageHeader
         title={t('文件管理')}
         description={t('系统上传文件的统一入口，支持预览、下载与批量清理。')}

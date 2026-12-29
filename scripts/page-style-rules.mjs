@@ -9,6 +9,10 @@ const canvas = new Set([
 ])
 const containers = new Set(['PageShell', 'CardGrid', 'ListBody'])
 
+// Tailwind 方向含物理角（tl）和逻辑角（ss）。边框只认线宽，避免把颜色当作外框。
+const largeRadius = /^rounded-(?:(?:[trblse]|[tb][lr]|[se][se])-)?(?:\d*xl$|\[)/
+const frameStyle = /^(?:border(?:-[1-9]\d*)?$|p[xytrblse]?-)/
+
 /** 只沿组件自己的返回值走，跳过 map、事件处理器和 hook 里的 return。 */
 function inspectRoots(file, report) {
   const components = new Map()
@@ -83,8 +87,8 @@ export function pageStyleIssues(path, source) {
       const classes = ts.isTemplateExpression(node)
         ? [node.head.text, ...node.templateSpans.map(span => span.literal.text)].join(' ')
         : node.text
-      const tokens = classes.split(/\s+/).map(x => x.split(':').at(-1))
-      if (tokens.some(x => /^rounded-(?:\d*xl$|\[)/.test(x)) && tokens.some(x => /^(?:border$|p[xytrblse]?-)/.test(x))) {
+      const tokens = classes.split(/\s+/).map(x => x.split(':').at(-1).replace(/^!|!$/g, ''))
+      if (tokens.some(x => largeRadius.test(x)) && tokens.some(x => frameStyle.test(x))) {
         report(node, 'page-frame-radius', '页面卡片和外框用 rounded-lg')
       }
     }
