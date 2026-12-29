@@ -1,108 +1,104 @@
-import { TextClassContext } from '@/components/ui/text';
-import { cn } from '@/lib/utils';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { Platform, Pressable } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native'
+import * as React from 'react'
+import { ActivityIndicator, Pressable, View } from 'react-native'
+import { useCSSVariable } from 'uniwind'
 
-const buttonVariants = cva(
-  cn(
-    'group shrink-0 flex-row items-center justify-center gap-2 rounded-md shadow-none',
-    Platform.select({
-      web: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive whitespace-nowrap outline-none transition-all focus-visible:ring-[3px] disabled:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-    })
-  ),
-  {
-    variants: {
-      variant: {
-        default: cn(
-          'bg-primary active:bg-primary/90 shadow-sm shadow-black/5',
-          Platform.select({ web: 'hover:bg-primary/90' })
-        ),
-        destructive: cn(
-          'bg-destructive active:bg-destructive/90 dark:bg-destructive/60 shadow-sm shadow-black/5',
-          Platform.select({
-            web: 'hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40',
-          })
-        ),
-        outline: cn(
-          'border-border bg-background active:bg-accent dark:bg-input/30 dark:border-input dark:active:bg-input/50 border shadow-sm shadow-black/5',
-          Platform.select({
-            web: 'hover:bg-accent dark:hover:bg-input/50',
-          })
-        ),
-        secondary: cn(
-          'bg-secondary active:bg-secondary/80 shadow-sm shadow-black/5',
-          Platform.select({ web: 'hover:bg-secondary/80' })
-        ),
-        ghost: cn(
-          'active:bg-accent dark:active:bg-accent/50',
-          Platform.select({ web: 'hover:bg-accent dark:hover:bg-accent/50' })
-        ),
-        link: '',
-      },
-      size: {
-        default: cn('h-10 px-4 py-2 sm:h-9', Platform.select({ web: 'has-[>svg]:px-3' })),
-        sm: cn('h-9 gap-1.5 rounded-md px-3 sm:h-8', Platform.select({ web: 'has-[>svg]:px-2.5' })),
-        lg: cn('h-11 rounded-md px-6 sm:h-10', Platform.select({ web: 'has-[>svg]:px-4' })),
-        icon: 'h-10 w-10 sm:h-9 sm:w-9',
-      },
-    },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
-  }
-);
+import { Icon } from './icon'
+import { Text, TextClassContext } from './text'
+import { cn } from '@/lib/utils'
 
-const buttonTextVariants = cva(
-  cn(
-    'text-foreground text-sm font-medium',
-    Platform.select({ web: 'pointer-events-none transition-colors' })
-  ),
-  {
-    variants: {
-      variant: {
-        default: 'text-primary-foreground',
-        destructive: 'text-white',
-        outline: cn(
-          'group-active:text-accent-foreground',
-          Platform.select({ web: 'group-hover:text-accent-foreground' })
-        ),
-        secondary: 'text-secondary-foreground',
-        ghost: 'group-active:text-accent-foreground',
-        link: cn(
-          'text-primary group-active:underline',
-          Platform.select({ web: 'underline-offset-4 hover:underline group-hover:underline' })
-        ),
-      },
-      size: {
-        default: '',
-        sm: '',
-        lg: '',
-        icon: '',
-      },
-    },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
-    },
-  }
-);
+const variants = {
+  primary: ['bg-primary', 'text-primary-foreground', '--color-primary-foreground'],
+  secondary: ['bg-muted', 'text-foreground', '--color-foreground'],
+  reject: ['bg-muted', 'text-action-red', '--color-action-red'],
+  danger: ['bg-action-danger', 'text-primary-foreground', '--color-primary-foreground'],
+} as const
 
-type ButtonProps = React.ComponentProps<typeof Pressable> &
-  React.RefAttributes<typeof Pressable> &
-  VariantProps<typeof buttonVariants>;
-
-function Button({ className, variant, size, ...props }: ButtonProps) {
-  return (
-    <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
-      <Pressable
-        className={cn(props.disabled && 'opacity-50', buttonVariants({ variant, size }), className)}
-        role="button"
-        {...props}
-      />
-    </TextClassContext.Provider>
-  );
+type PressProps = Omit<React.ComponentProps<typeof Pressable>, 'children' | 'style'>
+export type ButtonProps = PressProps & {
+  variant?: keyof typeof variants
+  size?: 'md' | 'sm'
+  busy?: boolean
+  children: React.ReactNode
 }
 
-export { Button, buttonTextVariants, buttonVariants };
-export type { ButtonProps };
+// 外壳负责触摸区。两侧都预留转圈的位置，开始提交时不挤压或移动文字。
+export function Button({
+  variant = 'primary',
+  size = 'md',
+  busy = false,
+  disabled,
+  className,
+  children,
+  ...props
+}: ButtonProps) {
+  const small = size === 'sm'
+  const [fill, ink, variable] = variants[variant]
+  const spinner = useCSSVariable(variable)
+  const off = disabled === true && !busy
+  const label = cn(
+    'shrink text-center font-medium',
+    small ? 'text-ui-small-button' : 'text-ui-button',
+    off ? 'text-muted-foreground' : ink,
+  )
+  return (
+    <Pressable
+      {...props}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: off || busy, busy }}
+      disabled={off || busy}
+      className={cn('min-h-ui-touch min-w-ui-touch justify-center', className)}
+    >
+      {({ pressed }) => (
+        <View
+          className={cn(
+            'flex-row items-center justify-center gap-ui-xs overflow-hidden px-ui-xl',
+            small ? 'min-h-ui-small rounded-ui-small' : 'grow min-h-ui-button rounded-ui-button',
+            off ? 'bg-muted' : fill,
+          )}
+        >
+          {busy && (
+            <ActivityIndicator
+              size="small"
+              className="absolute left-ui-xs"
+              color={typeof spinner === 'string' ? spinner : undefined}
+            />
+          )}
+          <TextClassContext.Provider value={label}>
+            {typeof children === 'string' || typeof children === 'number' ? (
+              <Text numberOfLines={2}>{children}</Text>
+            ) : (
+              children
+            )}
+          </TextClassContext.Provider>
+          {pressed && !off && !busy && <View pointerEvents="none" className="absolute inset-0 bg-action-press" />}
+        </View>
+      )}
+    </Pressable>
+  )
+}
+
+export function IconButton({
+  icon,
+  label,
+  disabled,
+  className,
+  ...props
+}: PressProps & { icon: LucideIcon; label: string }) {
+  return (
+    <Pressable
+      {...props}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled }}
+      className={cn(
+        'size-ui-touch items-center justify-center rounded-ui-button active:bg-action-press',
+        disabled && 'opacity-50',
+        className,
+      )}
+    >
+      <Icon as={icon} />
+    </Pressable>
+  )
+}

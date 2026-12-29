@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Portal } from '@rn-primitives/portal'
 import { StatusBar } from 'expo-status-bar'
 import {
@@ -17,7 +18,8 @@ import * as React from 'react'
 import { ActivityIndicator, BackHandler, Image, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Chevron, Group } from '@/components/grouped'
+import { Separator } from './ui/separator'
+import { Chevron, Group } from '@/components/ui/grouped'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { downloadAttachment, formatBytes, isViewableImage, openWithSystem } from '@/lib/attachments'
@@ -39,7 +41,7 @@ type RowState = { phase: 'downloading'; ratio: number | null } | { phase: 'error
 
 const DOC_SHEET_EXT = new Set(['xls', 'xlsx', 'csv', 'et', 'numbers'])
 
-function iconFor(file: FileDetail) {
+function iconFor(file: Pick<FileDetail, 'type' | 'ext'>) {
   switch (file.type) {
     case 'image':
       return FileImageIcon
@@ -57,7 +59,6 @@ function iconFor(file: FileDetail) {
 }
 
 export function AttachmentList({ files }: { files: FileDetail[] }) {
-  const { t } = useTranslation()
   const [rows, setRows] = React.useState<Record<string, RowState>>({})
   const [preview, setPreview] = React.useState<{ uri: string; file: FileDetail } | null>(null)
   const controllers = React.useRef(new Map<string, AbortController>())
@@ -119,45 +120,10 @@ export function AttachmentList({ files }: { files: FileDetail[] }) {
       <Group>
         {files.map((f, i) => {
           const id = String(f.id)
-          const state = rows[id]
-          const busy = state?.phase === 'downloading'
-          return (
-            <React.Fragment key={id}>
-              {i === 0 ? null : <View className="bg-border h-px" style={{ marginLeft: 56 }} />}
-              <Pressable
-                onPress={() => void open(f)}
-                disabled={busy}
-                testID="notice-attachment-row"
-                accessibilityState={{ busy, disabled: busy }}
-                className="active:bg-muted min-h-[54px] flex-row items-center gap-3 px-5 py-2.5"
-              >
-                <Icon as={iconFor(f)} className="text-muted-foreground size-[22px]" />
-                <View className="flex-1 gap-0.5">
-                  <Text className="text-[15px]" numberOfLines={2}>
-                    {f.original_name}
-                  </Text>
-                  {state?.phase === 'error' ? (
-                    <Text className="text-destructive text-[12px] leading-4" numberOfLines={3}>
-                      {state.message}
-                    </Text>
-                  ) : (
-                    <Text className="text-muted-foreground font-mono text-[11px]">
-                      {busy ? t('正在下载…') : formatBytes(f.size)}
-                    </Text>
-                  )}
-                </View>
-                {busy ? (
-                  state.ratio === null ? (
-                    <ActivityIndicator size="small" />
-                  ) : (
-                    <Text className="text-muted-foreground font-mono text-[12px]">{Math.round(state.ratio * 100)}%</Text>
-                  )
-                ) : (
-                  <Chevron icon={ChevronRightIcon} />
-                )}
-              </Pressable>
-            </React.Fragment>
-          )
+          return <React.Fragment key={id}>
+            {i > 0 && <Separator className="ml-ui-lg" />}
+            <AttachmentRow file={f} state={rows[id]} onPress={() => void open(f)} />
+          </React.Fragment>
         })}
       </Group>
       {preview ? (
@@ -206,35 +172,78 @@ function ImagePreview({
   return (
     <Portal name={portalName}>
       <View
-        className="absolute inset-0 z-40 bg-black"
-        style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
+        className="absolute inset-0 z-40"
+        style={{ backgroundColor: mobileTokens.dark.background, paddingTop: insets.top, paddingBottom: insets.bottom }}
         testID="attachment-image-preview"
       >
         {/* 黑底上状态栏要用浅色字，否则浅色主题下时间和电量隐形 */}
         <StatusBar style="light" />
-        <View className="flex-row items-center gap-1 px-1 py-1">
+        <View className="flex-row items-center gap-ui-xs px-ui-xs py-ui-xs">
           <Pressable
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('关闭')}
-            className="size-11 items-center justify-center rounded-full active:bg-white/15"
+            className="size-ui-touch items-center justify-center rounded-ui-round active:bg-primary-foreground/15"
           >
-            <Icon as={XIcon} className="size-6 text-white" />
+            <Icon as={XIcon} className="size-6 text-primary-foreground" />
           </Pressable>
-          <Text className="flex-1 text-[15px] text-white" numberOfLines={1}>
+          <Text className="flex-1 text-ui-body text-primary-foreground" numberOfLines={1}>
             {name}
           </Text>
           <Pressable
             onPress={onShare}
             accessibilityRole="button"
             accessibilityLabel={t('用其他应用打开')}
-            className="size-11 items-center justify-center rounded-full active:bg-white/15"
+            className="size-ui-touch items-center justify-center rounded-ui-round active:bg-primary-foreground/15"
           >
-            <Icon as={ShareIcon} className="size-5 text-white" />
+            <Icon as={ShareIcon} className="size-5 text-primary-foreground" />
           </Pressable>
         </View>
         <Image source={{ uri }} resizeMode="contain" accessibilityLabel={name} style={{ flex: 1 }} />
       </View>
     </Portal>
+  )
+}
+
+export function AttachmentRow({ file: f, state, onPress }: {
+  file: Pick<FileDetail, 'type' | 'ext' | 'original_name' | 'size'>
+  state?: RowState
+  onPress: () => void
+}) {
+  const { t } = useTranslation()
+  const busy = state?.phase === 'downloading'
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      testID="notice-attachment-row"
+      accessibilityState={{ busy, disabled: busy }}
+      className="active:bg-muted min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-md"
+    >
+      <Icon as={iconFor(f)} className="text-muted-foreground size-[22px]" />
+      <View className="flex-1 gap-ui-xs">
+        <Text className="text-ui-body" numberOfLines={2}>
+          {f.original_name}
+        </Text>
+        {state?.phase === 'error' ? (
+          <Text className="text-action-red text-ui-caption leading-4" numberOfLines={3}>
+            {state.message}
+          </Text>
+        ) : (
+          <Text className="text-muted-foreground font-mono text-ui-caption">
+            {busy ? t('正在下载…') : formatBytes(f.size)}
+          </Text>
+        )}
+      </View>
+      {busy ? (
+        state.ratio === null ? (
+          <ActivityIndicator size="small" />
+        ) : (
+          <Text className="text-muted-foreground font-mono text-ui-caption">{Math.round(state.ratio * 100)}%</Text>
+        )
+      ) : (
+        <Chevron icon={ChevronRightIcon} />
+      )}
+    </Pressable>
   )
 }

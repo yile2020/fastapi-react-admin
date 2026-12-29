@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 
-import { Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
@@ -61,7 +61,7 @@ export default function TimezoneScreen() {
   return (
     <ScrollView className="bg-background flex-1" contentContainerClassName="pb-10">
       {error ? (
-        <View className="px-4 pt-4">
+        <View className="px-ui-lg pt-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('没保存成功')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
@@ -76,11 +76,11 @@ export default function TimezoneScreen() {
           <GroupHeader>{t('当前')}</GroupHeader>
           <Group>
             <PressRow first>
-              <Text className="flex-1 font-mono text-[13px]">{current}</Text>
-              <Icon as={CheckIcon} className="text-primary size-[18px]" />
+              <Text className="flex-1 font-mono text-ui-secondary">{current}</Text>
+              <Icon as={CheckIcon} className="text-primary-text size-[18px]" />
             </PressRow>
           </Group>
-          <Text className="text-muted-foreground px-5 pt-2 text-xs">
+          <Text className="text-muted-foreground px-ui-lg pt-ui-sm text-ui-caption">
             {t('这个时区不在下面的常用列表里，是在 web 端设置的。')}
           </Text>
         </>
@@ -91,14 +91,14 @@ export default function TimezoneScreen() {
         {ZONES.map((z, i) => (
           <PressRow key={z.id} first={i === 0} onPress={() => void pick(z.id)}>
             <View className="flex-1">
-              <Text className="text-[15px]">{t(z.label)}</Text>
-              <Text className="text-muted-foreground font-mono text-[11px]">{z.id}</Text>
+              <Text className="text-ui-body">{t(z.label)}</Text>
+              <Text className="text-muted-foreground font-mono text-ui-caption">{z.id}</Text>
             </View>
-            <Text className="text-muted-foreground font-mono text-[11px]">{z.offset}</Text>
+            <Text className="text-muted-foreground font-mono text-ui-caption">{z.offset}</Text>
             {saving === z.id ? (
               <ActivityIndicator size="small" />
             ) : current === z.id ? (
-              <Icon as={CheckIcon} className="text-primary size-[18px]" />
+              <Icon as={CheckIcon} className="text-primary-text size-[18px]" />
             ) : null}
           </PressRow>
         ))}

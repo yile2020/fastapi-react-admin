@@ -1,0 +1,19 @@
+@import "tailwindcss";
+@import "uniwind";
+@import "../src/styles/mobile-tokens.css";
+@source "./main.jsx";
+@source "../src/components/**/*.tsx";
+
+@theme {
+  --spacing-hairline: 1px;
+  --font-mono: monospace;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+}

@@ -1,22 +1,24 @@
+import { ActionBar } from '@/components/ui/action-bar'
+import { Banner } from '@/components/ui/feedback'
+import { ConfirmSheet, Sheet } from '@/components/ui/sheet'
 import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
-import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
+import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { useState, useRef, useLayoutEffect } from 'react'
 import * as React from 'react'
-import { ActivityIndicator, Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
-import { GroupHeader } from '@/components/grouped'
+import { GroupHeader, CheckRow, ListRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { FormFields, Overlay, StatusBadge, Track, UserPicker } from '@/components/workflow'
+import { FormFields, StatusBadge, Progress, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { useSession } from '@/lib/session'
@@ -130,11 +132,11 @@ function Loader({ id, me }: { id: string; me: string | null }) {
   const problem = denied ?? q.error
   const refresh = async () => (await q.refetch({ throwOnError: true })).data!
   const failure = problem ? (
-    <View className="bg-background flex-1 p-4">
+    <View className="bg-background flex-1 p-ui-lg">
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('审批单打不开')}</AlertTitle>
         <AlertDescription>{problem.message}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} className="mt-2 self-start">
+        <Button variant="secondary" size="sm" onPress={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} className="mt-ui-sm self-start">
           <Text>{t('重试')}</Text>
         </Button>
       </Alert>
@@ -144,10 +146,10 @@ function Loader({ id, me }: { id: string; me: string | null }) {
   if (denied || deniedDetail(q.error) || (!d && failure)) return failure
   if (!d) {
     return (
-      <View className="bg-background flex-1 gap-3 p-4">
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-48 rounded-2xl" />
-        <Skeleton className="h-40 rounded-2xl" />
+      <View className="bg-background flex-1 gap-ui-md p-ui-lg">
+        <Skeleton lines={3} className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={6} className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={5} className="min-h-ui-row rounded-ui-card" />
       </View>
     )
   }
@@ -191,7 +193,6 @@ function Detail({
 }) {
   const { t } = useTranslation()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const [sheet, setSheet] = React.useState<Action | 'more' | null>(null)
 
   const custom = !!d.business_actions?.length
@@ -343,7 +344,7 @@ function Detail({
     <View className="bg-background flex-1">
       {failure ?? <>
       <ScrollView ref={scroll}
-        contentContainerClassName="pb-6"
+        contentContainerClassName="pb-ui-xl"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         <Summary d={d} />
@@ -351,21 +352,18 @@ function Detail({
         {unsupported ? <Notice text={t('请更新客户端或在网页端办理。')} /> : null}
 
         {resubmit ? (
-          <View className="mx-4 mt-3 gap-1 rounded-2xl bg-amber-500/15 px-4 py-3" testID="wf-sent-back">
-            <Text className="text-[14px] font-medium text-amber-900 dark:text-amber-200">
-              {t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}
-            </Text>
-            {sentBack?.opinion ? (
-              <Text className="text-[13px] leading-5 text-amber-900 dark:text-amber-200">{sentBack.opinion}</Text>
-            ) : null}
-            <Text className="text-xs text-amber-900/80 dark:text-amber-200/80">{t('改好之后点「重新提交」，审批从头开始')}</Text>
+          <View className="mx-ui-lg mt-ui-md">
+            <Banner tone="warning" title={t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })} testID="wf-sent-back">
+              {sentBack?.opinion ? <Text className="text-ui-body">{sentBack.opinion}</Text> : null}
+              <Text className="text-ui-secondary">{t('改好之后点「重新提交」，审批从头开始')}</Text>
+            </Banner>
           </View>
         ) : !custom && editable.size > 0 ? (
           <Notice text={t('带输入框的字段由你在这一步填写，同意时一起提交')} />
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : editableHere && editable.size > 0 ? (
+        {!verified ? <Skeleton lines={3} className="min-h-ui-row rounded-ui-card" /> : editableHere && editable.size > 0 ? (
           <View onLayout={e => { formTop.current = e.nativeEvent.layout.y }}>
           <WorkflowForm {...uploads}
             schema={d.form_schema}
@@ -389,7 +387,7 @@ function Detail({
         {resubmit && (d.select_nodes ?? []).length > 0 ? (
           <>
             <GroupHeader>{t('选择审批人')}</GroupHeader>
-            <View className="bg-card mx-4 overflow-hidden rounded-2xl">
+            <View className="bg-card mx-ui-lg overflow-hidden rounded-ui-card">
               {d.select_nodes.map((n, i) => {
                 const ids = picks[n.id] ?? []
                 return (
@@ -397,10 +395,10 @@ function Detail({
                     key={n.id}
                     onPress={() => setPicking(n)}
                     testID={`wf-resubmit-select-${n.id}`}
-                    className={`active:bg-muted flex-row items-center gap-3 px-4 py-3.5 ${i > 0 ? 'border-border border-t' : ''}`}
+                    className={`active:bg-muted flex-row items-center gap-ui-md px-ui-lg py-ui-md ${i > 0 ? 'border-border border-t' : ''}`}
                   >
-                    <Text className="flex-1 text-[15px]">{n.name}</Text>
-                    <Text className={`max-w-[55%] text-[13px] ${ids.length ? '' : 'text-muted-foreground'}`} numberOfLines={1}>
+                    <Text className="flex-1 text-ui-body">{n.name}</Text>
+                    <Text className={`max-w-[55%] text-ui-secondary ${ids.length ? '' : 'text-muted-foreground'}`} numberOfLines={1}>
                       {ids.length ? ids.map(nameOf).join('、') : t('去选择')}
                     </Text>
                     <Icon as={ChevronRightIcon} className="text-muted-foreground size-4" />
@@ -413,57 +411,43 @@ function Detail({
 
         <GroupHeader>{t('审批进度')}</GroupHeader>
         {/* 被退回给我改：选审批人就在上面，预告要叫我去选；其他人看到的是陈述句（#257 第 3 条） */}
-        <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
+        <Progress items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </ScrollView>
 
       {showBar ? (
-        <View
-          className="bg-card border-border flex-row gap-2 border-t px-4 pt-3"
-          style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-          testID="wf-action-bar"
-        >
-          {more.length > 0 || group.more.length > 0 ? (
-            <Button
-              variant="outline"
-              className="h-12 rounded-xl px-4"
-              onPress={() => {
-                Keyboard.dismiss()
-                setSheet('more')
-              }}
-              testID="wf-action-more"
-              accessibilityLabel={t('更多')}
-            >
-              <Icon as={EllipsisIcon} className="size-5" />
-            </Button>
-          ) : null}
+        <ActionBar testID="wf-action-bar" more={more.length > 0 || group.more.length > 0 ? {
+          testID: 'wf-action-more',
+          onPress: () => {
+            Keyboard.dismiss()
+            setSheet('more')
+          },
+        } : undefined}>
           {group.primary && (
-            <Button className="h-14 flex-1 rounded-xl" testID={`wf-custom-${group.primary.id}`}
-              variant={group.primary.style === 'danger' ? 'destructive' : 'default'}
+            <Button className="flex-1" testID={`wf-custom-${group.primary.id}`}
+              variant={group.primary.style === 'danger' ? 'reject' : 'primary'}
               disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploads.uploading > 0)}
               onPress={() => choose(group.primary)}>
-              <Text numberOfLines={2} className="shrink text-center font-semibold">{group.primary.name}</Text>
+              {group.primary.name}
             </Button>
           )}
           {primary.map((c) => (
             <Button
               key={c.action}
-              variant={c.action === 'approve' ? 'default' : 'outline'}
+              variant={c.action === 'approve' ? 'primary' : c.action === 'reject' ? 'reject' : 'secondary'}
               disabled={!verified || !c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
-              className="h-12 flex-1 rounded-xl"
+              className="flex-1"
               onPress={() => {
                 Keyboard.dismiss()
                 setSheet(c.action)
               }}
               testID={`wf-action-${c.action}`}
             >
-              <Text className={`text-base font-semibold ${c.action === 'reject' ? 'text-destructive' : ''}`}>
-                {c.action === 'approve' && resubmit ? t('重新提交') : t(ACTION_TEXT[c.action])}
-              </Text>
+              {c.action === 'approve' && resubmit ? t('重新提交') : t(ACTION_TEXT[c.action])}
             </Button>
           ))}
           {canRestart ? (
             <Button
-              className="h-12 flex-1 rounded-xl"
+              className="flex-1"
               onPress={() =>
                 router.push({
                   pathname: '/workflow/start/[code]',
@@ -472,37 +456,30 @@ function Detail({
               }
               testID="wf-restart"
             >
-              <Text className="text-base font-semibold">{t('重新发起')}</Text>
+              {t('重新发起')}
             </Button>
           ) : null}
-        </View>
+        </ActionBar>
       ) : null}
 
       </>}
-      {selection && (
-        <Overlay open onClose={() => select(null)} busy={act.isPending} variant="bottom" testID="wf-business-sheet">
-          <ScrollView style={{ maxHeight: 440 }} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 pb-2">
-            {button && <>
-              <Text className="text-lg font-semibold">{button.name}</Text>
-              <Text className="text-muted-foreground">
-                {t(BUSINESS_TARGET_TEXT[button.target])}{button.businessStatus ? ' · ' + button.businessStatus : ''}
-              </Text>
-              {!button.validate && Object.keys(patch).length > 0 && <Text>{t('不会提交本次表单修改')}</Text>}
-              {button.opinion !== 'none' && <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
-                <Input multiline maxLength={512} testID="wf-action-opinion" value={opinion}
-                  className="bg-background h-auto min-h-[88px] rounded-xl px-4 py-3"
-                  onChangeText={v => setOpinions(old => ({ ...old, ['custom:' + button.id]: v }))} />
-              </Field>}
-            </>}
-            {!!reason && <Text className="text-destructive" testID="wf-action-error">{reason}</Text>}
-            {button && <Button variant={danger ? 'destructive' : 'default'} testID="wf-action-submit"
-              disabled={!ready || act.isPending} onPress={() => void submitBusiness()}>
-              {act.isPending && <ActivityIndicator size="small" color="#fff" />}
-              <Text>{t('确认')}</Text>
-            </Button>}
-          </ScrollView>
-        </Overlay>
-      )}
+      {selection && (button ? (
+        <ConfirmSheet onClose={() => select(null)} busy={act.isPending} testID="wf-business-sheet"
+          title={button.name} hint={t(BUSINESS_TARGET_TEXT[button.target]) + (button.businessStatus ? ' · ' + button.businessStatus : '')}
+          tone={danger ? 'danger' : 'default'} confirmText={button.name} confirmTestID="wf-action-submit"
+          disabled={!ready} onConfirm={() => void submitBusiness()}>
+          {!button.validate && Object.keys(patch).length > 0 && <Text>{t('不会提交本次表单修改')}</Text>}
+          {button.opinion !== 'none' && <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
+            <Textarea maxLength={512} testID="wf-action-opinion" value={opinion}
+              onChange={v => setOpinions(old => ({ ...old, ['custom:' + button.id]: v }))} />
+          </Field>}
+          {!!reason && <Text className="text-action-red" testID="wf-action-error">{reason}</Text>}
+        </ConfirmSheet>
+      ) : (
+        <Sheet onClose={() => select(null)} busy={act.isPending} testID="wf-business-sheet">
+          <Text className="text-action-red" testID="wf-action-error">{reason}</Text>
+        </Sheet>
+      ))}
       <MoreSheet
         buttons={group.more}
         choose={choose}
@@ -561,15 +538,15 @@ function Summary({ d }: { d: InstanceDetail }) {
   const { t } = useTranslation()
   const i = d.instance
   return (
-    <View className="bg-card mx-4 mt-4 gap-2 rounded-2xl px-4 py-4" testID={`wf-summary-${i.status}`}>
-      <View className="flex-row items-start gap-2">
-        <Text className="flex-1 text-lg font-semibold leading-7" testID="wf-title">
+    <View className="bg-card mx-ui-lg mt-ui-lg gap-ui-sm rounded-ui-card px-ui-lg py-ui-lg" testID={`wf-summary-${i.status}`}>
+      <View className="flex-row items-start gap-ui-sm">
+        <Text className="flex-1 text-ui-button font-semibold leading-7" testID="wf-title">
           {i.title}
         </Text>
         <StatusBadge status={i.status} />
       </View>
-      {i.summary ? <Text className="text-muted-foreground text-[13px] leading-5">{i.summary}</Text> : null}
-      <View className="gap-1 pt-1">
+      {i.summary ? <Text className="text-muted-foreground text-ui-secondary leading-5">{i.summary}</Text> : null}
+      <View className="gap-ui-xs pt-ui-xs">
         <Meta label={t('申请人')} value={i.initiator_name ?? '—'} />
         <Meta label={t('流程')} value={i.definition_name ?? '—'} />
         <Meta label={t('提交时间')} value={formatDateTime(i.created_time)} />
@@ -582,16 +559,16 @@ function Summary({ d }: { d: InstanceDetail }) {
 
 function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
-    <View className="flex-row gap-3">
-      <Text className="text-muted-foreground w-[72px] text-[13px]">{label}</Text>
-      <Text className={`flex-1 text-[13px] ${mono ? 'font-mono' : ''}`}>{value}</Text>
+    <View className="flex-row gap-ui-md">
+      <Text className="text-muted-foreground w-[72px] text-ui-secondary">{label}</Text>
+      <Text className={`flex-1 text-ui-secondary ${mono ? 'font-mono' : ''}`}>{value}</Text>
     </View>
   )
 }
 
 function Notice({ text }: { text: string }) {
   return (
-    <View className="px-4 pt-3">
+    <View className="px-ui-lg pt-ui-md">
       <Alert icon={InfoIcon}>
         <AlertDescription>{text}</AlertDescription>
       </Alert>
@@ -618,37 +595,21 @@ function MoreSheet({
 }) {
   const { t } = useTranslation()
   return (
-    <Overlay open={open} onClose={onClose} variant="bottom" testID="wf-more">
-      <Text className="pb-2 text-base font-semibold">{t('更多操作')}</Text>
-      <ScrollView className="bg-background rounded-2xl" style={{ maxHeight: 440 }}>
-        {buttons.map(b => {
-          const disabled = !verified || !isKnownAction(b) || (b.validate && uploading)
-          return (
-            <Pressable key={b.id} disabled={disabled} onPress={() => choose(b)} testID={`wf-custom-${b.id}`}
-              className="border-border border-b px-4 py-3.5">
-              <Text className={disabled ? 'text-muted-foreground' : b.style === 'danger' ? 'text-destructive' : ''}>{b.name}</Text>
-            </Pressable>
-          )
-        })}
-        {caps.map((c, i) => (
-          <Pressable
-            key={c.action}
-            disabled={!verified || !c.enabled}
-            onPress={() => onPick(c.action)}
-            testID={`wf-more-${c.action}`}
-            className={`active:bg-muted flex-row items-center gap-3 px-4 py-3.5 ${i > 0 ? 'border-border border-t' : ''}`}
-          >
-            <View className="flex-1 gap-0.5">
-              <Text className={`text-[15px] ${c.enabled ? (c.action === 'terminate' || c.action === 'withdraw' ? 'text-destructive' : '') : 'text-muted-foreground'}`}>
-                {t(ACTION_TEXT[c.action])}
-              </Text>
-              {!c.enabled && c.reason ? <Text className="text-muted-foreground text-xs">{c.reason}</Text> : null}
-            </View>
-            {c.enabled ? <Icon as={ChevronRightIcon} className="text-muted-foreground size-4" /> : null}
-          </Pressable>
+    <Sheet open={open} onClose={onClose} title={t('更多操作')} testID="wf-more">
+      <View className="bg-background rounded-ui-card overflow-hidden">
+        {buttons.map((b, i) => (
+          <ListRow key={b.id} first={i === 0} title={b.name} danger={b.style === 'danger'}
+            disabled={!verified || !isKnownAction(b) || (b.validate && uploading)}
+            onPress={() => choose(b)} testID={`wf-custom-${b.id}`} />
         ))}
-      </ScrollView>
-    </Overlay>
+        {caps.map((c, i) => (
+          <ListRow key={c.action} first={!buttons.length && i === 0} title={t(ACTION_TEXT[c.action])}
+            danger={c.action === 'terminate' || c.action === 'withdraw'}
+            disabled={!verified || !c.enabled} arrow={c.enabled} description={!c.enabled && c.reason || undefined}
+            onPress={() => onPick(c.action)} testID={`wf-more-${c.action}`} />
+        ))}
+      </View>
+    </Sheet>
   )
 }
 
@@ -765,9 +726,9 @@ function ActionSheet({
   }
 
   if (stale) return (
-    <Overlay open onClose={onClose} variant="bottom">
-      <Text className="text-destructive">{error || t('任务已变化，请重新查看。')}</Text>
-    </Overlay>
+    <Sheet open onClose={onClose} variant="bottom">
+      <Text className="text-action-red">{error || t('任务已变化，请重新查看。')}</Text>
+    </Sheet>
   )
 
   const opinionLabel =
@@ -779,17 +740,15 @@ function ActionSheet({
           ? t('审批意见')
           : t('原因')
 
+  const actionLabel = resubmit && action === 'approve' ? t('重新提交') : t(ACTION_TEXT[action])
   return (
     <>
-      <Overlay open onClose={onClose} busy={act.isPending} variant="bottom" testID="wf-action-sheet">
-        <View className="gap-4">
-          <View className="gap-1">
-            <Text className="text-lg font-semibold">
-              {resubmit && action === 'approve' ? t('重新提交') : t(ACTION_TEXT[action])}
-            </Text>
-            {HINT[action] ? <Text className="text-muted-foreground text-[13px] leading-5">{t(HINT[action])}</Text> : null}
-          </View>
-
+      <ConfirmSheet onClose={onClose} busy={act.isPending} testID="wf-action-sheet"
+        title={actionLabel} confirmText={actionLabel} confirmTestID="wf-action-submit"
+        hint={HINT[action] ? t(HINT[action]) : undefined} disabled={!ok}
+        tone={action === 'reject' || action === 'terminate' || action === 'withdraw' ? 'danger' : 'default'}
+        onConfirm={() => void submit()}>
+        <View className="gap-ui-lg">
           {need.node ? (
             <Field label={t('退回到')}>
               <Choices
@@ -853,9 +812,9 @@ function ActionSheet({
               <Pressable
                 onPress={() => setPicking(true)}
                 testID="wf-action-users"
-                className="bg-background active:bg-muted flex-row items-center gap-2 rounded-xl px-4 py-3"
+                className="bg-background active:bg-muted flex-row items-center gap-ui-sm rounded-ui-card px-ui-lg py-ui-md"
               >
-                <Text className={`flex-1 text-[15px] ${users.length ? '' : 'text-muted-foreground'}`} numberOfLines={2}>
+                <Text className={`flex-1 text-ui-body ${users.length ? '' : 'text-muted-foreground'}`} numberOfLines={2}>
                   {users.length ? users.map((u) => u.name).join('、') : t('选择人员')}
                 </Text>
                 <Icon as={ChevronRightIcon} className="text-muted-foreground size-4" />
@@ -864,10 +823,9 @@ function ActionSheet({
           ) : null}
           {need.opinion ? (
             <Field label={need.opinion === 'required' ? `${opinionLabel} *` : opinionLabel}>
-              <Input
+              <Textarea
                 value={opinion}
-                onChangeText={setOpinion}
-                multiline
+                onChange={setOpinion}
                 maxLength={512}
                 placeholder={
                   need.opinion === 'required'
@@ -877,32 +835,18 @@ function ActionSheet({
                     : t('选填')
                 }
                 testID="wf-action-opinion"
-                className="bg-background h-auto min-h-[88px] rounded-xl border-0 px-4 py-3 text-[15px]"
-                style={{ textAlignVertical: 'top' }}
               />
             </Field>
           ) : null}
 
           {error ? (
-            <Text className="text-destructive text-sm leading-5" testID="wf-action-error">
+            <Text className="text-action-red text-ui-secondary leading-5" testID="wf-action-error">
               {error}
             </Text>
           ) : null}
 
-          <Button
-            disabled={!ok || act.isPending}
-            variant={action === 'reject' || action === 'terminate' || action === 'withdraw' ? 'destructive' : 'default'}
-            onPress={() => void submit()}
-            className="h-12 rounded-xl"
-            testID="wf-action-submit"
-          >
-            {act.isPending ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text className="text-base font-semibold">
-              {resubmit && action === 'approve' ? t('确认重新提交') : t('确认{{a}}', { a: t(ACTION_TEXT[action]) })}
-            </Text>
-          </Button>
         </View>
-      </Overlay>
+      </ConfirmSheet>
       {need.users && picking ? (
         <UserPicker
           open
@@ -922,8 +866,8 @@ function ActionSheet({
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <View className="gap-1.5">
-      <Text className="text-muted-foreground text-[13px]">{label}</Text>
+    <View className="gap-ui-sm">
+      <Text className="text-muted-foreground text-ui-secondary">{label}</Text>
       {children}
     </View>
   )
@@ -941,30 +885,11 @@ function Choices({
   testID?: string
 }) {
   return (
-    <View className="bg-background overflow-hidden rounded-xl" testID={testID}>
-      {options.map((o, i) => {
-        const on = o.value === value
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            testID={testID ? `${testID}-${o.value}` : undefined}
-            className={`active:bg-muted flex-row items-center gap-3 px-4 py-3 ${i > 0 ? 'border-border border-t' : ''}`}
-          >
-            <View
-              className={`size-5 items-center justify-center rounded-full border-2 ${on ? 'border-primary' : 'border-muted-foreground/40'}`}
-            >
-              {on ? <View className="bg-primary size-2.5 rounded-full" /> : null}
-            </View>
-            <View className="flex-1 gap-0.5">
-              <Text className="text-[15px]">{o.label}</Text>
-              {o.hint ? <Text className="text-muted-foreground text-xs">{o.hint}</Text> : null}
-            </View>
-          </Pressable>
-        )
-      })}
+    <View className="bg-background overflow-hidden rounded-ui-card" testID={testID}>
+      {options.map(o => (
+        <CheckRow key={o.value} title={o.label} description={o.hint} checked={o.value === value}
+          testID={testID ? `${testID}-${o.value}` : undefined} onPress={() => onChange(o.value)} />
+      ))}
     </View>
   )
 }

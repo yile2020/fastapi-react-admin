@@ -7,15 +7,16 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { BrandTop } from '@/components/brand-top'
-import { Chevron, Group, PressRow, Row } from '@/components/grouped'
+import { Chevron, Group, PressRow, Row } from '@/components/ui/grouped'
 import { PublicNotices } from '@/components/public-notices'
 import { ServerForm } from '@/components/server-form'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { CheckRow } from '@/components/ui/grouped'
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Segmented } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
 import {
   ApiError,
@@ -379,24 +380,24 @@ export default function LoginScreen() {
    * 疑似凭据被盗 / 账号被停用用醒目的样式，其余是提示
    */
   const sessionNotice = bootstrapError ? (
-    <View className="px-4">
+    <View className="px-ui-lg">
       <Alert variant="destructive" icon={KeyRoundIcon} testID="login-bootstrap-error">
         <AlertTitle>{t('启动时没能连上服务器')}</AlertTitle>
         <AlertDescription>{bootstrapError}</AlertDescription>
       </Alert>
       {/* 连不上的常见原因就是地址本身不对 / 那台服务器下线了：入口直接放在错误旁边（#406） */}
       <Button
-        variant="outline"
+        variant="secondary"
         disabled={serverLocked}
         onPress={() => setEditingServer(true)}
         testID="login-change-server"
-        className="mt-2 rounded-xl"
+        className="mt-ui-sm"
       >
         <Text>{t('更换服务器')}</Text>
       </Button>
     </View>
   ) : endReason ? (
-    <View className="px-4">
+    <View className="px-ui-lg">
       <Alert
         variant={endReason === 'reuse' || endReason === 'disabled' ? 'destructive' : 'default'}
         icon={LogOutIcon}
@@ -422,44 +423,36 @@ export default function LoginScreen() {
         >
           {/* 品牌头：唯一的品牌表达，不铺满不饱和 */}
           <BrandTop>
-            <View className="gap-1.5">
-              <Text className="text-primary font-mono text-[10px]" style={{ letterSpacing: 2.4 }}>
+            <View className="gap-ui-sm">
+              <Text className="text-primary-text font-mono text-ui-caption" style={{ letterSpacing: 2.4 }}>
                 {t('权限与数据的承重层')}
               </Text>
               {/* iOS 大标题：34/700/-0.03em。这是这套语言里最重的一处排版 */}
-              <Text className="text-3xl font-bold" style={{ letterSpacing: -0.9 }}>
+              <Text className="text-ui-page font-bold" style={{ letterSpacing: -0.9 }}>
                 {t('登录')}
               </Text>
             </View>
           </BrandTop>
 
           {editingServer ? (
-            <View className="gap-2 pt-4">
-              <View className="flex-row items-center justify-between px-5">
-                <Text className="text-[17px] font-semibold">{t('服务器地址')}</Text>
+            <View className="gap-ui-sm pt-ui-lg">
+              <View className="flex-row items-center justify-between px-ui-lg">
+                <Text className="text-ui-title font-semibold">{t('服务器地址')}</Text>
                 <Pressable onPress={() => setEditingServer(false)} hitSlop={8} testID="server-cancel">
-                  <Text className="text-primary text-[15px]">{t('取消')}</Text>
+                  <Text className="text-primary-text text-ui-body">{t('取消')}</Text>
                 </Pressable>
               </View>
               <ServerForm onDone={afterServerSwitch} />
             </View>
           ) : (
             <>
-            <View className="px-4 pt-4">
-              <Tabs value={method} onValueChange={(v) => setMethod(v as Method)}>
-                <TabsList className="w-full flex-row">
-                  {METHODS.map((m) => (
-                    <TabsTrigger key={m.value} value={m.value} className="flex-1 flex-row gap-1.5">
-                      <Icon as={m.icon} className="size-3.5" />
-                      <Text>{t(m.label)}</Text>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
+            <View className="px-ui-lg pt-ui-lg">
+              <Segmented value={method} onChange={setMethod}
+                options={METHODS.map(m => ({ value: m.value, label: t(m.label), icon: <Icon as={m.icon} className="size-ui-lg" /> }))} />
             </View>
 
             {/* 🔴 两个页签内容高度要一致，否则切换时下面的东西会跳 */}
-            <View style={{ minHeight: 336 }} className="pt-4">
+            <View style={{ minHeight: mobileTokens.height.input * 7 }} className="pt-ui-lg">
               {mfa ? (
                 <MfaStep
                   challenge={mfa.challenge}
@@ -471,7 +464,7 @@ export default function LoginScreen() {
                   error={error}
                 />
               ) : method === 'phone' ? (
-                <View className="gap-4">
+                <View className="gap-ui-lg">
                   {sessionNotice}
 
                   <Group>
@@ -479,20 +472,20 @@ export default function LoginScreen() {
                       <Input
                         value={phone}
                         // 🔴 先规整、不设 maxLength：自动填充的「+86 138 0013 8000」会被 maxLength 截断（见 `normalizePhone`）
-                        onChangeText={(v) => setPhone(normalizePhone(v))}
+                        onChange={(v) => setPhone(normalizePhone(v))}
                         keyboardType="number-pad"
                         textContentType="telephoneNumber"
                         autoComplete="tel"
                         placeholder={t('请输入手机号')}
                         testID="login-phone"
-                        className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+                        inline
                       />
                     </FieldRow>
                     <CaptchaRow state={captcha} code={code} onChangeCode={setCode} onRetry={loadCaptcha} />
                     <FieldRow label={t('短信验证码')}>
                       <Input
                         value={smsCode}
-                        onChangeText={setSmsCode}
+                        onChange={setSmsCode}
                         keyboardType="number-pad"
                         // iOS 从短信里取码填进来；Android 走 autofill 的 sms-otp
                         textContentType="oneTimeCode"
@@ -501,35 +494,31 @@ export default function LoginScreen() {
                         placeholder="123456"
                         onSubmitEditing={() => void submitPhone()}
                         testID="login-sms-code"
-                        className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+                        inline
                       />
                       <Button
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         disabled={!canSendSms}
                         onPress={() => void sendSms()}
                         testID="login-sms-send"
                         // 定宽：「发送验证码」和「58 秒」来回切时输入框不跟着伸缩
-                        className="min-w-[96px]"
+                        className="w-2/5" busy={smsSending}
                       >
-                        {smsSending ? (
-                          <ActivityIndicator size="small" />
-                        ) : (
-                          <Text>{smsCooling ? t('{{n}} 秒', { n: smsLeft }) : t('发送验证码')}</Text>
-                        )}
+                        {smsCooling ? t('{{n}} 秒', { n: smsLeft }) : t('发送验证码')}
                       </Button>
                     </FieldRow>
                   </Group>
 
                   {/* 分组块的脚注，同一格、高度不跳：号码格式不对 > 已发送（只对发过的那个号）> 哪种号能用 */}
                   {phoneMalformed ? (
-                    <Text variant="small" className="text-destructive px-5 leading-5" testID="login-phone-malformed">
+                    <Text variant="small" className="text-action-red px-ui-lg leading-5" testID="login-phone-malformed">
                       {t('手机号格式不正确')}
                     </Text>
                   ) : (
                     <Text
                       variant="small"
-                      className="text-muted-foreground px-5 leading-5"
+                      className="text-muted-foreground px-ui-lg leading-5"
                       testID={smsSent && smsForPhone && !phoneError ? 'login-sms-sent' : undefined}
                     >
                       {smsSent && smsForPhone && !phoneError
@@ -539,25 +528,24 @@ export default function LoginScreen() {
                   )}
 
                   {phoneError ? (
-                    <Text variant="small" className="text-destructive px-5" testID="login-phone-error">
+                    <Text variant="small" className="text-action-red px-ui-lg" testID="login-phone-error">
                       {phoneError}
                     </Text>
                   ) : null}
 
-                  <View className="px-4">
+                  <View className="px-ui-lg">
                     <Button
                       disabled={!canSubmitPhone}
                       onPress={() => void submitPhone()}
                       testID="login-phone-submit"
-                      className="h-[50px] rounded-xl"
+                      busy={submitting}
                     >
-                      {submitting ? <ActivityIndicator size="small" color="#fff" /> : null}
-                      <Text className="text-base font-semibold">{submitting ? t('登录中') : t('登录')}</Text>
+                      {t('登录')}
                     </Button>
                   </View>
                 </View>
               ) : (
-                <View className="gap-4">
+                <View className="gap-ui-lg">
                   {sessionNotice}
 
                   {/* 输入框做成**分组块里的行**：左侧标签、右侧输入。
@@ -566,25 +554,25 @@ export default function LoginScreen() {
                     <FieldRow first label={t('用户名')}>
                       <Input
                         value={username}
-                        onChangeText={setUsername}
+                        onChange={setUsername}
                         autoCapitalize="none"
                         autoCorrect={false}
                         textContentType="username"
                         placeholder="admin"
                         testID="login-username"
-                        className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+                        inline
                       />
                     </FieldRow>
                     <FieldRow label={t('密码')}>
                       <Input
                         value={password}
-                        onChangeText={setPassword}
+                        onChange={setPassword}
                         secureTextEntry
                         textContentType="password"
                         placeholder="••••••"
                         onSubmitEditing={() => void submit()}
                         testID="login-password"
-                        className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+                        inline
                       />
                     </FieldRow>
                     <CaptchaRow
@@ -597,35 +585,24 @@ export default function LoginScreen() {
                   </Group>
 
                   {error ? (
-                    <Text variant="small" className="text-destructive px-5" testID="login-error">
+                    <Text variant="small" className="text-action-red px-ui-lg" testID="login-error">
                       {error}
                     </Text>
                   ) : null}
 
-                  <View className="gap-3 px-4">
+                  <View className="gap-ui-md px-ui-lg">
                     {/* iOS 主按钮：满宽、50 高、大圆角 */}
                     <Button
                       disabled={!canSubmit}
                       onPress={() => void submit()}
                       testID="login-submit"
-                      className="h-[50px] rounded-xl"
+                      busy={submitting}
                     >
-                      {submitting ? <ActivityIndicator size="small" color="#fff" /> : null}
-                      <Text className="text-base font-semibold">{submitting ? t('登录中') : t('登录')}</Text>
+                      {t('登录')}
                     </Button>
 
-                    <Pressable
-                      onPress={() => setRemember(!remember)}
-                      hitSlop={8}
-                      testID="login-remember"
-                      className="flex-row items-center gap-2.5 self-start px-1 py-1"
-                    >
-                      {/* 可点区域包住文字 —— 方块本身在触屏上远低于可用尺寸 */}
-                      <Checkbox checked={remember} onCheckedChange={setRemember} />
-                      <Text variant="small" className="text-muted-foreground">
-                        {t('记住账号')}
-                      </Text>
-                    </Pressable>
+                    <CheckRow multiple title={t('记住账号')} checked={remember}
+                      onPress={() => setRemember(!remember)} testID="login-remember" />
                   </View>
                 </View>
               )}
@@ -641,14 +618,14 @@ export default function LoginScreen() {
 
           {/* 服务器地址：未登录时唯一能改它的地方（#406）。二次验证进行中 / 请求在路上时不给换 —— 挑战令牌和响应都属于那台服务器 */}
           {!editingServer && !mfa ? (
-            <View className="pt-4">
+            <View className="pt-ui-lg">
               <Group>
                 {/* 请求在路上时行还在（布局不跳），只是点不动 */}
                 <PressRow first onPress={serverLocked ? undefined : () => setEditingServer(true)} testID="login-server">
                   <Icon as={ServerIcon} className="text-muted-foreground size-4" />
-                  <Text className="text-[15px]">{t('服务器')}</Text>
+                  <Text className="text-ui-body">{t('服务器')}</Text>
                   <Text
-                    className="text-muted-foreground flex-1 text-right font-mono text-xs"
+                    className="text-muted-foreground flex-1 text-right font-mono text-ui-caption"
                     numberOfLines={1}
                     testID="login-server-base"
                   >
@@ -660,11 +637,11 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <View className="mt-auto flex-row items-center justify-between gap-3 px-5 pt-6">
-            <Text numberOfLines={1} className="text-muted-foreground shrink font-mono text-[9.5px]">
+          <View className="mt-auto flex-row items-center justify-between gap-ui-md px-ui-lg pt-ui-xl">
+            <Text numberOfLines={1} className="text-muted-foreground shrink font-mono text-ui-caption">
               {BRAND.stack.join(' · ')}
             </Text>
-            <Text className="text-muted-foreground font-mono text-[9.5px]">{BRAND.version}</Text>
+            <Text className="text-muted-foreground font-mono text-ui-caption">{BRAND.version}</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -683,7 +660,7 @@ function FieldRow({
   children: React.ReactNode
 }) {
   return (
-    <Row first={first} inset={20}>
+    <Row first={first}>
       {/*
         🔴 **标签列用 `min-w-*`，不能用 `w-*`。**
         写死 `w-[62px]` 在中文下正好（「用户名」3 个字约 45px，撑到 62 还整齐对齐），
@@ -691,7 +668,7 @@ function FieldRow({
         断成两行。中文开发看不到这个：只有把设备语言切成英文才现形。
         `min-w-*` 两头都对：中文仍然都是 62px（对齐不变），英文按自身宽度撑开、不换行。
       */}
-      <Text className="min-w-[62px] shrink-0 text-[15px]">{label}</Text>
+      <Text className="min-w-[62px] shrink-0 text-ui-body">{label}</Text>
       {children}
     </Row>
   )
@@ -716,8 +693,8 @@ function CaptchaRow({
 
   if (state.kind === 'loading') {
     return (
-      <Row inset={20}>
-        <Text className="min-w-[62px] shrink-0 text-[15px]">{t('验证码')}</Text>
+      <Row>
+        <Text className="min-w-[62px] shrink-0 text-ui-body">{t('验证码')}</Text>
         <ActivityIndicator size="small" />
         <Text variant="small" className="text-muted-foreground">
           {t('正在获取')}
@@ -728,13 +705,13 @@ function CaptchaRow({
 
   if (state.kind === 'error') {
     return (
-      <Row inset={20} className="items-start">
-        <Text className="min-w-[62px] shrink-0 text-[15px]">{t('验证码')}</Text>
-        <View className="flex-1 gap-2 py-1">
-          <Text variant="small" className="text-destructive">
+      <Row className="items-start">
+        <Text className="min-w-[62px] shrink-0 text-ui-body">{t('验证码')}</Text>
+        <View className="flex-1 gap-ui-sm py-ui-xs">
+          <Text variant="small" className="text-action-red">
             {state.rateLimited ? t('验证码请求太频繁，稍等一下再试') : state.msg}
           </Text>
-          <Button variant="outline" size="sm" onPress={onRetry} className="self-start">
+          <Button variant="secondary" size="sm" onPress={onRetry} className="self-start">
             <Text>{t('重试')}</Text>
           </Button>
         </View>
@@ -743,23 +720,23 @@ function CaptchaRow({
   }
 
   return (
-    <Row inset={20}>
-      <Text className="min-w-[62px] shrink-0 text-[15px]">{t('验证码')}</Text>
+    <Row>
+      <Text className="min-w-[62px] shrink-0 text-ui-body">{t('验证码')}</Text>
       <Input
         value={code}
-        onChangeText={onChangeCode}
+        onChange={onChangeCode}
         autoCapitalize="none"
         autoCorrect={false}
         onSubmitEditing={onSubmit}
         testID="login-captcha"
-        className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+        inline
       />
       {/* 后端给的是**裸 base64**，不带 `data:` 前缀 —— 要自己拼，
           少拼的话 Image 静默什么都不显示（不报错） */}
-      <Pressable onPress={onRetry} testID="login-captcha-image">
+      <Pressable onPress={onRetry} testID="login-captcha-image" className="min-h-ui-touch justify-center">
         <Image
           source={{ uri: `data:image/jpeg;base64,${state.image}` }}
-          style={{ width: 92, height: 34, borderRadius: 5 }}
+          className="h-ui-small rounded-ui-small" style={{ aspectRatio: 92 / 34 }}
           resizeMode="contain"
         />
       </Pressable>
@@ -791,29 +768,29 @@ function MfaStep({
   const { t } = useTranslation()
   if (challenge.setup) {
     return (
-      <View className="gap-4 px-4" testID="login-mfa-setup">
+      <View className="gap-ui-lg px-ui-lg" testID="login-mfa-setup">
         <Alert icon={ShieldCheckIcon}>
           <AlertTitle>{t('要先开启二次验证')}</AlertTitle>
           <AlertDescription>
             {t('管理员要求这个账号开启二次验证。请先在电脑上用网页登录一次，按提示用认证器扫码绑定；之后在这里输入认证器上的动态码即可登录。')}
           </AlertDescription>
         </Alert>
-        <Button variant="outline" onPress={onBack} className="h-[50px] rounded-xl">
+        <Button variant="secondary" onPress={onBack}>
           <Text>{t('返回')}</Text>
         </Button>
       </View>
     )
   }
   return (
-    <View className="gap-4" testID="login-mfa">
-      <Text variant="small" className="text-muted-foreground px-5">
+    <View className="gap-ui-lg" testID="login-mfa">
+      <Text variant="small" className="text-muted-foreground px-ui-lg">
         {t('这个账号开启了二次验证。输入认证器上的 6 位动态码；手机不在身边时可以用一个恢复码。')}
       </Text>
       <Group>
         <FieldRow first label={t('动态码')}>
           <Input
             value={otp}
-            onChangeText={onChangeOtp}
+            onChange={onChangeOtp}
             autoCapitalize="none"
             autoCorrect={false}
             textContentType="oneTimeCode"
@@ -822,26 +799,25 @@ function MfaStep({
             maxLength={16}
             onSubmitEditing={onSubmit}
             testID="login-otp"
-            className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+            inline
           />
         </FieldRow>
       </Group>
       {error ? (
-        <Text variant="small" className="text-destructive px-5" testID="login-error">
+        <Text variant="small" className="text-action-red px-ui-lg" testID="login-error">
           {error}
         </Text>
       ) : null}
-      <View className="gap-3 px-4">
+      <View className="gap-ui-md px-ui-lg">
         <Button
           disabled={otp.trim().length < 6 || submitting}
           onPress={onSubmit}
           testID="login-otp-submit"
-          className="h-[50px] rounded-xl"
+          busy={submitting}
         >
-          {submitting ? <ActivityIndicator size="small" color="#fff" /> : null}
-          <Text className="text-base font-semibold">{t('验证')}</Text>
+          {t('验证')}
         </Button>
-        <Pressable onPress={onBack} hitSlop={8} className="self-start px-1 py-1">
+        <Pressable onPress={onBack} hitSlop={8} className="self-start px-ui-xs py-ui-xs">
           <Text variant="small" className="text-muted-foreground">
             {t('返回重新登录')}
           </Text>

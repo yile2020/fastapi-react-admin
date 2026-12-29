@@ -1,10 +1,11 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { useRouter } from 'expo-router'
 import { ChevronRightIcon, FileCheckIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 
-import { Chevron, Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -47,12 +48,12 @@ export default function StartListScreen() {
 
   if (q.error && !q.data) {
     return (
-      <View className="bg-background flex-1 p-4">
+      <View className="bg-background flex-1 p-ui-lg">
         <Alert variant="destructive" icon={TriangleAlertIcon}>
           <AlertTitle>{t('流程列表拉取失败')}</AlertTitle>
           <AlertDescription>{q.error.message}</AlertDescription>
-          <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
-            <Text>{t('重试')}</Text>
+          <Button variant="secondary" size="sm" onPress={() => void q.refetch()} className="mt-ui-sm self-start">
+            {t('重试')}
           </Button>
         </Alert>
       </View>
@@ -66,15 +67,15 @@ export default function StartListScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       {!q.data ? (
-        <View className="gap-2.5 px-4 pt-4">
+        <View className="gap-ui-md px-ui-lg pt-ui-lg">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-[60px] rounded-xl" />
+            <Skeleton key={i} className="min-h-ui-row rounded-ui-card" />
           ))}
         </View>
       ) : groups.length === 0 ? (
-        <View className="items-center gap-2 py-20">
+        <View className="items-center gap-ui-sm py-20">
           <Icon as={FileCheckIcon} className="text-muted-foreground size-8" />
-          <Text className="text-muted-foreground text-sm">{t('没有你能发起的流程')}</Text>
+          <Text className="text-muted-foreground text-ui-secondary">{t('没有你能发起的流程')}</Text>
         </View>
       ) : (
         groups.map(([cat, defs]) => (
@@ -85,22 +86,22 @@ export default function StartListScreen() {
                 <PressRow
                   key={d.code}
                   first={i === 0}
-                  inset={68}
+                  inset={mobileTokens.height.row + mobileTokens.space.lg}
                   onPress={() => router.push({ pathname: '/workflow/start/[code]', params: { code: d.code } })}
                   testID={`wf-start-${d.code}`}
                 >
                   <Tile name={d.name} />
-                  <View className="flex-1 gap-0.5">
-                    <Text className="text-[15px]">{d.name}</Text>
+                  <View className="flex-1 gap-ui-xs">
+                    <Text className="text-ui-body">{d.name}</Text>
                     {d.description ? (
-                      <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+                      <Text className="text-muted-foreground text-ui-caption" numberOfLines={1}>
                         {d.description}
                       </Text>
                     ) : null}
                   </View>
                   {hasDraft.has(d.code) ? (
-                    <View className="rounded-full bg-amber-500/15 px-2 py-0.5">
-                      <Text className="text-[11px] font-medium text-amber-700 dark:text-amber-400">{t('草稿')}</Text>
+                    <View className="rounded-ui-round bg-warn/15 px-ui-sm py-ui-xs">
+                      <Text className="text-ui-caption font-medium text-warn">{t('草稿')}</Text>
                     </View>
                   ) : null}
                   <Chevron icon={ChevronRightIcon} />

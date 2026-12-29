@@ -1,7 +1,8 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Portal } from '@rn-primitives/portal'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, View } from 'react-native'
+import { BackHandler, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { formatDateTime } from '@admin/i18n'
@@ -155,33 +156,33 @@ function NoticePopup({
   return (
     <Portal name={portalName}>
       <View
-        className="absolute inset-0 z-40 items-center justify-center px-4"
-        style={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16 }}
+        className="absolute inset-0 z-40 items-center justify-center px-ui-lg"
+        style={{ paddingTop: insets.top + mobileTokens.space.lg, paddingBottom: insets.bottom + mobileTokens.space.lg }}
         testID="notice-popup"
       >
         {/* 遮罩：必须确认的点了不关（只有「我已阅读」一个出口）；否则等同「知道了」 */}
         <Pressable
-          className="absolute inset-0 bg-black/50"
+          className="absolute inset-0 bg-scrim"
           accessible={false}
           onPress={() => {
             if (!mustAck && !busy) onDismiss()
           }}
         />
-        <View className="bg-background max-h-full w-full max-w-[480px] overflow-hidden rounded-2xl shadow-xl shadow-black/20">
-          <View className="gap-1.5 px-5 pt-5 pb-3">
-            <View className="flex-row items-center gap-2">
+        <View className="bg-background max-h-full w-full max-w-[480px] overflow-hidden rounded-ui-card">
+          <View className="gap-ui-sm px-ui-lg pt-ui-lg pb-ui-md">
+            <View className="flex-row items-center gap-ui-sm">
               {notice.pinned ? <PinnedMark /> : null}
               <NoticeLevelBadge level={notice.level} />
               <View className="flex-1" />
               {/* 后面还排着几条：不写的话点完一条又冒一条，像是关不掉 */}
               {more > 0 ? (
-                <Text className="text-muted-foreground text-[11px]">{t('还有 {{n}} 条', { n: more })}</Text>
+                <Text className="text-muted-foreground text-ui-caption">{t('还有 {{n}} 条', { n: more })}</Text>
               ) : null}
             </View>
-            <Text className="text-lg font-bold leading-6" testID="notice-popup-title">
+            <Text className="text-ui-button font-bold leading-6" testID="notice-popup-title">
               {notice.title}
             </Text>
-            <Text className="text-muted-foreground font-mono text-[11px]">
+            <Text className="text-muted-foreground font-mono text-ui-caption">
               {t('发布于 {{at}}', { at: formatDateTime(noticePublishedAt(notice)) })}
             </Text>
           </View>
@@ -191,32 +192,30 @@ function NoticePopup({
             ⚠️ `flexGrow: 0` + `shrink`：外层只有 `max-h-full`、没有定高，ScrollView 默认的 flexGrow
             在这里没有可分的空间；内容超过屏高时靠 shrink 压到剩下的高度，短正文时弹窗就是内容那么高
           */}
-          <ScrollView className="shrink" style={{ flexGrow: 0 }} contentContainerClassName="pb-3">
-            <View className="bg-card mx-4 rounded-xl px-4 py-4">
+          <ScrollView className="shrink" style={{ flexGrow: 0 }} contentContainerClassName="pb-ui-md">
+            <View className="bg-card mx-ui-lg rounded-ui-card px-ui-lg py-ui-lg">
               <RichText html={notice.content} testID="notice-popup-content" />
             </View>
             <NoticeAttachments noticeId={String(notice.id)} count={notice.attachment_count} />
           </ScrollView>
 
-          <View className="border-border gap-2 border-t px-4 pt-3 pb-4">
+          <View className="border-border gap-ui-sm border-t px-ui-lg pt-ui-md pb-ui-lg">
             {mustAck ? (
-              <Text className="text-muted-foreground text-[12px]">{t('发布方要求读完后确认')}</Text>
+              <Text className="text-muted-foreground text-ui-caption">{t('发布方要求读完后确认')}</Text>
             ) : null}
             {error ? (
               // 失败留在弹窗里：这一条还没收起、按钮还能再点，错误就该挨着它（同附件行「失败留在那一行」）
               <View testID="notice-popup-error">
-                <Text className="text-destructive text-[12px] font-medium">{t('没能标为已读')}</Text>
-                <Text className="text-destructive text-[12px] leading-4">{error}</Text>
+                <Text className="text-action-red text-ui-caption font-medium">{t('没能标为已读')}</Text>
+                <Text className="text-action-red text-ui-caption leading-4">{error}</Text>
               </View>
             ) : null}
-            <Button
+            <Button busy={busy}
               disabled={busy}
               onPress={mustAck ? () => void acknowledge() : onDismiss}
               testID={mustAck ? 'notice-popup-ack' : 'notice-popup-dismiss'}
-              className="h-[48px] rounded-xl"
             >
-              {busy ? <ActivityIndicator size="small" color="#fff" /> : null}
-              <Text className="text-[15px] font-semibold">{mustAck ? t('我已阅读') : t('知道了')}</Text>
+              {mustAck ? t('我已阅读') : t('知道了')}
             </Button>
           </View>
         </View>
