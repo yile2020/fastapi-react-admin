@@ -68,8 +68,14 @@ export function useUploads(generation = 0) {
   }, [focused, generation])
   const isCurrent = () => current.current === generation
   const [uploading, setUploading] = React.useState(0)
-  const [onUploading] = React.useState(() => uploadGate(setUploading))
-  return { uploading, onUploading, isCurrent }
+  const [owner, setOwner] = React.useState(generation)
+  const [gate] = React.useState(() => uploadGate(setUploading))
+  function onUploading(delta: 1 | -1) {
+    if (!gate(delta)) return false
+    if (delta === 1) setOwner(generation)
+    return true
+  }
+  return { uploading, uploadingHere: owner === generation ? uploading : 0, onUploading, isCurrent }
 }
 
 type UploadProps = ReturnType<typeof useUploads>

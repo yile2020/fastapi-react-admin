@@ -77,7 +77,7 @@ export function createFakeApi() {
     model: { version: 1, root: { id: 'start', type: 'start', name: '发起' } },
     tasks: [{ id: '9', node_id: 'n1', node_name: '主管审批', assignee_id: '1', assignee_name: '管理员', status: 'pending', arrived_time: '2026-12-01T00:00:00Z' }],
     records: workflow.records, ccs: [], files: {}, waiting: [], forecast: [], send_back_targets: [],
-    capabilities: [{ action: 'approve', enabled: true, reason: null }, { action: 'reject', enabled: true, reason: null }],
+    capabilities: workflow.capabilities ?? [{ action: 'approve', enabled: true, reason: null }, { action: 'reject', enabled: true, reason: null }],
     my_task_id: workflow.task,
     ...(workflow.buttons && { business_actions: workflow.buttons, capabilities: [] }),
   })
@@ -115,6 +115,10 @@ export function createFakeApi() {
     return () => {
       const d = detail()
       d.instance = { ...instance, ...row, id }
+      if (inbox.upload) {
+        d.form_schema.fields.push({ id: 'proof', type: 'attachment', label: '凭证' })
+        d.field_perms.proof = 'editable'
+      }
       d.my_task_id = row && !inbox.reassigned.has(id) ? row.task_id : null
       d.tasks[0].id = d.my_task_id ?? 'old'
       if (!d.my_task_id) d.capabilities = []
@@ -242,7 +246,7 @@ export function createFakeApi() {
       })
       if (res.bytes) return { status: 200, bytes: res.bytes, cookies: [] }
       const { status = 200, code = 200, msg = 'ok', data = null, cookies = [] } = res
-      return { status, text: JSON.stringify({ code, msg, data }), cookies, gate: res.gate }
+      return { status, text: JSON.stringify({ code, msg, data }), cookies, gate: file ? inbox.upload?.promise : res.gate }
     },
   }
 }

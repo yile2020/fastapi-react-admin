@@ -47,14 +47,16 @@ export function useUploads(generation = 0) {
     })
   }
   const [uploading, setUploading] = useState(0)
+  const [owner, setOwner] = useState(generation)
   const busy = useRef(false)
   function onUploading(delta: 1 | -1) {
     if (delta === 1 && busy.current) return false
+    if (delta === 1) setOwner(generation)
     busy.current = delta === 1
     setUploading(busy.current ? 1 : 0)
     return true
   }
-  return { uploading, onUploading, isCurrent, failures: state.failures, report }
+  return { uploading, uploadingHere: owner === generation ? uploading : 0, onUploading, isCurrent, failures: state.failures, report }
 }
 
 /**

@@ -1,9 +1,10 @@
 import { ActionBar } from '@/components/ui/action-bar'
 import { Banner } from '@/components/ui/feedback'
 import { ConfirmSheet, Sheet, SheetClose } from '@/components/ui/sheet'
-import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, hasWorkflowChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
-import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { usePreventRemove } from 'expo-router/react-navigation'
 import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { useState, useRef, useLayoutEffect } from 'react'
@@ -244,7 +245,7 @@ function Detail({
     return () => { cancelled = true }
   }, [leaving, run, context.me, d.instance.id, router, t])
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
-  const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
+  const [ordinary, setOrdinary] = useState<Partial<Record<Action, ActionDraft>>>({})
   const [generation, setGeneration] = useState(0)
   const uploads = useUploads(generation)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
@@ -259,10 +260,16 @@ function Detail({
   const button = selection && !selection.expired && selection.task === d.my_task_id
     ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
   const opinion = button ? opinions['custom:' + button.id] ?? '' : ''
+  const [taskChanged, setTaskChanged] = useState(false)
   const [taskOf, setTaskOf] = useState(d.my_task_id)
   const [previous, setPrevious] = useState(buttons)
+  // 任务 ID 可能没变，但重新取详情时字段已只读或办理权限已收回。
+  const [rights, setRights] = useState({ editable, editableHere })
+  const revoked = (rights.editableHere && !editableHere) || [...rights.editable].some(id => !editable.has(id))
+  if (rights.editable !== editable || rights.editableHere !== editableHere) setRights({ editable, editableHere })
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
-  if (taskOf !== d.my_task_id || lost || (selection && !button && !selection.expired)) {
+  if (taskOf !== d.my_task_id || revoked || lost || (selection && !button && !selection.expired)) {
+    setTaskChanged(true)
     setTaskOf(d.my_task_id)
     setPrevious(buttons)
     setPatch({})
@@ -276,7 +283,10 @@ function Detail({
   } else {
     if (buttons.length !== previous.length) setPrevious(buttons)
     const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
-    if (retained.length !== Object.keys(ordinary).length) setOrdinary(Object.fromEntries(retained))
+    if (retained.length !== Object.keys(ordinary).length) {
+      setTaskChanged(true)
+      setOrdinary(Object.fromEntries(retained))
+    }
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
@@ -364,6 +374,7 @@ function Detail({
     : undefined
   const canRestart =
     !!me && d.instance.initiator_id === me && (d.instance.status === 'rejected' || d.instance.status === 'withdrawn')
+  const dirty = hasWorkflowChanges(patch, uploads.uploadingHere, opinions, ordinary, picks, initialPicks())
   if (leaving) return <ActivityIndicator />
   const showBar = caps.length > 0 || canRestart || !!group.primary
 
@@ -375,6 +386,7 @@ function Detail({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         <Summary d={d} />
+        {taskChanged && <Banner tone="warning" title={t('任务已变化，请重新查看。')} />}
         {d.business_status ? <Notice text={t('业务状态') + ' · ' + d.business_status} /> : null}
         {unsupported ? <Notice text={t('请更新客户端或在网页端办理。')} /> : null}
 
@@ -524,7 +536,7 @@ function Detail({
         <ActionSheet
           key={sheet}
           act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[sheet] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [sheet]: v }))}
+          draft={ordinary[sheet] ?? {}} update={v => setOrdinary(prev => ({ ...prev, [sheet]: { ...prev[sheet], ...v } }))}
           action={sheet}
           uploading={uploads.uploading > 0}
           detail={d}
@@ -552,6 +564,7 @@ function Detail({
           }}
         />
       ) : null}
+      {dirty && <LeaveGuard />}
     </View>
   )
 }
@@ -560,6 +573,25 @@ function Detail({
 function isResubmit(d: InstanceDetail): boolean {
   const mine = d.tasks.find((x) => x.id === d.my_task_id)
   return !!mine && mine.node_id === d.model.root.id
+}
+
+function LeaveGuard() {
+  const { t } = useTranslation()
+  const navigation = useNavigation()
+  const [resume, setResume] = useState<(() => void) | null>(null)
+  const [discard, setDiscard] = useState(false)
+  usePreventRemove(!discard, ({ data }) => {
+    setResume(() => () => navigation.dispatch(data.action))
+  })
+  React.useEffect(() => {
+    if (discard) resume?.()
+  }, [discard, resume])
+  if (!resume || discard) return null
+  return (
+    <ConfirmSheet testID="wf-leave" title={t('还有内容没提交')} tone="danger"
+      cancelText={t('继续填写')} confirmText={t('放弃并离开')}
+      onClose={() => setResume(null)} onConfirm={() => setDiscard(true)} />
+  )
 }
 
 function Summary({ d }: { d: InstanceDetail }) {
@@ -643,7 +675,7 @@ function MoreSheet({
 
 /** 一个动作的面板：按 `NEED` 收意见 / 选人 / 选退回节点 / 选加签位置，然后提交 */
 function ActionSheet({
-  opinion, setOpinion,
+  draft, update,
   act,
   verified,
   alive,
@@ -658,8 +690,8 @@ function ActionSheet({
   onClose,
   onDone,
 }: {
-  opinion: string
-  setOpinion: (v: string) => void
+  draft: ActionDraft
+  update: (change: ActionDraft) => void
   act: ReturnType<typeof useAct>
   verified: boolean
   alive: { current: boolean }
@@ -681,20 +713,19 @@ function ActionSheet({
   const pendingTasks = d.tasks.filter((x) => x.status === 'pending')
 
   const [expired, setExpired] = useState(false)
-  const [users, setUsers] = React.useState<{ id: string; name: string }[]>([])
-  const [picking, setPicking] = React.useState(false)
-  // 默认选最近的那一步（列表最后一个）；改办理人只有一条待办时直接选上（同 web）
-  const [node, setNode] = React.useState<string | null>(d.send_back_targets.at(-1)?.node_id ?? null)
-  const [resume, setResume] = React.useState(false)
-  const [task, setTask] = React.useState<string | null>(pendingTasks.length === 1 ? pendingTasks[0].id : null)
-  const [signMode, setSignMode] = React.useState<'before' | 'after'>('before')
+  const [picking, setPicking] = useState(false)
+  const defaultNode = d.send_back_targets.at(-1)?.node_id
+  const defaultTask = pendingTasks.length === 1 ? pendingTasks[0].id : undefined
+  const { opinion = '', users = [], node = defaultNode, task = defaultTask, resume = false, sign = 'before' } = draft
+  const setNode = (value: string) => update({ node: value === defaultNode ? undefined : value })
+  const setTask = (value: string) => update({ task: value === defaultTask ? undefined : value })
   const [error, setError] = React.useState<string | null>(null)
 
   const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
   if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
-    !(uploading && (action === 'approve' || (action === 'add_sign' && signMode === 'after'))) &&
+    !(uploading && (action === 'approve' || (action === 'add_sign' && sign === 'after'))) &&
     (need.opinion !== 'required' || opinion.trim().length > 0) &&
     (!need.users || users.length > 0) &&
     (!need.node || !!node) &&
@@ -716,9 +747,9 @@ function ActionSheet({
       body.resume = resume
     }
     if (need.task && task) body.task_id = task
-    if (need.sign) body.sign_mode = signMode
+    if (need.sign) body.sign_mode = sign
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段（同 web）
-    if (action === 'approve' || (action === 'add_sign' && signMode === 'after')) {
+    if (action === 'approve' || (action === 'add_sign' && sign === 'after')) {
       const missing = missingRequired(d.form_schema, { ...d.form_data, ...patch }, editable)
       if (Object.keys(missing).length) {
         setError(t('请先填写：{{f}}', { f: Object.values(missing).join('、') }))
@@ -740,7 +771,7 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
-      setOpinion('')
+      update({ opinion: '', users: [], node: undefined, task: undefined, resume: false, sign: 'before' })
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {
@@ -783,7 +814,7 @@ function ActionSheet({
           {need.node ? (
             <Field label={t('退回到')}>
               <Choices
-                value={node}
+                value={node ?? null}
                 onChange={setNode}
                 options={d.send_back_targets.map((x, i) => ({
                   value: x.node_id,
@@ -798,7 +829,7 @@ function ActionSheet({
             <Field label={t('重新处理之后')}>
               <Choices
                 value={resume ? 'me' : 'restart'}
-                onChange={(v) => setResume(v === 'me')}
+                onChange={(v) => update({ resume: v === 'me' })}
                 options={[
                   { value: 'restart', label: t('照常往下走（后面的步骤再审一遍）') },
                   { value: 'me', label: t('直接回到我这一步') },
@@ -809,8 +840,8 @@ function ActionSheet({
           {need.sign ? (
             <Field label={t('加在')}>
               <Choices
-                value={signMode}
-                onChange={(v) => setSignMode(v as 'before' | 'after')}
+                value={sign}
+                onChange={(v) => update({ sign: v === 'after' ? 'after' : 'before' })}
                 options={[
                   { value: 'before', label: t('我之前'), hint: t('他们都同意后，回到我这里再审') },
                   { value: 'after', label: t('我之后'), hint: t('我现在就同意，他们都同意后才往下走') },
@@ -822,7 +853,7 @@ function ActionSheet({
           {need.task && pendingTasks.length > 1 ? (
             <Field label={t('改哪一位的待办')}>
               <Choices
-                value={task}
+                value={task ?? null}
                 onChange={setTask}
                 options={pendingTasks.map((x) => ({ value: x.id, label: x.assignee_name, hint: x.node_name }))}
               />
@@ -856,7 +887,7 @@ function ActionSheet({
             <Field label={need.opinion === 'required' ? `${opinionLabel} *` : opinionLabel}>
               <Textarea
                 value={opinion}
-                onChange={setOpinion}
+                onChange={opinion => update({ opinion })}
                 maxLength={512}
                 placeholder={
                   need.opinion === 'required'
@@ -886,7 +917,7 @@ function ActionSheet({
           title={t(ACTION_TEXT[action])}
           onClose={() => setPicking(false)}
           onDone={(picked) => {
-            setUsers(picked)
+            update({ users: picked })
             setPicking(false)
           }}
         />

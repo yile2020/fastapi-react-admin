@@ -136,6 +136,9 @@ importers:
       '@tarojs/react':
         specifier: 4.3.3
         version: 4.3.3(patch_hash=907c7dff7f9437c2ce4e6f311b75781b7fc22cd79f9caa4b463b89488bc9b5f5)(react@19.2.3)
+      '@tarojs/router':
+        specifier: 4.3.3
+        version: 4.3.3(@tarojs/runtime@4.3.3)(@tarojs/shared@4.3.3)(@tarojs/taro@4.3.3(a64b4abbada535c67b416539c459e49c))
       '@tarojs/runtime':
         specifier: 4.3.3
         version: 4.3.3

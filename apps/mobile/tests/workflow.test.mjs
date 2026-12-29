@@ -204,3 +204,23 @@ test('四栏查询携带关键词，空词与首页共用缓存，抄送已读�
   useMarkRead().onSuccess(undefined, { kind: 'cc' })
   assert.ok(invalidated.some(key => key.join('/') === 'workflow/inbox/cc'))
 })
+
+test('离开确认按原值判断，表单改回、意见清空、选人还原和任务清理后可直接返回', () => {
+  const { hasWorkflowChanges } = load('../../../packages/api/src/workflow-edits.ts')
+  const initial = { approver: ['9007199254740993001'] }
+  const dirty = ({ patch = {}, uploading = 0, opinions = {}, actions = {}, picks = initial } = {}) =>
+    hasWorkflowChanges(patch, uploading, opinions, actions, picks, initial)
+  assert.equal(dirty(), false)
+  const patch = form.editPatch({}, 'days', 5, { days: 3 })
+  assert.ok(dirty({ patch }))
+  assert.ok(!dirty({ patch: form.editPatch(patch, 'days', '3', { days: 3 }) }))
+  assert.ok(dirty({ uploading: 1 }))
+  assert.ok(dirty({ patch: { proof: ['5'] } }))
+  assert.ok(dirty({ opinions: { finish: '办理意见' } }))
+  assert.ok(dirty({ picks: { approver: ['9007199254740993002'] } }))
+  for (const draft of [{ opinion: '保留' }, { users: [{ id: '2' }] }, { node: 'n' }, { task: '3' }, { resume: true }, { sign: 'after' }]) {
+    assert.ok(dirty({ actions: { approve: draft } }))
+  }
+  assert.ok(!dirty({ actions: { approve: { opinion: '', sign: 'before', users: [], resume: false } }, opinions: { finish: '' }, picks: structuredClone(initial) }))
+  assert.ok(!dirty({ patch: {}, opinions: {}, actions: {}, uploading: 0 }))
+})

@@ -12,9 +12,9 @@ import { ErrorBlock, Icon, Spinner } from './ui'
 
 
 /** 推在页签之上的页面都用它：返回 + 居中标题。右上角不放按钮，那里是微信的胶囊 */
-export const NavBar = ({ title }: { title: string }) => (
+export const NavBar = ({ title, onBack = goBack }: { title: string; onBack?: () => void }) => (
   <View className='nav' style={{ paddingTop: `${topInset()}px` }}>
-    <View id='nav-back' className='nav-back' hoverClass='pressed' onClick={goBack}>
+    <View id='nav-back' className='nav-back' hoverClass='pressed' onClick={onBack}>
       <Icon name='chevron-left' className='nav-icon' />
     </View>
     <Text className='nav-title'>{title}</Text>
@@ -25,7 +25,7 @@ export const NavBar = ({ title }: { title: string }) => (
  * 所有要登录的页面的外壳：没登录就去登录页，登录完回到这一页；启动时没连上给重试。
  * `title` 不传 = 页签页，自己画品牌头
  */
-export function Screen({ title, children }: PropsWithChildren<{ title?: string }>) {
+export function Screen({ title, children, onBack }: PropsWithChildren<{ title?: string; onBack?: () => void }>) {
   const session = useSession()
   const { path, params } = useRouter()
 
@@ -50,7 +50,7 @@ export function Screen({ title, children }: PropsWithChildren<{ title?: string }
   }
   return (
     <View className='page'>
-      {title && <NavBar title={title} />}
+      {title && <NavBar title={title} onBack={onBack} />}
       {children}
     </View>
   )

@@ -26,6 +26,7 @@
     "@tarojs/plugin-platform-h5": "4.3.3",
     "@tarojs/plugin-platform-weapp": "4.3.3",
     "@tarojs/react": "4.3.3",
+    "@tarojs/router": "4.3.3",
     "@tarojs/runtime": "4.3.3",
     "@tarojs/shared": "4.3.3",
     "@tarojs/taro": "4.3.3",
