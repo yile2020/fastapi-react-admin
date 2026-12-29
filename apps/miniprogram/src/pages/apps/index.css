@@ -1,9 +1,9 @@
 .apps {
   display: flex;
   flex-wrap: wrap;
-  margin: 0 32px;
+  margin: 0 var(--page-x);
   padding: 12px 8px;
-  border-radius: 38px;
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .app {
@@ -21,7 +21,7 @@
   justify-content: center;
   width: 104px;
   height: 104px;
-  border-radius: 32px;
+  border-radius: var(--radius-input);
 }
 .app-icon .icon {
   width: 48px;
@@ -33,46 +33,50 @@
   right: -8px;
 }
 .app-label {
-  margin-top: 16px;
+  margin-top: var(--space-sm);
+  box-sizing: border-box;
   max-width: 100%;
-  font-size: 26px;
+  padding: 0 var(--space-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: var(--font-secondary);
 }
 .app-orange {
-  background: rgba(249, 115, 22, 0.15);
+  background: var(--category-orange-bg);
 }
 .app-orange .icon {
-  background: #ea580c;
+  background: var(--category-orange);
 }
 .app-sky {
-  background: rgba(14, 165, 233, 0.15);
+  background: var(--category-sky-bg);
 }
 .app-sky .icon {
-  background: #0284c7;
+  background: var(--category-sky);
 }
 .app-violet {
-  background: rgba(139, 92, 246, 0.15);
+  background: var(--category-violet-bg);
 }
 .app-violet .icon {
-  background: #7c3aed;
+  background: var(--category-violet);
 }
 .app-slate {
-  background: rgba(100, 116, 139, 0.18);
+  background: var(--category-slate-bg);
 }
 .app-slate .icon {
-  background: #64748b;
+  background: var(--category-slate);
 }
 .app-green {
-  background: rgba(16, 185, 129, 0.15);
+  background: var(--category-emerald-bg);
 }
 .app-green .icon {
-  background: #059669;
+  background: var(--category-emerald);
 }
 .app-rose {
-  background: rgba(244, 63, 94, 0.15);
+  background: var(--category-rose-bg);
 }
 .app-rose .icon {
-  background: #e11d48;
+  background: var(--category-rose);
 }
 .apps-gap {
-  margin-top: 32px;
+  margin-top: var(--gap);
 }

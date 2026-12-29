@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 
@@ -26,7 +27,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
  */
 export default function AppLayout() {
   const { t } = useTranslation()
-  const primary = useCSSVariable('--color-primary')
+  const primary = useCSSVariable('--color-primary-text')
   const muted = useCSSVariable('--color-muted-foreground')
   const { unread } = useUnread()
   const card = useCSSVariable('--color-card')
@@ -52,7 +53,7 @@ export default function AppLayout() {
           borderTopWidth: StyleSheet.hairlineWidth,
           elevation: 0,
         },
-        tabBarLabelStyle: { fontSize: 11 },
+        tabBarLabelStyle: { fontSize: mobileTokens.font.caption },
       }}
     >
       <Tabs.Screen

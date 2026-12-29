@@ -2,28 +2,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 32px 40px 16px;
+  padding: var(--space-lg) calc(var(--page-x) + var(--card-x)) var(--space-sm);
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-weight: 600;
+  font-size: var(--font-body);
 }
 .group {
   overflow: hidden;
-  margin: 0 32px;
-  border-radius: 38px;
+  margin: 0 var(--page-x);
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .group + .group {
-  margin-top: 32px;
+  margin-top: var(--gap);
 }
 .group-note {
-  padding: 16px 40px 0;
+  padding: var(--space-sm) calc(var(--page-x) + var(--card-x)) 0;
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-caption);
   line-height: 1.6;
 }
 .group-note.bad {
-  color: var(--destructive);
-  font-size: 26px;
+  color: var(--action-red);
+  font-size: var(--font-secondary);
   word-break: break-all;
 }
 .row {
@@ -31,16 +32,21 @@
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 20px 40px;
-  min-height: 92px;
-  font-size: 30px;
+  padding: var(--space-sm) var(--card-x);
+  line-height: 1.4;
+  min-height: var(--height-row);
+  font-size: var(--font-body);
+}
+.row-field {
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 /* 分隔线内缩到内容起点，通栏会把一块切成一格一格 */
 .row + .row::before {
   position: absolute;
   top: 0;
   right: 0;
-  left: 40px;
+  left: var(--card-x);
   height: 1PX;
   background: var(--border);
   content: '';
@@ -50,30 +56,34 @@
   flex-shrink: 0;
   margin-right: 24px;
   min-width: 124px;
+  max-width: 43%;
+  word-break: break-word;
 }
 .row-icon {
-  margin-right: 24px;
+  margin-right: var(--space-md);
+  width: 19PX;
+  height: 19PX;
 }
 .row-main {
   flex: 1;
   min-width: 0;
 }
 .row-sub {
-  margin-top: 6px;
+  margin-top: var(--space-xs);
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-secondary);
 }
 .row-value {
   overflow: hidden;
-  margin-left: 24px;
+  margin-left: var(--space-md);
   max-width: 60%;
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: var(--font-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .row-value-strong {
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 500;
 }
 .row-value-long {
@@ -91,6 +101,6 @@
 }
 .row-danger {
   flex: 1;
-  color: var(--destructive);
+  color: var(--action-red);
   text-align: center;
 }

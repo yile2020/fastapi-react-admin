@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
@@ -15,11 +16,11 @@ import * as React from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
 import { BrandTop } from '@/components/brand-top'
-import { Chevron, Group, GroupHeader, PressRow, Row, RowIcon } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow, Row, RowIcon } from '@/components/ui/grouped'
 import { NoticeRow } from '@/components/notice'
 import { NoticeBanner } from '@/components/notice-banner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -94,10 +95,10 @@ export default function HomeScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       <BrandTop>
-        <View className="gap-1 pt-1">
-          <Text className="text-[13px] text-muted-foreground">{t(greeting())}</Text>
+        <View className="gap-ui-xs pt-ui-xs">
+          <Text className="text-ui-secondary text-muted-foreground">{t(greeting())}</Text>
           {/* iOS 大标题 */}
-          <Text className="text-3xl font-bold" style={{ letterSpacing: -0.9 }}>
+          <Text className="text-ui-page font-bold" style={{ letterSpacing: -0.9 }}>
             {user?.nickname || user?.username || ''}
           </Text>
         </View>
@@ -116,7 +117,7 @@ export default function HomeScreen() {
         <Group>
           {feed.data.items.length === 0 ? (
             <Row first>
-              <Text className="text-[14px] text-muted-foreground" testID="home-notice-empty">
+              <Text className="text-ui-body text-muted-foreground" testID="home-notice-empty">
                 {t('暂无公告')}
               </Text>
             </Row>
@@ -138,19 +139,19 @@ export default function HomeScreen() {
           )}
         </Group>
       ) : feed.isError ? (
-        <View className="px-4">
+        <View className="px-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('公告拉取失败')}</AlertTitle>
             <AlertDescription>{feed.error instanceof Error ? feed.error.message : String(feed.error)}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void feed.refetch()} className="mt-2 self-start">
-              <Text>{t('重试')}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void feed.refetch()} className="mt-ui-sm self-start">
+              {t('重试')}
             </Button>
           </Alert>
         </View>
       ) : (
-        <View className="gap-2 px-4">
-          <Skeleton className="h-[52px] rounded-xl" />
-          <Skeleton className="h-[52px] rounded-xl" />
+        <View className="gap-ui-sm px-ui-lg">
+          <Skeleton className="min-h-ui-row rounded-ui-card" />
+          <Skeleton className="min-h-ui-row rounded-ui-card" />
         </View>
       )}
 
@@ -162,7 +163,7 @@ export default function HomeScreen() {
       {wfMissing ? null : (
         <>
           <GroupHeader>{t('我的审批')}</GroupHeader>
-          <View className="mx-4 flex-row rounded-xl bg-card py-3">
+          <View className="mx-ui-lg flex-row rounded-ui-card bg-card py-ui-md">
             {WF_TILES.map((x) => {
               const n = x.tab === 'todo' ? wfCounts.data?.todo : x.tab === 'cc' ? wfCounts.data?.cc_unread : undefined
               return (
@@ -170,20 +171,20 @@ export default function HomeScreen() {
                   key={x.tab}
                   testID={`home-wf-${x.tab}`}
                   onPress={() => router.push({ pathname: '/workflow', params: { tab: x.tab } })}
-                  className="flex-1 items-center gap-1 rounded-lg py-1 active:bg-muted"
+                  className="flex-1 items-center gap-ui-xs rounded-ui-small py-ui-xs active:bg-muted"
                 >
-                  <View className="h-7 justify-center">
+                  <View className="min-h-ui-small justify-center">
                     <Icon as={x.icon} className="size-[22px] text-foreground" />
                     {n ? (
                       // 计数是「值」，所以用主色（分册「主色只能出现在这几处」）
-                      <View className="absolute -top-1.5 left-3.5 min-w-[18px] items-center rounded-full bg-primary px-1">
-                        <Text className="text-[11px] leading-[18px] font-semibold text-primary-foreground">
+                      <View className="absolute -top-1.5 left-3.5 min-w-[18px] items-center rounded-ui-round bg-primary px-ui-xs">
+                        <Text className="text-ui-caption leading-[18px] font-semibold text-primary-foreground">
                           {n > 99 ? '99+' : n}
                         </Text>
                       </View>
                     ) : null}
                   </View>
-                  <Text className="text-xs text-muted-foreground">{t(x.label)}</Text>
+                  <Text className="text-ui-caption text-muted-foreground">{t(x.label)}</Text>
                 </Pressable>
               )
             })}
@@ -192,10 +193,10 @@ export default function HomeScreen() {
           {/* 没有待办就整段不出：上面的「待办」格子已经说了是 0，再来一块「没有待你审批的单子」是重复的空态 */}
           {todo.data && todoItems.length === 0 ? null : (
             <>
-              <View className="flex-row items-end justify-between pr-8">
+              <View className="flex-row items-end justify-between pr-ui-xl">
                 <GroupHeader>{t('待办')}</GroupHeader>
                 <Pressable onPress={() => router.push({ pathname: '/workflow', params: { tab: 'todo' } })} hitSlop={8}>
-                  <Text className="pb-1.5 text-[13px] text-primary">{t('查看全部')}</Text>
+                  <Text className="pb-ui-sm text-ui-secondary text-primary-text">{t('查看全部')}</Text>
                 </Pressable>
               </View>
               {todo.data ? (
@@ -212,18 +213,16 @@ export default function HomeScreen() {
                         })
                       }
                     >
-                      <View className="flex-1 gap-0.5">
-                        <View className="flex-row items-center gap-2">
-                          <Text className="flex-1 text-[15px]" numberOfLines={1}>
+                      <View className="flex-1 gap-ui-xs">
+                        <View className="flex-row items-center gap-ui-sm">
+                          <Text className="flex-1 text-ui-body" numberOfLines={1}>
                             {r.title}
                           </Text>
                           {r.urgent ? (
-                            <Badge variant="destructive">
-                              <Text>{t('加急')}</Text>
-                            </Badge>
+                            <Tag tone="danger">{t('加急')}</Tag>
                           ) : null}
                         </View>
-                        <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                        <Text className="text-ui-caption text-muted-foreground" numberOfLines={1}>
                           {[r.initiator_name, r.node_name, r.arrived_time ? relativeTime(r.arrived_time) : null]
                             .filter(Boolean)
                             .join(' · ')}
@@ -234,19 +233,19 @@ export default function HomeScreen() {
                   ))}
                 </Group>
               ) : todo.isError ? (
-                <View className="px-4">
+                <View className="px-ui-lg">
                   <Alert variant="destructive" icon={TriangleAlertIcon}>
                     <AlertTitle>{t('审批单拉取失败')}</AlertTitle>
                     <AlertDescription>{todo.error.message}</AlertDescription>
-                    <Button variant="outline" size="sm" onPress={() => void todo.refetch()} className="mt-2 self-start">
-                      <Text>{t('重试')}</Text>
+                    <Button variant="secondary" size="sm" onPress={() => void todo.refetch()} className="mt-ui-sm self-start">
+                      {t('重试')}
                     </Button>
                   </Alert>
                 </View>
               ) : (
-                <View className="gap-2 px-4">
-                  <Skeleton className="h-[56px] rounded-xl" />
-                  <Skeleton className="h-[56px] rounded-xl" />
+                <View className="gap-ui-sm px-ui-lg">
+                  <Skeleton className="min-h-ui-row rounded-ui-card" />
+                  <Skeleton className="min-h-ui-row rounded-ui-card" />
                 </View>
               )}
             </>
@@ -257,14 +256,14 @@ export default function HomeScreen() {
       {/* 「个人中心」「用户」原来也挂在这里，和「我的」tab、「应用」宫格重复了；只留通知 —— 未读红点挂在首页 tab 上，入口就该在这一屏 */}
       <GroupHeader>{t('入口')}</GroupHeader>
       <Group>
-        <PressRow first inset={56} onPress={() => router.push('/notifications')}>
+        <PressRow first inset={mobileTokens.height.row} onPress={() => router.push('/notifications')}>
           <RowIcon icon={BellIcon} />
-          <Text className="flex-1 text-[15px]">{t('通知')}</Text>
+          <Text className="flex-1 text-ui-body">{t('通知')}</Text>
           {/* 状态表达在**值**上，不动图标 —— 定稿那版就是这个规则 */}
           {total > 0 ? (
-            <Text className="text-[13px] font-medium text-primary">{t('{{n}} 条未读', { n: total })}</Text>
+            <Text className="text-ui-secondary font-medium text-primary-text">{t('{{n}} 条未读', { n: total })}</Text>
           ) : (
-            <Text className="text-[13px] text-muted-foreground">{t('没有未读')}</Text>
+            <Text className="text-ui-secondary text-muted-foreground">{t('没有未读')}</Text>
           )}
           <Chevron icon={ChevronRightIcon} />
         </PressRow>

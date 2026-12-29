@@ -1,10 +1,15 @@
-.mark-all {
+/* 筛选和「全部已读」同一行 */
+.n-bar {
   display: flex;
-  justify-content: flex-end;
-  padding: 0 40px 16px;
+  align-items: center;
+  margin-bottom: var(--gap);
 }
-.mark-all .link {
-  font-size: 26px;
+.n-bar .segmented {
+  flex: 1;
+  margin-bottom: 0;
+}
+.n-bar .link {
+  margin-right: calc(var(--page-x) + 8px);
 }
 .link.off {
   color: var(--muted-foreground);
@@ -13,7 +18,7 @@
 .n-kind {
   margin-right: 12px;
   color: var(--muted-foreground);
-  font-size: 22px;
+  font-size: var(--font-caption);
 }
 .n-title {
   margin-top: 8px;

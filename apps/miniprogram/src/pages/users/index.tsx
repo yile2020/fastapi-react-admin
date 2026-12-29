@@ -4,9 +4,10 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Group, PressRow } from '@/components/grouped'
+import { Avatar, Group, SearchField, Segmented, Skeleton, StateBlock, Tag } from '@/components/mobile'
+import { PressRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Avatar, Badge, Chevron, Empty, ErrorBlock, ListFooter, SearchField, Segmented, Skeletons } from '@/components/ui'
+import { Chevron, ListFooter } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useDebounced } from '@/lib/debounce'
 import { go } from '@/lib/nav'
@@ -70,15 +71,15 @@ function Users() {
       />
       {!items ? (
         q.isError ? (
-          <ErrorBlock title={t('用户拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+          <StateBlock kind='error' title={t('用户拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
         ) : (
-          <Skeletons n={5} />
+          <Skeleton lines={5} />
         )
       ) : items.length === 0 ? (
-        <Empty
+        <StateBlock kind='empty'
           icon='users'
           title={filtering ? t('没有匹配的用户') : t('还没有用户')}
-          hint={filtering ? t('换个关键词，或把筛选切回「全部」') : undefined}
+          message={filtering ? t('换个关键词，或把筛选切回「全部」') : undefined}
         />
       ) : (
         <>
@@ -92,7 +93,7 @@ function Users() {
                   <View className='item'>
                     <View className='item-line'>
                       <Text className='users-name ellipsis'>{name}</Text>
-                      {u.status === 0 && <Badge>{t('停用')}</Badge>}
+                      {u.status === 0 && <Tag>{t('停用')}</Tag>}
                     </View>
                     <View className='row-sub ellipsis'>
                       {[`@${u.username}`, u.dept?.name, u.roles.map((r) => r.name).join('、')].filter(Boolean).join(' · ')}
@@ -105,7 +106,7 @@ function Users() {
           </Group>
         </>
       )}
-      {items && <ListFooter q={q} />}
+      {!!items?.length && <ListFooter q={q} />}
     </View>
   )
 }

@@ -17,6 +17,7 @@
 .logs
 apps/web/playwright-report
 apps/web/test-results
+apps/miniprogram/prototype
 apps/api/backend/log
 apps/api/backend/upload
 apps/api/backend/upload-public

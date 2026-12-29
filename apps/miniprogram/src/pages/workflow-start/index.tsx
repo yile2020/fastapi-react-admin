@@ -1,9 +1,10 @@
 import { Text, View } from '@tarojs/components'
 import { useTranslation } from 'react-i18next'
 
-import { Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Avatar, Group, Skeleton, StateBlock, Tag } from '@/components/mobile'
+import { GroupHeader, PressRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Avatar, Badge, Chevron, Empty, ErrorBlock, Skeletons } from '@/components/ui'
+import { Chevron } from '@/components/ui'
 import { go } from '@/lib/nav'
 import { useRefresh } from '@/lib/refresh'
 import { type Definition, useDrafts, useStartable } from '@/lib/workflow-start'
@@ -38,12 +39,12 @@ function Startable() {
     <View className='column body'>
       {!q.data ? (
         q.isError ? (
-          <ErrorBlock title={t('流程列表拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+          <StateBlock kind='error' title={t('流程列表拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
         ) : (
-          <Skeletons n={3} />
+          <Skeleton lines={3} />
         )
       ) : q.data.length === 0 ? (
-        <Empty icon='file-check' title={t('没有你能发起的流程')} />
+        <StateBlock kind='empty' icon='file-check' title={t('没有你能发起的流程')} />
       ) : (
         grouped(q.data).map(([category, defs]) => (
           <View key={category}>
@@ -56,7 +57,7 @@ function Startable() {
                     <Text className='item-title'>{d.name}</Text>
                     {d.description && <View className='row-sub ellipsis'>{d.description}</View>}
                   </View>
-                  {drafts.data?.some((x) => x.code === d.code) && <Badge tone='warn'>{t('草稿')}</Badge>}
+                  {drafts.data?.some((x) => x.code === d.code) && <Tag tone='warning'>{t('草稿')}</Tag>}
                   <Chevron />
                 </PressRow>
               ))}

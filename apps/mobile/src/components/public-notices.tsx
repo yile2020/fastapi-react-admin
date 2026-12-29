@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 
-import { Group, GroupHeader } from '@/components/grouped'
+import { Group, GroupHeader } from '@/components/ui/grouped'
 import { NoticeLevelBadge, PinnedMark } from '@/components/notice'
 import { Text } from '@/components/ui/text'
 import type { NoticePublicItem } from '@/lib/contract'
@@ -32,14 +32,14 @@ export function PublicNotices() {
 
   if (q.isError && !q.data) {
     return (
-      <View className="flex-row items-center gap-1.5 px-5 pt-5" testID="login-notices-error">
-        <Text className="text-muted-foreground text-[12px]">{t('公告加载失败')}</Text>
-        <Text className="text-muted-foreground text-[12px]">·</Text>
+      <View className="flex-row items-center gap-ui-sm px-ui-lg pt-ui-lg" testID="login-notices-error">
+        <Text className="text-muted-foreground text-ui-caption">{t('公告加载失败')}</Text>
+        <Text className="text-muted-foreground text-ui-caption">·</Text>
         {q.isFetching ? (
           <ActivityIndicator size="small" />
         ) : (
           <Pressable onPress={() => void q.refetch()} hitSlop={8} testID="login-notices-retry">
-            <Text className="text-[12px] font-medium underline">{t('重试')}</Text>
+            <Text className="text-ui-caption font-medium underline">{t('重试')}</Text>
           </Pressable>
         )}
       </View>
@@ -71,20 +71,20 @@ function PublicNoticeRow({ notice, first }: { notice: NoticePublicItem; first: b
    */
   const [lines, setLines] = React.useState(0)
   const truncatable = lines > SUMMARY_LINES
-  const summaryClass = 'text-muted-foreground text-[13px] leading-5'
+  const summaryClass = 'text-muted-foreground text-ui-secondary leading-5'
 
   return (
     <>
-      {first ? null : <View className="bg-border ml-5 h-px" />}
+      {first ? null : <View className="bg-border ml-ui-lg h-px" />}
       <Pressable
         onPress={() => setExpanded((v) => !v)}
         disabled={!truncatable}
         accessibilityState={{ expanded }}
         testID="login-notice-row"
-        className={cn('min-h-[46px] gap-1 px-5 py-2.5', truncatable && 'active:bg-muted')}
+        className={cn('min-h-ui-row gap-ui-xs px-ui-lg py-ui-md', truncatable && 'active:bg-muted')}
       >
-        <View className="flex-row items-center gap-2">
-          <Text className="flex-1 text-[15px] font-medium" numberOfLines={2}>
+        <View className="flex-row items-center gap-ui-sm">
+          <Text className="flex-1 text-ui-body font-medium" numberOfLines={2}>
             {notice.title}
           </Text>
           {notice.pinned ? <PinnedMark /> : null}
@@ -108,7 +108,7 @@ function PublicNoticeRow({ notice, first }: { notice: NoticePublicItem; first: b
           </View>
         ) : null}
         {truncatable ? (
-          <Text className="text-muted-foreground text-[12px] font-medium">{expanded ? t('收起') : t('展开')}</Text>
+          <Text className="text-muted-foreground text-ui-caption font-medium">{expanded ? t('收起') : t('展开')}</Text>
         ) : null}
       </Pressable>
     </>

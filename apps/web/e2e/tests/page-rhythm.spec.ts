@@ -193,6 +193,27 @@ async function padding(page: Page, size: number) {
   await expect(page.locator(shell)).toHaveCSS("padding-left", size + "px")
 }
 
+test("审批中心两栏并排和上下叠时都使用块间距", async ({ authedPage: page }) => {
+  await mock(page, "workflow/inbox/todo", { total: 0, items: [] })
+  for (const [size, expected] of [[8, 8], [24, 16]] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    if (size !== 8) await padding(page, size)
+    const body = await open(page, "/workflow/inbox")
+    await expect(page.locator(shell)).toHaveCSS("padding-left", size + "px")
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+      const gap = await body.getByTestId("wf-inbox-list").evaluate((list) => {
+        const section = list.closest("section")!
+        const nav = section.previousElementSibling!.getBoundingClientRect()
+        return window.innerWidth >= 1024
+          ? list.getBoundingClientRect().left - nav.right
+          : section.getBoundingClientRect().top - nav.bottom
+      })
+      near(gap, expected, `审批中心 ${width}px，页面边距 ${size}px`)
+    }
+  }
+})
+
 for (const whole of [false, true]) {
   test(`1、2、5、7 外边距和块间距（${whole ? "整页" : "内容区"}滚动）`, async ({
     authedPage: page,

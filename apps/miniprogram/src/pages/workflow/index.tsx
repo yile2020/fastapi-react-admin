@@ -1,16 +1,16 @@
-import { Text, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { useReachBottom, useRouter } from '@tarojs/taro'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Group, PressRow } from '@/components/grouped'
+import { ActionBar, Button, Group, Segmented, Skeleton, StateBlock } from '@/components/mobile'
+import { ApprovalCard } from '@/components/mobile-workflow'
 import { Screen } from '@/components/screen'
-import { Badge, Btn, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
-import { relativeTime } from '@/lib/format'
+import { ListFooter } from '@/components/ui'
 import { go } from '@/lib/nav'
 import { uniqueItems } from '@/lib/paging'
 import { useRefresh } from '@/lib/refresh'
-import { type InboxTab, type InstanceRow, STATUS_TEXT, STATUS_TONE, useInbox, useWorkflowCounts } from '@/lib/workflow'
+import { type InboxTab, useInbox, useWorkflowCounts } from '@/lib/workflow'
 
 export default function WorkflowPage() {
   const { t } = useTranslation()
@@ -27,10 +27,6 @@ const TABS: { value: InboxTab; label: string; empty: string }[] = [
   { value: 'initiated', label: '我发起的', empty: '你还没发起过审批' },
   { value: 'cc', label: '抄送我的', empty: '没有抄送给你的单子' },
 ]
-
-/** 每个页签关心的时间不同：什么时候到我这 / 我什么时候办的 / 什么时候抄给我 / 什么时候提交的 */
-const timeOf = (r: InstanceRow, tab: InboxTab) =>
-  tab === 'todo' ? r.arrived_time : tab === 'done' ? r.handled_time : tab === 'cc' ? r.cc_time : r.created_time
 
 function Inbox() {
   const { t } = useTranslation()
@@ -52,48 +48,27 @@ function Inbox() {
         <Segmented value={tab} onChange={setTab} options={TABS.map((x) => ({ value: x.value, label: t(x.label), count: countOf(x.value) }))} />
         {!items ? (
           q.isError ? (
-            <ErrorBlock title={t('审批单拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+            <StateBlock kind='error' title={t('审批单拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
           ) : (
-            <Skeletons n={4} />
+            <Skeleton lines={4} />
           )
         ) : items.length === 0 ? (
-          <Empty icon='file-check' title={t(TABS.find((x) => x.value === tab)!.empty)} />
+          <StateBlock kind='empty' icon='file-check' title={t(TABS.find((x) => x.value === tab)!.empty)} />
         ) : (
           <Group>
-            {items.map((r) => {
-              const at = timeOf(r, tab)
-              return (
-                <PressRow key={`${r.id}:${r.task_id ?? r.cc_id ?? ''}`} id={`wf-${r.id}`} onClick={() => go('workflow-detail', { id: r.id })}>
-                  <View className='item'>
-                    <View className='item-line'>
-                      {tab === 'cc' && !r.read_time && <Dot />}
-                      <Text className='item-title strong ellipsis'>{r.title}</Text>
-                      {r.urgent && <Badge tone='bad'>{t('加急')}</Badge>}
-                      {/* 待办都是「审批中」，挂徽标是噪音 */}
-                      {tab !== 'todo' && <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_TEXT[r.status])}</Badge>}
-                    </View>
-                    {r.summary && <View className='item-body clamp-2'>{r.summary}</View>}
-                    <View className='item-foot'>
-                      <Text className='item-meta ellipsis'>
-                        {[r.initiator_name, r.definition_name, tab === 'todo' && r.node_name].filter(Boolean).join(' · ')}
-                      </Text>
-                      {at && <Text className='item-time'>{relativeTime(at)}</Text>}
-                    </View>
-                  </View>
-                </PressRow>
-              )
-            })}
+            {items.map((row) => (
+              <ApprovalCard key={row.id + ':' + (row.task_id ?? row.cc_id ?? '')} row={row} tab={tab}
+                onClick={() => go('workflow-detail', { id: row.id })} />
+            ))}
           </Group>
         )}
-        {items && <ListFooter q={q} />}
+        {!!items?.length && <ListFooter q={q} />}
       </View>
-      <View className='bottom-bar'>
-        <View className='column bottom-bar-body'>
-          <Btn id='wf-start' onClick={() => go('workflow-start')}>
-            {t('发起审批')}
-          </Btn>
-        </View>
-      </View>
+      <ActionBar>
+        <Button id='wf-start' onClick={() => go('workflow-start')}>
+          {t('发起审批')}
+        </Button>
+      </ActionBar>
     </>
   )
 }

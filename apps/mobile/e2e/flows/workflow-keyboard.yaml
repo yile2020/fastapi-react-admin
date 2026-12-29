@@ -1,0 +1,57 @@
+# #590 键盘弹出时直接提交同意、业务办理和驳回。两张单独立于资产借用流程。
+appId: com.fastapireactadmin.mobile
+---
+- runFlow:
+    file: ../subflows/login.yaml
+    env:
+      USERNAME: ${MAESTRO_LIMITED_USERNAME}
+      PASSWORD: ${MAESTRO_E2E_PASSWORD}
+- tapOn:
+    id: tab-apps
+- tapOn:
+    id: module-workflow
+- tapOn:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}
+- tapOn:
+    id: wf-action-approve
+- runFlow:
+    file: ../subflows/submit-with-keyboard.yaml
+    env:
+      OPINION: "Approved"
+- tapOn:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}
+- tapOn:
+    id: wf-custom-finish
+- assertVisible:
+    id: wf-action-submit
+    enabled: false
+- runFlow:
+    file: ../subflows/submit-with-keyboard.yaml
+    env:
+      OPINION: "Registered"
+- assertNotVisible:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}
+- tapOn:
+    id: ${MAESTRO_KEYBOARD_REJECT_ROW}
+- tapOn:
+    id: wf-action-reject
+- assertVisible:
+    id: wf-action-submit
+    enabled: false
+- runFlow:
+    file: ../subflows/submit-with-keyboard.yaml
+    env:
+      OPINION: "Rejected"
+- assertNotVisible:
+    id: ${MAESTRO_KEYBOARD_REJECT_ROW}
+- tapOn:
+    id: wf-tab-done
+- tapOn:
+    id: ${MAESTRO_KEYBOARD_REJECT_ROW}
+- assertVisible:
+    id: wf-summary-rejected
+- back
+- tapOn:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}
+- assertVisible:
+    id: wf-summary-approved

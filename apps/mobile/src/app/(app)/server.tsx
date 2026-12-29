@@ -13,7 +13,7 @@ export default function ServerScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="bg-background flex-1"
     >
-      <ScrollView contentContainerClassName="py-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerClassName="py-ui-lg" keyboardShouldPersistTaps="handled">
         <ServerForm signedIn />
       </ScrollView>
     </KeyboardAvoidingView>

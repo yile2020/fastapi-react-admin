@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { changeLanguage, LANGUAGES } from '@admin/i18n'
 
-import { CheckRow, Group, GroupHeader, GroupNote, LinkRow, ValueRow } from '@/components/grouped'
+import { CheckRow, Group, ListRow } from '@/components/mobile'
+import { GroupHeader, GroupNote, ValueRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { BRAND } from '@/lib/brand'
 import { go } from '@/lib/nav'
@@ -19,12 +20,12 @@ export default function SettingsPage() {
         <Group>
           {/* 语言名不翻译：切错了语言，也要认得出自己那一项 */}
           {LANGUAGES.map((l) => (
-            <CheckRow key={l.value} id={`lang-${l.value}`} label={l.label} checked={i18n.language === l.value} onClick={() => void changeLanguage(l.value)} />
+            <CheckRow key={l.value} id={`lang-${l.value}`} title={l.label} checked={i18n.language === l.value} onClick={() => void changeLanguage(l.value)} />
           ))}
         </Group>
         <GroupHeader>{t('显示时区')}</GroupHeader>
         <Group>
-          <LinkRow id='settings-timezone' label={t('时区')} value={me?.timezone} onClick={() => go('timezone')} />
+          <ListRow arrow id='settings-timezone' title={t('时区')} value={me?.timezone} onClick={() => go('timezone')} />
         </Group>
         <GroupNote>{t('影响所有时间的显示。这是账号级设置，和 web 端共用一份。')}</GroupNote>
         <GroupHeader>{t('关于')}</GroupHeader>

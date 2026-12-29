@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, ScrollView } from 'react-native'
 
-import { Chevron, Group, GroupHeader, PressRow, Row } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow, Row } from '@/components/ui/grouped'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { LANGUAGES, changeLanguage, type Language } from '@admin/i18n'
@@ -33,8 +33,8 @@ export default function SettingsScreen() {
           <PressRow key={l.value} first={i === 0} onPress={() => void changeLanguage(l.value as Language)}>
             {/* 语言名**不翻译** —— 「English」在中文界面里也该显示 English，
                 否则找不到自己那一项。这是 i18n 里少数刻意不 t() 的地方 */}
-            <Text className="flex-1 text-[15px]">{l.label}</Text>
-            {i18n.language === l.value ? <Icon as={CheckIcon} className="text-primary size-[18px]" /> : null}
+            <Text className="flex-1 text-ui-body">{l.label}</Text>
+            {i18n.language === l.value ? <Icon as={CheckIcon} className="text-primary-text size-[18px]" /> : null}
           </PressRow>
         ))}
       </Group>
@@ -43,9 +43,9 @@ export default function SettingsScreen() {
       <Group>
         {APPEARANCES.map((v, i) => (
           <PressRow key={v} first={i === 0} onPress={() => void appearanceStore.set(v)}>
-            <Text className="flex-1 text-[15px]">{t(APPEARANCE_LABEL[v])}</Text>
+            <Text className="flex-1 text-ui-body">{t(APPEARANCE_LABEL[v])}</Text>
             {/* iOS 的单选就是一枚对勾，不是圆点也不是开关 */}
-            {appearance === v ? <Icon as={CheckIcon} className="text-primary size-[18px]" /> : null}
+            {appearance === v ? <Icon as={CheckIcon} className="text-primary-text size-[18px]" /> : null}
           </PressRow>
         ))}
       </Group>
@@ -53,26 +53,26 @@ export default function SettingsScreen() {
       <GroupHeader>{t('显示时区')}</GroupHeader>
       <Group>
         <PressRow first onPress={() => router.push('/timezone')}>
-          <Text className="flex-1 text-[15px]">{t('时区')}</Text>
-          <Text className="text-muted-foreground font-mono text-xs">{user?.timezone ?? '—'}</Text>
+          <Text className="flex-1 text-ui-body">{t('时区')}</Text>
+          <Text className="text-muted-foreground font-mono text-ui-caption">{user?.timezone ?? '—'}</Text>
           <Chevron icon={ChevronRightIcon} />
         </PressRow>
       </Group>
-      <Text className="text-muted-foreground px-5 pt-2 text-xs leading-5">
+      <Text className="text-muted-foreground px-ui-lg pt-ui-sm text-ui-caption leading-5">
         {t('影响所有时间的显示。这是账号级设置，和 web 端共用一份。')}
       </Text>
 
       <GroupHeader>{t('服务器')}</GroupHeader>
       <Group>
         <PressRow first onPress={() => router.push('/server')}>
-          <Text className="flex-1 text-[15px]">{t('地址')}</Text>
-          <Text className="text-muted-foreground shrink font-mono text-xs" numberOfLines={1}>
+          <Text className="flex-1 text-ui-body">{t('地址')}</Text>
+          <Text className="text-muted-foreground shrink font-mono text-ui-caption" numberOfLines={1}>
             {base}
           </Text>
           <Chevron icon={ChevronRightIcon} />
         </PressRow>
       </Group>
-      <Text className="text-muted-foreground px-5 pt-2 text-xs leading-5">
+      <Text className="text-muted-foreground px-ui-lg pt-ui-sm text-ui-caption leading-5">
         {isCustom ? t('已自定义。') : t('用的是打包时的默认地址。')}{' '}
         {t('改地址会退出当前登录 —— token 是跟着服务器发的。')}
       </Text>
@@ -80,13 +80,13 @@ export default function SettingsScreen() {
       <GroupHeader>{t('关于')}</GroupHeader>
       <Group>
         <Row first>
-          <Text className="flex-1 text-[15px]">{t('版本')}</Text>
-          <Text className="text-muted-foreground font-mono text-xs">{BRAND.version}</Text>
+          <Text className="flex-1 text-ui-body">{t('版本')}</Text>
+          <Text className="text-muted-foreground font-mono text-ui-caption">{BRAND.version}</Text>
         </Row>
         {UPDATE_SUPPORTED ? <UpdateRow /> : null}
         <Row>
-          <Text className="flex-1 text-[15px]">{t('技术栈')}</Text>
-          <Text className="text-muted-foreground shrink font-mono text-[10px]" numberOfLines={1}>
+          <Text className="text-ui-body">{t('技术栈')}</Text>
+          <Text className="text-muted-foreground flex-1 text-right font-mono text-ui-caption">
             {BRAND.stack.join(' · ')}
           </Text>
         </Row>
@@ -106,10 +106,10 @@ function UpdateRow() {
 
   let value: React.ReactNode
   if (q.isFetching) value = <ActivityIndicator size="small" />
-  else if (q.isError) value = <Text className="text-destructive text-[14px]">{t('检查失败，点按重试')}</Text>
-  else if (latest) value = <Text className="text-primary text-[14px]">{t('v{{version}} 可下载', { version: latest.version })}</Text>
-  else if (q.data) value = <Text className="text-muted-foreground text-[14px]">{t('已是最新版本')}</Text>
-  else value = <Text className="text-muted-foreground text-[14px]">{t('点按检查')}</Text>
+  else if (q.isError) value = <Text className="text-action-red text-ui-body">{t('检查失败，点按重试')}</Text>
+  else if (latest) value = <Text className="text-primary-text text-ui-body">{t('v{{version}} 可下载', { version: latest.version })}</Text>
+  else if (q.data) value = <Text className="text-muted-foreground text-ui-body">{t('已是最新版本')}</Text>
+  else value = <Text className="text-muted-foreground text-ui-body">{t('点按检查')}</Text>
 
   return (
     <PressRow
@@ -123,7 +123,7 @@ function UpdateRow() {
         if (target) openApkDownload(target.apkUrl, t)
       }}
     >
-      <Text className="flex-1 text-[15px]">{t('检查更新')}</Text>
+      <Text className="flex-1 text-ui-body">{t('检查更新')}</Text>
       {value}
     </PressRow>
   )

@@ -1,21 +1,30 @@
+/* 加急和提交同一行：原来分两行，光这一条就占掉一屏的八分之一 */
 .fill-bar {
-  flex-direction: column;
-}
-/* 竖排时 `.btn` 的 flex: 1 会把高度压没 */
-.fill-bar .btn {
-  flex: none;
-}
-.fill-line {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 16px;
-  min-height: 48px;
-  font-size: 28px;
+}
+.fill-side {
+  display: flex;
+  flex: 0.714;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  margin-right: var(--space-md);
+  min-width: 0;
 }
 .fill-urgent {
+  min-height: 44PX;
   display: flex;
   align-items: center;
+  font-size: var(--font-body);
+}
+.fill-draft {
+  margin-top: -8px;
+  color: var(--muted-foreground);
+  font-size: var(--font-caption);
+  line-height: 1.3;
+}
+.fill-draft.danger-text {
+  color: var(--action-red);
 }
 .check-box {
   display: flex;
@@ -26,7 +35,7 @@
   width: 40px;
   height: 40px;
   border: 2px solid var(--input-line);
-  border-radius: 10px;
+  border-radius: var(--radius-small);
 }
 .check-box-on {
   border-color: var(--primary);
@@ -40,5 +49,5 @@
 .fill-head {
   display: flex;
   align-items: center;
-  padding: 0 40px 24px;
+  padding: 0 var(--page-x) 8px;
 }

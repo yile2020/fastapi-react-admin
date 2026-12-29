@@ -4,10 +4,11 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Group, GroupNote, PressRow } from '@/components/grouped'
+import { Group, Segmented, Skeleton, StateBlock, Tag } from '@/components/mobile'
+import { GroupNote, PressRow } from '@/components/grouped'
 import { FileCount } from '@/components/notice'
 import { Screen } from '@/components/screen'
-import { Badge, Chevron, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
+import { Chevron, Dot, ListFooter } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 import { confirmDialog, go, toast } from '@/lib/nav'
@@ -88,16 +89,16 @@ function Notifications() {
 
   return (
     <View className='column body'>
-      <Segmented
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'all', label: t('全部') },
-          { value: 'unread', label: total > 0 ? t('未读 {{n}}', { n: total }) : t('未读') },
-        ]}
-      />
-      {items && items.length > 0 && (
-        <View className='mark-all'>
+      <View className='n-bar'>
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: t('全部') },
+            { value: 'unread', label: total > 0 ? t('未读 {{n}}', { n: total }) : t('未读') },
+          ]}
+        />
+        {items && items.length > 0 && (
           <Text
             id='mark-all'
             className={markable && !markAll.isPending ? 'link' : 'link off'}
@@ -105,19 +106,19 @@ function Notifications() {
           >
             {t('全部已读')}
           </Text>
-        </View>
-      )}
+        )}
+      </View>
       {!items ? (
         list.isError ? (
-          <ErrorBlock title={t('通知拉取失败')} message={list.error.message} onRetry={() => void list.refetch()} />
+          <StateBlock kind='error' title={t('通知拉取失败')} message={list.error.message} onRetry={() => void list.refetch()} />
         ) : (
-          <Skeletons />
+          <Skeleton />
         )
       ) : items.length === 0 ? (
-        <Empty
+        <StateBlock kind='empty'
           icon='bell'
           title={filter === 'unread' ? t('没有未读通知') : t('还没有通知')}
-          hint={filter === 'unread' ? t('所有通知都读过了') : t('有新消息时会出现在这里')}
+          message={filter === 'unread' ? t('所有通知都读过了') : t('有新消息时会出现在这里')}
         />
       ) : (
         <Group>
@@ -128,7 +129,7 @@ function Notifications() {
                   {!n.read_time && <Dot />}
                   <Text className='n-kind'>{t(NOTIFICATION_CATEGORY[n.category] ?? '通知')}</Text>
                   <FileCount n={n.attachment_count} />
-                  {!n.read_time && n.requires_ack && <Badge tone='primary'>{t('需确认')}</Badge>}
+                  {!n.read_time && n.requires_ack && <Tag tone='primary'>{t('需确认')}</Tag>}
                   <View className='item-meta' />
                   <Text className='item-time'>{relativeTime(n.created_time)}</Text>
                 </View>
@@ -140,7 +141,7 @@ function Notifications() {
           ))}
         </Group>
       )}
-      {items && <ListFooter q={list} />}
+      {!!items?.length && <ListFooter q={list} />}
       {items?.some((n) => n.deletable) && <GroupNote>{t('长按发给你个人的通知可以删除')}</GroupNote>}
     </View>
   )

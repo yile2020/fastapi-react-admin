@@ -5,6 +5,7 @@
 > **新增结论请追加到离代码最近的那一份**。
 
 组件来自 `react-native-reusables`（RN 版的 shadcn），令牌在 `../styles/global.css`。
+操作栏的 `border-t-hairline` 要在应用和预览的主题里声明 `--border-width-hairline`。只声明 `--spacing-hairline` 时，构建成功却没生成顶边。Chromium 实测修复前 App 预览高 64px，修复后与小程序 H5 同为 65px（无安全区）。
 **风格是 iOS 分组列表**，不是 web 那套「白页 + 描边卡片」——为什么这么定、以及自创令牌那次翻车，都在下面。
 
 ## UI：**iOS 分组列表**，组件来自 `react-native-reusables`
@@ -22,27 +23,11 @@ cd apps/mobile
 npx @react-native-reusables/cli@latest add card avatar badge separator input label alert tabs skeleton checkbox --styling-library uniwind
 ```
 
-### 令牌：主色跟 web，中性色是移动端自己一套
+### 令牌和目录
 
-`--color-primary` 仍是**品牌紫，和 `packages/ui` 同步**（web 改了要跟着改）。
-但**中性色刻意不照抄 web**：
-
-| | web | 移动端 |
-|---|---|---|
-| 表面语义 | 白页 + **描边卡片**（桌面） | **iOS 分组列表** |
-| `background` | 纯白 | `#F4F2FA` 带一点 277 偏色的浅灰底 |
-| `card` | 白 + 1px 描边 | 纯白**分组块**、无描边 |
-| `border` | 描边 | 只当**分隔线**用，浅得多 |
-
-硬套 web 的灰会得到一堆看不见的分隔线和糊在一起的层级。深色那套是 iOS 深色设置
-的原值（`#000` 页 / `#1C1C1E` 块 / `#2C2C2E` 线），并把主色提亮到 `#6B57FF` ——
-`#4630DB` 在纯黑上几乎读不出来。
-
-🔴 值用 hex 不用 oklch：这些是**取自系统的定值**，不是从品牌色派生的。
-
-🔴 **`--color-*` 必须在 light 和 dark 里都声明、数量一致。** uniwind 会校验，
-少一个就打 `Theme light is missing variable --color-xxx`，**但 `expo export` 仍然
-返回成功、照样产出 bundle**，只是那批变量没生效 —— 表现为「某个颜色是隐形的」。实测踩过。
+共享规则在 `packages/ui/mobile/tokens.json`，由同目录的 `generate.mjs` 生成 App 和小程序令牌。
+浅色保持品牌头，深色保持分组底色。用法见 [手机端组件目录](../../COMPONENTS.md)。
+`cn` 必须把 `text-ui-*` 注册为字号，否则合并时会吞掉文字颜色。
 
 ### 🔴 主色和语义色只能出现在这几处
 
@@ -50,26 +35,26 @@ npx @react-native-reusables/cli@latest add card avatar badge separator input lab
 
 | 用在哪 | 对不对 |
 |---|---|
-| 登录页那行品牌眉标、头像首字（主色浅底 + 主色字，见 `UserAvatar`） | ✅ **品牌陈述** |
+| 登录页那行品牌眉标、头像首字（主色浅底 + 主色字，见 `Avatar`） | ✅ **品牌陈述** |
 | 头像底用**实心**主色块 | ❌ 用户列表一屏十个一模一样的靛蓝方块，是全屏最重的东西，压过了名字 |
 | 未读数的**值**（`1 条未读`）、通知列表的未读**圆点** | ✅ **状态** |
-| 错误文案、`DangerRow`（退出登录） | ✅ **语义** |
+| 错误文案、`ListRow danger`（退出登录） | ✅ **语义** |
 | 行左侧的**图标**按未读数染主色 | ❌ 一排灰图标里蹦出一个紫的，很突兀。`RowIcon` 现在**没有**高亮这个口子 |
 | 通知的**分类**标签染主色 | ❌ 把「状态」和「分类」两回事混在一起了 |
 | 分区抬头（`GroupHeader`） | ❌ 全屏最艳的东西成了俩静态标签 |
 
 一句话：**状态要表达就表达在「值」上，不要动图标、标签、抬头。**
 
-⚠️ 破坏性动作用 `DangerRow` —— iOS 上就是**居中的红字，没有图标**。
+⚠️ 破坏性动作用 `ListRow danger` —— iOS 上就是**居中的红字，没有图标**。
 加过一版带图标的，图标和文字两块红还不同调，一眼就怪。
-红色取 iOS 的 systemRed（`#FF3B30` / 深色 `#FF453A`），之前用的 `#E5484D` 偏粉。
+红字取 `actionRed`，危险确认底色取 `actionDanger`。
 
 ⚠️ 未读红点挂在**首页**那个 tab 上，因为通知的入口就在那一屏。
 挂到「我的」上过一版 —— 点进去找不到通知，语义不对。
 
 ### 分组列表的三个薄封装
 
-`src/components/grouped.tsx`：`GroupHeader` / `Group` / `Row` / `PressRow` /
+`src/components/ui/grouped.tsx`：`GroupHeader` / `Group` / `Row` / `PressRow` /
 `Chevron` / `RowIcon`。里面全是 rnr 的原语 + 令牌类名 —— **不是另起一套设计系统**，
 分组列表只是不在 rnr 的清单里。
 
@@ -79,8 +64,7 @@ RN 没有 `:last-child`，`first` 要显式传；通栏的分隔线会把分组�
 （`inset={56}`）。
 
 ⚠️ **输入框长在分组块的行里**，不是一个个描边盒子 —— iOS 表单就是这个形状。
-写法是给 `Input` 加 `className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"`
-把 rnr 的盒子样式卸掉。
+使用 `<Input inline />`。
 
 ### 品牌头 `src/components/brand-top.tsx`
 
@@ -91,20 +75,9 @@ wordmark。**这是全 App 唯一的品牌表达：不铺满、不饱和。**
 不然渐变结束处会有一道可见的接缝。⚠️ 深色下不叠紫：纯黑上叠紫会显脏，
 而且分组块本身已经把层级说清楚了。
 
-### CLI 装完要补的两处
-
-- `src/components/ui/input.tsx` 解构了 `placeholderClassName`，但 `TextInputProps`
-  里没有这个键，TS 6 下报错。**补一条可选声明，不要把解构删掉** —— 删了它会被
-  透传到原生 `TextInput`
-- `add` 对**已存在的同名文件默认跳过**（提示 `files might be identical`）。
-  自己先写过一版同名组件的话要么 `--overwrite`、要么先删 —— 不然装了等于没装
-  （实测：`checkbox` 装了两次都还是我那个旧的）
-
 ### 排版
 
-- iOS 大标题 `text-3xl font-bold` + `letterSpacing: -0.9`
-- 行内文字 15、值 14、说明 12、等宽标注 10–11
-- 行高 `min-h-[46px]`，主按钮 `h-[50px] rounded-xl`
+- 页面标题、导航标题、正文和时间分别使用 page、title、body 和 caption。按钮高度由 Button 统一控制。
 - 等宽字（JetBrains Mono）只给**数据**：ID、时区、用户名、绝对时间戳
 - ⚠️ 相对时间（「1 天前」）**不用等宽字**：它是中文短语，等宽字体里的空格是半个 em 宽，
   数字和「天前」之间被撑出一大截（实测首页公告、通知列表都是「1　天前」）
@@ -163,7 +136,7 @@ dev menu 里生效。要让桌面上真出现，必须打独立 APK。
   同一个文件里的 `normalizePhone` 目前只有移动端用（测试借 platform 的 vitest：`packages/platform/src/auth/login-rules.test.ts`）。
   最后那条之前移动端的密码登录是错的：撞了限流（429）也重拉图形验证码 —— web 在 #174 修过两处，这边没跟上。
   这是**读代码**对出来的，没在设备上复现过
-- 🔴 **手机号输入框不设 `maxLength`，改成 `onChangeText` 里 `normalizePhone`。** 自动填充给的是「+86 138 0013 8000」这种，
+- 🔴 **手机号输入框不设 `maxLength`，改成 `onChange` 里 `normalizePhone`。** 自动填充给的是「+86 138 0013 8000」这种，
   RN 的 `maxLength` 对一次插入多个字符是截断（读源码：iOS `RCTTextInputComponentView.mm` 的 `substringToIndex:`、
   Android `InputFilter.LengthFilter`）→「+86 138 001」，按钮一直灰着、屏上什么都不说。够 11 位还不对的，脚注里直说格式不对
 - 🔴 **图形验证码的旧答案在 `loadCaptcha` 里清**，不在各调用点各配一句：漏了的那一处（从二次验证退回）旧答案留在新图旁边，
@@ -224,12 +197,7 @@ toast 进了 store、屏上没有，纯静默。
 
 ## 确认框走 portal，不走 `Modal` —— 代价是返回键要自己接
 
-`ui/confirm-dialog.tsx` 的 props 形状照当时 `packages/ui` 那份抄
-（`open` / `onOpenChange` / `title` / `description` / `confirmLabel` /
-`cancelLabel` / `variant` / `onConfirm`），多一个 `busy`（确认后的请求还在飞）。
-⚠️ `packages/ui` 那份已在 #100 删掉，web 现在用的是
-[`shell/confirm-dialog.tsx`](../../../../packages/platform/src/shell/confirm-dialog.tsx)，
-字段名不同（`confirmText` / `destructive` / `pending`）—— 两边对照时别按名字找。
+`ui/sheet.tsx` 的 ConfirmSheet 与 Sheet 共用同一层 portal 和返回键处理。
 
 **为什么不用 RN 的 `Modal`**：它把内容挂到**另一个原生根视图**上，而「样式在另一个
 原生根上失效」这一类问题**打包和 typecheck 全都不报**。所以选了已经在用的那条路：
@@ -274,7 +242,7 @@ toast 进了 store、屏上没有，纯静默。
 | 翻页列表 | `ListItem` | 每条一张 `Card` |
 | 搜索框 | `SearchField`（填充底、图标和输入框同一行） | 图标 `absolute` 叠在 `Input` 上 —— 实测落到了输入框**上方** |
 | 右上角动作 | `HeaderAction` | 每屏一个 `Pressable` + 主色字 |
-| 用户头像 | `components/user-avatar.tsx` 的 `UserAvatar` | 直接拼 `Avatar` / `AvatarFallback`（原来四个屏四种尺寸和圆角） |
+| 用户头像 | `components/ui/avatar.tsx` 的 `Avatar` | 直接拼 `Avatar` / `AvatarFallback`（原来四个屏四种尺寸和圆角） |
 
 ⚠️ 给 rnr 的 `Input` 卸样式时，`bg-transparent` 之外还要写 **`dark:bg-transparent`**：
 它自带 `dark:bg-input/30`，深色下只写前者会在搜索框里再套出一个灰框（实测）。
@@ -295,7 +263,7 @@ toast 进了 store、屏上没有，纯静默。
 要复核就去读那一对。）
 
 所以规则是：**`active:` 必须写在那个 `Pressable` 自己的 `className` 上。**
-仓库里其余几处都是对的（`grouped.tsx` 的 `PressRow` / `DangerRow`、通知列表那一行），
+仓库里其余几处都是对的（`grouped.tsx` 的 `PressRow` / `ListRow danger`、通知列表那一行），
 只有列表行那次写错了 —— 因为想复用 `Card` 的卡片表面。
 **要卡片表面就让 `Pressable` 自己画**（`bg-card active:bg-muted rounded-xl`），
 别套一层 `Card` 再往里挂 `active:`。
@@ -303,7 +271,7 @@ toast 进了 store、屏上没有，纯静默。
 ## 🔴 portal 浮层的 `name` 要每实例唯一
 
 `@rn-primitives/portal` 的宿主**按 name 存内容**，两个同名浮层会互相顶掉。
-`ConfirmDialog` 用 `confirm-dialog-${React.useId()}`。
+`Sheet` 用 `sheet-${React.useId()}`。
 
 写死一个字面量在「同时只可能开一个」的假设下能跑 —— 但那个假设是隐式的，
 而现在已经有两屏各挂一个（个人中心的退出登录、用户详情的删除），
@@ -446,7 +414,7 @@ web 的抽屉每次打开是新挂载、碰巧没踩到。
 
 **实测证据**：`tests/session-cache.test.mjs` 2 条（真 QueryClient：清会话缓存后路上的检查照样落地；对照组 `qc.clear()` 停在 `fetching`、拿不到结果）。`tests/app-update.test.mjs` 11 条（`pnpm --filter @admin/mobile test`）：版本按数值比、预发布比正式版旧、认不出的版本不当成一样、
 APK 按清单目录解析、清单形状不对抛错、404 是失败、挂住按超时报错。反向验证：版本改回按字符串比、404 改成返回「0.0.0」→ 对应两条红。
-- ⚠️ `ConfirmDialog` 的 `variant` 默认是 `destructive`（红色按钮，给删除用的），这里要显式传 `variant="default"` —— 第一版没传，「下载」是一颗红按钮
+- 下载使用 ConfirmSheet 的普通确认样式。删除才用 danger。
 - 带安装包大小的那句是**单独一个 key**：拆成两个 key 拼接时中文两句之间多出一个空格（实测「…都会保留。 安装包 30.0 MB」），英文又必须有空格
 
 **设备实测**（2026-11-27，Windows 侧 Android 模拟器 API 37 + Expo Go 57，清单地址指向本机一个假清单服务，临时打开开发包的启动检查）：
@@ -454,3 +422,9 @@ APK 按清单目录解析、清单形状不对抛错、404 是失败、挂住按
 设置页「v9.9.9 可下载」→ 关掉假服务重启 App：启动不弹，设置页「检查失败，点按重试」→ 清单改成 0.0.1 点重试：「已是最新版本」→ 改回 9.9.9 再点：「v9.9.9 可下载」·
 英文界面「Check for updates / v9.9.9 available」。⚠️ 没验的：正式包里的启动检查（开发包里是临时打开测的）、下载后的覆盖安装、iOS。
 
+
+### Android 操作面板的键盘边界（#590）
+
+`Sheet` 通过根 `PortalHost` 显示。RN 的 Android 键盘事件返回屏幕上的键盘顶边，`KeyboardAvoidingView` 的 height 模式则从第一次测到的高度反推新高度。在面板打开前键盘已弹出、系统先缩窗或切换输入法高度时，第一次的高度不能代表当前全屏。不要把键盘高度叠加到已经扣除键盘的窗口上。
+
+Android 在不受内容边距影响的根层测量，按当前根高度与键盘上边界之间的差值避让。正文可以滚动，确认按钮在正文外。iOS 底部面板继续使用 padding，全屏选择器沿用安全区布局。单元测试只验证边界计算，设备验收还要检查普通审批、必填意见、选人、更多、320dp 大字号、收键盘和关闭面板。

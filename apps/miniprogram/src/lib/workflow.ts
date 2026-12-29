@@ -234,11 +234,3 @@ export const DONE_TEXT: Record<Action, string> = {
   approve: '已同意', reject: '已驳回', withdraw: '已撤回', transfer: '已转交', cc: '已抄送', remind: '已催办',
   terminate: '已终止', send_back: '已退回', reassign: '已改办理人', take_back: '已拿回', add_sign: '已加签',
 }
-
-export const STATUS_TEXT: Record<InstanceStatus, string> = {
-  running: '审批中', approved: '已通过', rejected: '已驳回', withdrawn: '已撤回', terminated: '已终止',
-}
-
-export const STATUS_TONE = {
-  running: 'primary', approved: 'ok', rejected: 'bad', withdrawn: 'muted', terminated: 'warn',
-} as const

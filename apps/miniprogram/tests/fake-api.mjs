@@ -59,7 +59,7 @@ export function createFakeApi() {
   }
   const WF = '2049629108245233702'
   const instance = {
-    id: WF, seq: 7, title: '张三的请假', summary: '3 天', definition_name: '请假', definition_code: 'leave', status: 'running',
+    id: WF, seq: 7, title: '张三的请假', summary: '经办人：张三；事由：出差；备注：3 天', definition_name: '请假', definition_code: 'leave', status: 'running',
     initiator_id: '2', initiator_name: '张三', created_time: '2026-12-01T00:00:00Z', finished_time: null,
   }
   let user = { id: '1', username: 'admin', nickname: '管理员', avatar: null, is_superuser: true, is_staff: true, roles: [], dept: null, timezone: 'Asia/Shanghai' }
@@ -105,7 +105,7 @@ export function createFakeApi() {
     'GET /api/v1/sys/users/me': () => ({ data: user }),
     'GET /api/v1/auth/codes': () => ({ data: [] }),
     'GET /api/v1/sys/notifications': () => ({ data: page([{
-      id: '93', title: '审批催办', content: '请办理', category: 3, link: '/workflow/inbox?id=' + WF,
+      id: '93', title: '审批催办', content: '请办理：出差；补充说明：周三前确认', category: 3, link: '/workflow/inbox?id=' + WF,
       created_time: instance.created_time, read_time: workflow.notifyRead ? instance.created_time : null,
     }]) }),
     'PUT /api/v1/sys/notifications/93/read': () => { workflow.notifyRead = true; return {} },

@@ -1,7 +1,7 @@
 .users-total {
-  padding: 0 40px 16px;
+  padding: 0 calc(var(--page-x) + var(--card-x)) 16px;
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-caption);
 }
 .users-name {
   min-width: 0;

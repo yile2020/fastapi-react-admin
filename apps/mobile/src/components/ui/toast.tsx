@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Portal } from '@rn-primitives/portal'
 import { CircleAlertIcon, CircleCheckIcon, InfoIcon, XIcon, type LucideIcon } from 'lucide-react-native'
 import * as React from 'react'
@@ -131,21 +132,12 @@ const TONE_ICON: Record<ToastTone, LucideIcon> = {
   error: CircleAlertIcon,
 }
 
-/**
- * 语气色。
- *
- * ⚠️ `success` / `warning` 用的是 Tailwind 自带色阶而不是令牌 —— 设计令牌里
- * **只有** `destructive` 一个语气色（`global.css` 里没有 `--color-success`）。
- * 要么在两个语言里各造一个令牌，要么在这里用色阶；选后者，因为造令牌就要
- * 同时改 web 的 `globals.css`，那是另一件事。**这是唯一一处例外**，
- * 别照着它在别处写死颜色。
- */
 const TONE_CLASS: Record<ToastTone, string> = {
   message: 'text-muted-foreground',
-  info: 'text-primary',
-  success: 'text-emerald-600 dark:text-emerald-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  error: 'text-destructive',
+  info: 'text-primary-text',
+  success: 'text-ok',
+  warning: 'text-warn',
+  error: 'text-action-red',
 }
 
 function subscribe(onChange: () => void) {
@@ -179,25 +171,25 @@ export function Toaster() {
       */}
       <View
         pointerEvents="box-none"
-        className="absolute inset-x-0 top-0 z-50 gap-2 px-4"
-        style={{ paddingTop: insets.top + 8 }}
+        className="absolute inset-x-0 top-0 z-50 gap-ui-sm px-ui-lg"
+        style={{ paddingTop: insets.top + mobileTokens.space.sm }}
       >
         {list.map((item) => (
           <Pressable
             key={item.id}
             onPress={() => dismiss(item.id)}
             testID={`toast-${item.tone}`}
-            className="bg-card border-border flex-row items-start gap-2.5 rounded-xl border px-3.5 py-3 shadow-lg shadow-black/10"
+            className="bg-card border-border flex-row items-start gap-ui-md rounded-ui-card border px-ui-md py-ui-md"
           >
-            <Icon as={TONE_ICON[item.tone]} className={cn('mt-0.5 size-[18px]', TONE_CLASS[item.tone])} />
-            <View className="flex-1 gap-0.5">
-              <Text className="text-[14px] font-medium">{item.title}</Text>
+            <Icon as={TONE_ICON[item.tone]} className={cn('mt-ui-xs size-[18px]', TONE_CLASS[item.tone])} />
+            <View className="flex-1 gap-ui-xs">
+              <Text className="text-ui-body font-medium">{item.title}</Text>
               {item.description ? (
-                <Text className="text-muted-foreground text-[12px] leading-4">{item.description}</Text>
+                <Text className="text-muted-foreground text-ui-caption leading-4">{item.description}</Text>
               ) : null}
             </View>
             {/* 不自动消失的那条要有一枚看得见的退出口 */}
-            {item.timeout === 0 ? <Icon as={XIcon} className="text-muted-foreground mt-0.5 size-4" /> : null}
+            {item.timeout === 0 ? <Icon as={XIcon} className="text-muted-foreground mt-ui-xs size-4" /> : null}
           </Pressable>
         ))}
       </View>

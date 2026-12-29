@@ -27,6 +27,9 @@ COPY pnpm-workspace.yaml pnpm-lock.yaml package.json turbo.json tsconfig.json ./
 # pnpm 要按补丁文件的内容算依赖版本，缺了直接装不上（即使补的包 web 用不到）
 COPY patches patches
 COPY apps/web/package.json      apps/web/
+COPY apps/docs/package.json     apps/docs/
+COPY apps/mobile/package.json   apps/mobile/
+COPY apps/miniprogram/package.json apps/miniprogram/
 COPY apps/api/package.json      apps/api/
 COPY apps/worker/package.json   apps/worker/
 COPY apps/desktop/package.json  apps/desktop/
@@ -39,7 +42,7 @@ COPY packages/i18n/package.json     packages/i18n/
 COPY packages/api/package.json      packages/api/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm config set store-dir /pnpm/store \
- && pnpm install --frozen-lockfile --filter web... --filter .
+ && pnpm install --frozen-lockfile --filter web... --filter @admin/miniprogram... --filter @admin/mobile... --filter .
 
 COPY . .
 
@@ -53,7 +56,8 @@ ARG VITE_API_BASE=""
 # 提交号：`vite.config.ts` 读环境变量 `GIT_SHA`，写进 `version.json` 的 `commit` 和「关于」弹窗（#378）。
 # 这里没有 .git（`.dockerignore` 挡掉了），不传就是 `commit: null`。CI 传 `github.sha`
 ARG GIT_SHA=""
-RUN printf 'VITE_API_BASE=%s\n' "$VITE_API_BASE" > apps/web/.env.production \
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    printf 'VITE_API_BASE=%s\n' "$VITE_API_BASE" > apps/web/.env.production \
  && GIT_SHA="$GIT_SHA" pnpm --filter web build
 
 FROM nginx:1.31-alpine@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae AS runtime
