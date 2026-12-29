@@ -25,7 +25,19 @@ function useLatest<T>(v: T) {
 }
 
 /** 在打开选择器之前同步占用，连点和页面重挂都不能再开一次。 */
-export function useUploads() {
+export function useUploads(generation = 0) {
+  // 退到后台时字段会卸载，错误跟着页面保留，但不能把上一轮的迟到错误写到新任务。
+  const [state, setState] = useState(() => ({ generation, failures: new Map<string, string[]>() }))
+  if (state.generation !== generation) setState({ generation, failures: new Map() })
+  function report(id: string, message?: string) {
+    setState(old => {
+      if (generation !== old.generation) return old
+      const failures = new Map(old.failures)
+      if (message) failures.set(id, [...(failures.get(id) ?? []), message])
+      else failures.delete(id)
+      return { generation, failures }
+    })
+  }
   const [uploading, setUploading] = useState(0)
   const busy = useRef(false)
   function onUploading(delta: 1 | -1) {
@@ -34,7 +46,7 @@ export function useUploads() {
     setUploading(busy.current ? 1 : 0)
     return true
   }
-  return { uploading, onUploading }
+  return { uploading, onUploading, failures: state.failures, report }
 }
 
 /**
@@ -49,8 +61,7 @@ export function WorkflowForm({
   perms,
   errors,
   files = {},
-  uploading,
-  onUploading,
+  uploads,
 }: {
   fields: FormField[]
   value: FormData
@@ -61,8 +72,7 @@ export function WorkflowForm({
   errors?: Record<string, string>
   files?: Files
   /** 附件开始传 +1、传完 -1。传完之前提交会漏掉附件 */
-  uploading: boolean
-  onUploading: (delta: 1 | -1) => boolean
+  uploads: ReturnType<typeof useUploads>
 }) {
   const { t } = useTranslation()
   // 🔴 用最新的值合并，不用闭包里的 `value`：附件传完才回调，用旧值会把上传期间打的字整个盖回去
@@ -91,7 +101,7 @@ export function WorkflowForm({
             f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={canEdit(f) ? (v) => set(f.id, v) : undefined} />
               : <View className='field-error'>{t('记录来源不可用')}</View>
           ) : canEdit(f) ? (
-            <FieldInput id={f.id} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} uploading={uploading} onUploading={onUploading} />
+            <FieldInput id={f.id} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} uploads={uploads} />
           ) : isEmpty(ruled.data[f.id]) ? (
             <View className='field-text'>—</View>
           ) : (
@@ -117,11 +127,10 @@ type InputProps = {
   value: unknown
   onChange: (v: unknown) => void
   files: Files
-  uploading: boolean
-  onUploading: (delta: 1 | -1) => boolean
+  uploads: ReturnType<typeof useUploads>
 }
 
-function FieldInput({ id, field: f, value, onChange, files, uploading, onUploading }: InputProps) {
+function FieldInput({ id, field: f, value, onChange, files, uploads }: InputProps) {
   const { t } = useTranslation()
   const text = (value as string | null | undefined) ?? ''
   const shared = { id: `input-${id}`, placeholderClass: 'placeholder', placeholder: f.placeholder ?? '' }
@@ -167,9 +176,9 @@ function FieldInput({ id, field: f, value, onChange, files, uploading, onUploadi
     case 'dept':
       return <DeptInput id={id} field={f} value={value} onChange={onChange} />
     case 'table':
-      return <TableInput id={id} field={f} value={value} onChange={onChange} files={files} uploading={uploading} onUploading={onUploading} />
+      return <TableInput id={id} field={f} value={value} onChange={onChange} files={files} uploads={uploads} />
     case 'attachment':
-      return <AttachmentInput image={f.widget === 'image'} id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} uploading={uploading} onUploading={onUploading} />
+      return <AttachmentInput image={f.widget === 'image'} id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} uploads={uploads} />
     default:
       return <View className='field-error'>{t('这个字段暂不支持在这里填写')}</View>
   }
@@ -549,21 +558,19 @@ function AttachmentInput({
   ids,
   onChange,
   files,
-  uploading,
-  onUploading,
+  uploads,
 }: {
   image: boolean
   id: string
   ids: string[]
   onChange: (v: unknown) => void
   files: Files
-  uploading: boolean
-  onUploading: (delta: 1 | -1) => boolean
+  uploads: ReturnType<typeof useUploads>
 }) {
   const { t } = useTranslation()
   const [names, setNames] = useState<Record<string, string>>({})
-  const busy = uploading
-  const [failed, setFailed] = useState<string[]>([])
+  const busy = uploads.uploading > 0
+  const failed = uploads.failures.get(id) ?? []
   const latestRef = useLatest(ids)
   const unknown = ids.filter((x) => !names[x] && !files[x])
   const found = useFiles(unknown)
@@ -574,23 +581,23 @@ function AttachmentInput({
   }
 
   const add = async () => {
-    if (busy || !onUploading(1)) return
+    if (busy || !uploads.onUploading(1)) return
     try {
       await choose()
     } finally {
-      onUploading(-1)
+      uploads.onUploading(-1)
     }
   }
 
   const choose = async () => {
-    setFailed([])
+    uploads.report(id)
     const picked = await pickFiles().catch((err) => {
-      setFailed([errorText(err)])
+      uploads.report(id, errorText(err))
       return []
     })
     if (picked.length === 0) return
     if (image && picked.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file.name))) {
-      setFailed([t('仅支持 PNG、JPEG、WebP 和 GIF 图片')])
+      uploads.report(id, t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
       return
     }
     // 一个个传：某一个失败了说清是哪个，不影响其它的
@@ -601,7 +608,7 @@ function AttachmentInput({
         latestRef.current = [...latestRef.current, f.id]
         onChange(latestRef.current)
       } catch (err) {
-        setFailed((old) => [...old, `${p.name}：${errorText(err)}`])
+        uploads.report(id, `${p.name}：${errorText(err)}`)
       }
     }
   }

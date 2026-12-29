@@ -113,7 +113,8 @@ function Filler({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [urgent, setUrgent] = useState(false)
   const [showRestored, setShowRestored] = useState(!!restored && Object.keys(form).length > 0)
-  const { uploading, onUploading } = useUploads()
+  const uploads = useUploads()
+  const { uploading } = uploads
   const [busy, setBusy] = useState(false)
   // 一次填写一个幂等键：重试、双击不会建出两张单
   const [key] = useState(newKey)
@@ -255,8 +256,7 @@ function Filler({
           perms={perms}
           errors={errors}
           files={files}
-          uploading={uploading > 0}
-          onUploading={onUploading}
+          uploads={uploads}
         />
 
         <PickNodes

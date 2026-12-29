@@ -131,7 +131,9 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   const nodes = (resubmit && d.select_nodes) || []
   const lastPicks = () => Object.fromEntries((d.select_nodes ?? []).map((n) => [n.id, n.selected]))
   const [picks, setPicks] = useState<Record<string, string[]>>(lastPicks)
-  const { uploading, onUploading } = useUploads()
+  const [generation, setGeneration] = useState(0)
+  const uploads = useUploads(generation)
+  const { uploading } = uploads
   const act = useAct(d, context)
   const alive = useRef(false)
   useLayoutEffect(() => {
@@ -141,7 +143,6 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
-  const [generation, setGeneration] = useState(0)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -298,8 +299,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
             // 🔴 只记真改过的（#403）：把可填的全带上，会签时会把别人刚改的值盖回去
             onChange={change}
             errors={errors}
-            uploading={uploading > 0}
-            onUploading={onUploading}
+            uploads={uploads}
           />
         ) : (
           <FormFields

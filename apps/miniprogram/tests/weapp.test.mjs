@@ -514,7 +514,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
     }
     if (req.path === path && state.readFailure) return failure(state.readFailure)
     const result = handle(req)
-    if (req.file) return { ...result, gate: state.upload?.promise }
+    if (req.file) return { ...(state.uploadFailure ? failure(503) : result), gate: state.upload?.promise }
     if (req.path !== path || result.status !== 200) return result
     const body = JSON.parse(result.text)
     const d = body.data
@@ -775,4 +775,35 @@ test('普通审批：400 后修改字段再开面板保留意见，换任务清�
 test('业务办理：编译产物能渲染明细金额合计', async () => {
   const { mp } = await customCase({ sum: true })
   await mp.see('130.23')
+})
+
+test('改派后提交被拒，待办和角标刷新，详情只重取一次', async () => {
+  const { api, mp, state, open } = await customCase()
+  await open()
+  const before = api.calls.length
+  state.fail = 409
+  api.workflow.task = '10'
+  await mp.tap('wf-submit')
+  await mp.see('服务端拒绝409')
+  const gets = api.calls.slice(before).map(c => c.route).filter(r => r.startsWith('GET /api/v1/sys/workflow/'))
+  assert.ok(gets.includes('GET /api/v1/sys/workflow/inbox/todo'))
+  assert.ok(gets.includes('GET /api/v1/sys/workflow/inbox/counts'))
+  assert.equal(gets.filter(r => r.endsWith('/instances/' + api.ids.workflow)).length, 1)
+})
+
+test('后台上传失败后，重挂的表单仍显示错误，换任务后清除', async () => {
+  const { api, mp, state, hide } = await customCase()
+  state.upload = Promise.withResolvers()
+  state.uploadFailure = true
+  await mp.tap('file-add-proof')
+  await until('上传开始', () => api.uploads.length === 1)
+  await hide()
+  state.upload.resolve()
+  mp.show()
+  await mp.see('服务端拒绝503')
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('新任务显示', () => mp.has('file-add-proof'))
+  assert.ok(!mp.text().includes('服务端拒绝503'))
 })

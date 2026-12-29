@@ -199,6 +199,11 @@ export function useAct(d: InstanceDetail, context: ActionContext) {
         }),
       ),
     // 失败时发送器已单独重验本页，不能再拿旧闭包的详情判定结果。
+    // 改派或失权后，返回时仍挂载的列表和角标也要更新。详情只由发送器重取一次。
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: [...ALL, 'inbox'] })
+      void qc.invalidateQueries({ queryKey: [...ALL, 'counts'] })
+    },
     onSuccess: () => qc.invalidateQueries({ queryKey: ALL }),
   })
 }
