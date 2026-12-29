@@ -48,6 +48,7 @@ class ForwardedProtoTest(unittest.TestCase):
         (assets / 'app-abc123.js').write_text('console.log(1)\n')
         assets.chmod(0o755)
         (assets / 'app-abc123.js').chmod(0o644)
+        (assets / 'index.html').write_text('<p>preview</p>', encoding='utf-8')
         cls.addClassCleanup(cls.docker, 'rm', '-f', cls.backend)
         cls.docker(
             'run',
@@ -76,6 +77,10 @@ class ForwardedProtoTest(unittest.TestCase):
             f'{cls.repo / "apps/web/nginx.conf"}:/etc/nginx/conf.d/default.conf:ro',
             '-v',
             f'{assets}:/usr/share/nginx/html/assets:ro',
+            '-v',
+            f'{assets}:/usr/share/nginx/html/mobile-sandbox:ro',
+            '-v',
+            f'{assets}:/usr/share/nginx/html/app-sandbox:ro',
             cls.image,
         )
         # 前台检查配置，并等待 nginx 已经监听；不依赖容器启动时长。
@@ -131,6 +136,20 @@ class ForwardedProtoTest(unittest.TestCase):
             return response.status, headers
         finally:
             connection.close()
+
+    def test_sandbox_files_are_same_origin_only_and_never_fall_back_to_the_spa(self) -> None:
+        for root in ('/mobile-sandbox/', '/app-sandbox/'):
+            for file in ('', 'index.html?name=Button', 'app-abc123.js', 'missing.js', 'unknown/page'):
+                with self.subTest(root=root, file=file):
+                    status, headers = self.fetch(root + file)
+                    self.assertEqual(status, 404 if file in ('missing.js', 'unknown/page') else 200)
+                    self.assertEqual(headers.get('cache-control'), ['no-store'])
+                    self.assertEqual(headers.get('x-frame-options'), ['SAMEORIGIN'])
+                    self.assertEqual(headers.get('content-security-policy'), ["frame-ancestors 'self'"])
+        for path in ('/sandbox/components', '/app-sandbox-other/', '/assets/app-abc123.js'):
+            status, headers = self.fetch(path)
+            self.assertEqual(status, 200)
+            self.assertNotIn('SAMEORIGIN', headers.get('x-frame-options', []))
 
     def test_presigned_redirect_keeps_upstream_cache_headers(self) -> None:
         # #406：`expires 30d` 对 302 也生效、且是替换上游的 Cache-Control。预签名 5 分钟就过期，

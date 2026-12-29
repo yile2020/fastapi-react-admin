@@ -193,6 +193,20 @@ jobs:
           # daemon 留着会和模拟器抢内存
           ./gradlew --stop
 
+      - name: 检查 release APK 不含组件沙箱
+        run: |
+          python3 - <<'PY'
+          from zipfile import ZipFile
+
+          with ZipFile("apps/mobile/android/app/build/outputs/apk/release/app-release.apk") as apk:
+              bundle = apk.read("assets/index.android.bundle")
+              if not bundle or any(marker in bundle for marker in (b"dev-ui-catalog-", b"/app-sandbox/", b"/mobile-sandbox/")):
+                  raise SystemExit("Android 生产包为空或包含沙箱入口")
+              for name in apk.namelist():
+                  if name.startswith(("assets/app-sandbox/", "assets/mobile-sandbox/", "assets/preview/")):
+                      raise SystemExit(f"Android 生产包包含预览文件 {name}")
+          PY
+
       # ── 模拟器 + Maestro ────────────────────────────────────────────────
       # 钉版本 + 校验和：不走官方那条 `curl | bash`
       - name: 装 Maestro

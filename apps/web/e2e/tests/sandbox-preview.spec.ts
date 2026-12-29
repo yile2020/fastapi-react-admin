@@ -7,6 +7,41 @@ const tab = '[data-tab="/_auth/sandbox/components"]'
 
 test.use({ locale: "zh-CN" })
 
+test("手机预览缺失可重试，调参和换端后代码、网址和画面一致", async ({ authedPage: page }) => {
+  // E2E 只构建后台壳，拦截两份独立目录，分别模拟入口探测和子窗口。
+  let ready = false
+  await page.route(/\/(app|mobile)-sandbox\/index\.html(?:\?|$)/, (route) => {
+    if (!ready) return route.fulfill({ status: 404 })
+    const url = new URL(route.request().url())
+    const title = url.pathname.startsWith("/app-") ? "App · Component preview" : "/mobile-sandbox/"
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<title>${title}</title><body><script>document.body.textContent = new URLSearchParams(location.search).get("label")</script></body>`,
+    })
+  })
+  await page.goto("/sandbox/components?c=mobile-button")
+  const sandbox = page.locator(tab)
+  await expect(sandbox.getByText("预览还没构建")).toBeVisible()
+  ready = true
+  await sandbox.getByRole("button", { name: "重新检查" }).click()
+  const frame = sandbox.frameLocator("iframe").locator("body")
+  await expect(frame).toHaveText("完成采购")
+  const length = await page.evaluate(() => history.length)
+  await sandbox.getByTestId("knob-label").fill("确认登记")
+  await expect(frame).toHaveText("确认登记")
+  expect(await page.evaluate(() => history.length)).toBe(length)
+  await sandbox.getByTestId("platform-app").click()
+  await expect(page).toHaveURL(/platform=app&c=mobile-button/)
+  await expect(sandbox.locator("iframe")).toHaveAttribute("src", /^\/app-sandbox\//)
+  await expect(frame).toHaveText("确认登记")
+  await expect(sandbox.locator("pre")).toContainText("确认登记")
+  await page.reload()
+  await expect(sandbox.getByTestId("platform-app")).toHaveAttribute("aria-selected", "true")
+  await expect(page).toHaveURL(/platform=app&c=mobile-button/)
+  await sandbox.getByTestId("platform-pc").click()
+  await expect(sandbox.locator("iframe")).toHaveCount(0)
+})
+
 test("客户筛选预览继承密度，列设置跟随预览且不改全局偏好", async ({ authedPage: page }) => {
   await page.goto("/profile?section=theme")
   const settings = page.locator('[data-tab="/_auth/profile"]')
