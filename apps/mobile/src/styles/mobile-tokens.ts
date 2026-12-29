@@ -88,17 +88,17 @@ export const mobileTokens = {
     "brandTint": "#000000",
     "brandMark": "#ffffff",
     "scrim": "rgba(0, 0, 0, 0.5)",
-    "categoryOrange": "#ea580c",
+    "categoryOrange": "#ff8904",
     "categoryOrangeBg": "rgba(249, 115, 22, 0.15)",
-    "categorySky": "#0284c7",
+    "categorySky": "#00bcff",
     "categorySkyBg": "rgba(14, 165, 233, 0.15)",
-    "categoryViolet": "#7c3aed",
+    "categoryViolet": "#a684ff",
     "categoryVioletBg": "rgba(139, 92, 246, 0.15)",
-    "categorySlate": "#64748b",
+    "categorySlate": "#cad5e2",
     "categorySlateBg": "rgba(100, 116, 139, 0.15)",
-    "categoryEmerald": "#059669",
+    "categoryEmerald": "#00d492",
     "categoryEmeraldBg": "rgba(16, 185, 129, 0.15)",
-    "categoryRose": "#e11d48",
+    "categoryRose": "#ff637e",
     "categoryRoseBg": "rgba(244, 63, 94, 0.15)"
   }
 } as const
