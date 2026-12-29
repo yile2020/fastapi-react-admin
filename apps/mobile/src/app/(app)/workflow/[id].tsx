@@ -5,7 +5,7 @@ import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'luc
 import { useTranslation } from 'react-i18next'
 import { useState, useRef, useLayoutEffect } from 'react'
 import * as React from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { GroupHeader } from '@/components/grouped'
@@ -279,6 +279,8 @@ function Detail({
 
   function choose(b: BusinessAction) {
     if (!verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
+    // iOS 键盘已弹出时才挂载面板，KeyboardAvoidingView 收不到此前的显示事件。
+    Keyboard.dismiss()
     setSheet(null)
     if (b.validate) {
       const form = activePatch(d, patch)
@@ -424,7 +426,10 @@ function Detail({
             <Button
               variant="outline"
               className="h-12 rounded-xl px-4"
-              onPress={() => setSheet('more')}
+              onPress={() => {
+                Keyboard.dismiss()
+                setSheet('more')
+              }}
               testID="wf-action-more"
               accessibilityLabel={t('更多')}
             >
@@ -445,7 +450,10 @@ function Detail({
               variant={c.action === 'approve' ? 'default' : 'outline'}
               disabled={!verified || !c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
               className="h-12 flex-1 rounded-xl"
-              onPress={() => setSheet(c.action)}
+              onPress={() => {
+                Keyboard.dismiss()
+                setSheet(c.action)
+              }}
               testID={`wf-action-${c.action}`}
             >
               <Text className={`text-base font-semibold ${c.action === 'reject' ? 'text-destructive' : ''}`}>
