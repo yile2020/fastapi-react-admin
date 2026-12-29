@@ -122,6 +122,7 @@
 
 /* 局部预览只换配色与圆角，密度和字号始终从根节点继承。 */
 :root {
+    --app-block-gap: clamp(8px, var(--app-page-padding, 8px), 16px);
     --font-size-scale: 1;
     --density-row-height: 28px;
 }

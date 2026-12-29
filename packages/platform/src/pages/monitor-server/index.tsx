@@ -10,6 +10,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@admin/ui/components/table'
 
+import { CardGrid } from '../_shared/card-grid'
 import { PageHeader } from '../../shell/page-header'
 import {
   DEFAULT_REFRESH, InfoCard, InfoRow, MetricCard, MonitorError,
@@ -71,13 +72,11 @@ export function MonitorServerPage({
       {error && <MonitorError error={error} />}
       {isPending && !error && <MonitorSkeleton />}
 
-      {/* 内部 gap 用 gap-4 md:gap-6 —— 与外层页面容器同一个节奏。
-          原来只写 gap-4，于是「页头 → 第一块」是 24px、
-          「块与块之间」却是 16px，同一页两种间距 */}
+      {/* 指标、图表、信息卡与页头共用块间距。 */}
       {data && (
-        <div className="flex flex-col gap-4 md:gap-6" data-testid="server-monitor" data-fetching={isFetching}>
+        <div className="flex flex-col gap-(--app-block-gap)" data-testid="server-monitor" data-fetching={isFetching}>
           {/* ── 四个顶层指标 ── */}
-          <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
+          <CardGrid className="grid-cols-2 @4xl/main:grid-cols-4">
             <MetricCard
               label={t("CPU 使用率")}
               testId="metric-cpu"
@@ -109,42 +108,40 @@ export function MonitorServerPage({
               tone="info"
               hint={t('启动于 {{at}}', { at: formatDateTime(data.service.startup) })}
             />
-          </div>
+          </CardGrid>
 
           {/* ── 趋势线（本次会话内采样） ──
-              说明文字要贴着它解释的那两张卡，所以**包一层 gap-2 的分组**，
-              而不是给说明加 `-mt-2` 把它拽上去 —— 负 margin 会让
-              「说明上方 8px、下方 24px」，同一条缝两个数 */}
+              图表说明和趋势卡片单独分组，保留固定的 gap-2。 */}
           <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-1 gap-3 @2xl/main:grid-cols-2">
-            <InfoCard
-              title={t("CPU 使用率趋势")}
-              testId="trend-cpu"
-              icon={<IconCpu className="size-4 text-muted-foreground" />}
-              action={<span className="text-xs text-muted-foreground">{t('{{n}} 个采样点', { n: cpuHistory.length })}</span>}
-            >
-              <div className="py-3">
-                <Sparkline points={cpuHistory} max={100} tone={usageTone(data.cpu.usage)} testId="spark-cpu" />
-              </div>
-            </InfoCard>
-            <InfoCard
-              title={t("内存使用率趋势")}
-              testId="trend-mem"
-              icon={<IconDatabase className="size-4 text-muted-foreground" />}
-              action={<span className="text-xs text-muted-foreground">{t('{{n}} 个采样点', { n: memHistory.length })}</span>}
-            >
-              <div className="py-3">
-                <Sparkline points={memHistory} max={100} tone={usageTone(data.mem.usage)} testId="spark-mem" />
-              </div>
-            </InfoCard>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {t('趋势只统计本次会话内的采样 —— 页面刷新即清零；切到别的页签期间不采样（隐藏页签的定时器会被停掉）。')}
-          </p>
+            <CardGrid className="@2xl/main:grid-cols-2">
+              <InfoCard
+                title={t("CPU 使用率趋势")}
+                testId="trend-cpu"
+                icon={<IconCpu className="size-4 text-muted-foreground" />}
+                action={<span className="text-xs text-muted-foreground">{t('{{n}} 个采样点', { n: cpuHistory.length })}</span>}
+              >
+                <div className="py-3">
+                  <Sparkline points={cpuHistory} max={100} tone={usageTone(data.cpu.usage)} testId="spark-cpu" />
+                </div>
+              </InfoCard>
+              <InfoCard
+                title={t("内存使用率趋势")}
+                testId="trend-mem"
+                icon={<IconDatabase className="size-4 text-muted-foreground" />}
+                action={<span className="text-xs text-muted-foreground">{t('{{n}} 个采样点', { n: memHistory.length })}</span>}
+              >
+                <div className="py-3">
+                  <Sparkline points={memHistory} max={100} tone={usageTone(data.mem.usage)} testId="spark-mem" />
+                </div>
+              </InfoCard>
+            </CardGrid>
+            <p className="text-xs text-muted-foreground">
+              {t('趋势只统计本次会话内的采样 —— 页面刷新即清零；切到别的页签期间不采样（隐藏页签的定时器会被停掉）。')}
+            </p>
           </div>
 
           {/* ── 三张详情卡 ── */}
-          <div className="grid grid-cols-1 gap-3 @3xl/main:grid-cols-3">
+          <CardGrid className="@3xl/main:grid-cols-3">
             <InfoCard title="CPU" testId="card-cpu" icon={<IconCpu className="size-4 text-muted-foreground" />}>
               <InfoRow label={t("物理核心数")} value={data.cpu.physical_num} />
               <InfoRow label={t("逻辑核心数")} value={data.cpu.logical_num} />
@@ -175,7 +172,7 @@ export function MonitorServerPage({
               <InfoRow label={t("IP 地址")} value={data.sys.ip} />
               <InfoRow label={t("分区数")} value={data.disk.length} />
             </InfoCard>
-          </div>
+          </CardGrid>
 
           {/* ── Python 服务进程 ── */}
           <InfoCard

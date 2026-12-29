@@ -119,7 +119,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(o.value)}
             style={{ minHeight: "var(--density-row-height)" }}
             className={cn(
-              "flex min-w-16 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs transition-colors",
+              "flex min-w-16 flex-col items-center justify-center gap-0.5 rounded-sm px-2.5 py-1 text-xs transition-colors",
               optionClassName,
               on
                 ? "bg-background font-medium text-foreground shadow-sm"

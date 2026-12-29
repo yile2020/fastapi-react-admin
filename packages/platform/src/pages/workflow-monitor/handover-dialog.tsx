@@ -66,7 +66,7 @@ export function HandoverDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogDescription>{t('把一个人手上所有在办的待办交给另一个人处理。已经办完的不受影响。')}</DialogDescription>
         </DialogHeader>
         {result ? (
-          <div className="flex flex-col gap-3 px-4 text-sm" data-testid="wf-handover-result">
+          <div className="flex flex-col gap-3 text-sm" data-testid="wf-handover-result">
             <p>{t('{{from}} 的 {{n}} 条待办已经交出去了。', { from: fromName ?? '', n: result.moved })}</p>
             {result.skipped.length > 0 && (
               <div className="flex flex-col gap-1.5">
@@ -85,7 +85,7 @@ export function HandoverDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-4 px-4">
+          <div className="flex flex-col gap-4">
             <Row label={t('交出待办的人')} required>
               {holders.isPending ? (
                 <Skeleton className="h-24 w-full" />

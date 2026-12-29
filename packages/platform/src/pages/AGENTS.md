@@ -38,37 +38,35 @@ pages/xxx/
 | `_shared/use-query-search.ts` | `QueryBar` ↔ URL 的胶水：从地址栏恢复条件 · 本地编辑 · 搜索时写回 URL + 拼接口入参 + **跳回第一页**。两个日志页 + 用户管理页在用，见 [查询区分册](../../../ui/src/components/query-bar/AGENTS.md) |
 | `_shared/data-io/` | 导出按钮 · 导入抽屉 · 两者的接口层。所有资源共用一份，见 [`data-io` 分册](_shared/data-io/AGENTS.md) |
 
-### 🔴 页面四边留白由外壳统一提供（#209、#575）
+### 页面块、卡片和圆角（#209、#575、#581）
 
-**症状**：短信日志 / 投递记录 / AI 调用日志三页的查询区**直接贴着标签条**；
-别的列表页桌面上顶部 24px、左右 16px（看着像内容被往下推了一截）；
-ai-provider 等五页又是 12px。全站三种顶距，没有任何测试会因此变红。
+内容列 `routes/_auth.tsx` 在 `data-slot="content-scroll"` 上统一提供页面边距，禁止页面根重复设置 padding。块间距取 `clamp(8px, var(--app-page-padding, 8px), 16px)`。个人边距 4、8、12、16、24px 分别对应 8、8、12、16、16px。
 
-**根因**：外壳是三层 div、每页手抄，`py-4 md:py-6` 写在第三层
-（从 shadcn dashboard 模板带来的，那个模板没有标签条）。那三页少抄了一层，
-而且是互相照着抄的 —— 新功能照「同一批的兄弟页」抄，错一个传一串。
-之前修过两次（`32985c1` 任务调度两页、ai-provider 补 `py-3`），每次只修当时那一页。
+| 位置 | 间距 |
+|---|---|
+| 外框 | 内容列负责上、左、下 4–24px。右侧内边距扣除实际滚动条宽度，最少 0 |
+| 第一行到内容、块间、卡片横纵、查询区到表格、表格到分页、分区标题到卡片 | 一个块间距 |
+| 工作台系统运行、流程定义分组上方 | 两个块间距 |
+| 主从、设置、文件管理、审批中心两栏 | 并排 16px，上下叠一个块间距 |
+| 参数配置小节分隔线 | 线上线下各 16px |
+| 卡片、卡片内小框 | 卡片 16px，小框 12px。带分隔线的标题和正文按左右量，行、图表、表单与控件保留内部排布 |
 
-**修法**：
+| 位置 | 档位 | 默认 / 海松（px） |
+|---|---|---|
+| 页面卡片、骨架、列表、表格外框、横幅、内嵌页 | `rounded-lg` | 10 / 16 |
+| 内层小框、分段底、图标底块 | `rounded-md` | 8 / 12.8 |
+| 小框里的图标底、分段选中块、方形小标签 | `rounded-sm` | 6 / 9.6 |
 
-- 内容列（`routes/_auth.tsx` 的 `data-slot="content-scroll"`）用 `--app-page-padding` 给四边同一个值（默认 8px）
-- 页面最外层一律 `<PageShell>`（`_shared/page-shell.tsx`），它**不带**上下 padding；页面根元素也不写 `p-` / `py-` / `pt-` / `pb-`
-- `pnpm arch:check` 三条闸门：`page-shell-handwritten`（页面里出现 `@container/main`）·
-  `page-root-padding`（`*Page` 的根元素带竖向 padding / 上下 margin）· `page-root-unscanned`（认不出根就报错）。
-  「根元素」怎么认、哪些写法放行，见 [scripts 分册](../../../../scripts/AGENTS.md)
-- 整屏居中的空态（`pages/forbidden.tsx` 的 `py-24`）不算对齐边距，不在闸门范围
-- 🔴 **内容区滚动模式下，sticky 的基准是滚动容器 padding 的内沿，不是它的上边。** 外壳提供顶部内边距之后，
-  全站在内容区里吸顶的元素都会多出这一段边距。以旧版 16px 为例，`top-0` 的条带吸在距顶 16px，上面那条缝里看得见滚过去的行；
-  `top-2` / `top-4` 的左栏**静止时**就被往下推（个人中心左导航实测落在 24、审批中心左栏 32）。
-  修法统一用 `content-scroll:` 只改内容区模式（整页滚动的基准是视口，原值不动）：
-  盖住内容的条带在内容区模式用 `calc(-1 * var(--app-page-padding))`（参数配置顶栏 · 权限矩阵工具条），
-  左栏 / 面板用 `content-scroll:*:top-0`（设置屏导航 · 审批中心 · 流程设计器 · 组件沙箱）。新写 sticky 照这两种挑
-- 参数配置顶栏用 `-mx-(--app-page-padding) -mt-(--app-page-padding)` 抵消外壳留白，
-  再用 `px-(--app-page-padding) pt-(--app-page-padding)` 对齐搜索框。主体保留 `pt-5`，
-  底部留白由外壳提供。桌面侧导航按顶栏实测高度定位，吸顶时与顶栏底边相距 15px。
+四角同值，随偏好同比例变化，利落为 0。首末行底色裁在框内。头像、胶囊、圆点、开关、弹层、图例和输入控件沿用自身样式。
 
-#575 实测 390 与 1208px，两种滚动模式下，4、8、16、24px 都能让参数配置顶栏贴住对应滚动区的顶部、
-左右铺满。搜索框距顶栏上边和左边均为当前页面边距。
+- 每个业务页的返回分支用 `PageShell`，列表、文件和内嵌用 `fill="always"`，主从用 `lg`，自然高度省略。仅按需传 `flex-1`，不加间距或内外边距。流程设计器独立分栏。
+- `PageHeader` 直接放进外壳。`ListBody` 组织查询和结果，`CardGrid` 接收列数和 `data-*`。三种容器都不覆盖 gap。
+- `ResourceCard`、`MetricCard`、`InfoCard`、`DashboardCard` 和 `Card` 负责自身外框、圆角、底色和内边距。只传尺寸与内部排列。
+- `DataTable`、`Pagination` 负责表格与分页间距和文字起点（外框起 9px），使用处不再指定 gap 和左右内边距。
+
+- 内容区滚动时，sticky 的基准是容器 padding 内沿。参数配置顶栏与权限矩阵工具条用 `content-scroll:top-[calc(-1*var(--app-page-padding))]`，普通左栏用 `content-scroll:top-0`。整页滚动沿用视口基准。
+- 配置顶栏是外壳直接子块，上、左负边距与内边距用 `--app-page-padding`，右侧用扣掉滚动条的 `--app-page-right`。左导航距实测顶栏底部一个块间距。
+- `pnpm arch:check` 检查手写外壳、根元素、间距和圆角，见 [scripts 分册](../../../../scripts/AGENTS.md)。独立居中的错误页除外。
 
 ⚠️ 这里**没有**「只读列表工厂」了。`_shared` 下那个 `createListPage(cfg)`
 删掉了 —— 它写好之后一直**零调用方**（两个日志页长出
@@ -257,9 +255,7 @@ const submitQuery = React.useCallback((v) => { setRowSelection({}); q.submit(v) 
 4. 🔴 **删掉 `DataTable` 的 `toolbar` / `actions`**，传 `showColumnVisibility={false}`，
    把「新增 / 导出 / 列 / 批量条」搬进 `QueryBar` 的 `actions`（理由见上）
 5. 🔴 查询区和表格**包进 `<ListBody>`**（`_shared/page-shell.tsx`，`arch:check` 的 `list-body-handwritten` 守着不手写）：
-   `gap-3`（12px）+ `content-scroll:min-h-0 content-scroll:flex-1`（少了「只滚表格行」那条链断在这层）。
-   原来 14 页各抄一份 `gap-4`（部门 / 菜单没包、吃页面级 24px），2026-11-05 截图比过 8 / 12 / 16 定 12 —— 8 时三段等距，
-   分不出条件和结果；16 偏松。`DataTable` 自带工具栏那条路同值
+   用 `--app-block-gap` 统一查询区到表格、表格到分页的距离，保留 `content-scroll:min-h-0 content-scroll:flex-1` 让滚动限定在表格行。
 6. route schema：筛选键换成 `FIELDS` 的 `key`，补 `f`，**不留 `adv`**
    （没开 `advanced` 的话它是个休眠字段）
 

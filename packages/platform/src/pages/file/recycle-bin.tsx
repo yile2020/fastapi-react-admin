@@ -95,7 +95,7 @@ export function RecycleBin({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 content-scroll:min-h-0" data-testid="recycle-bin">
+    <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) content-scroll:min-h-0" data-testid="recycle-bin">
       <div className="flex flex-wrap items-center gap-2">
         <TextFilter
           value={name ?? ''}
@@ -191,7 +191,7 @@ export function RecycleBin({
             <p className="text-sm text-muted-foreground">{name ? t('没有匹配的文件') : t('回收站是空的')}</p>
           </div>
         ) : (
-          <ul className="flex flex-col divide-y rounded-lg border" data-testid="recycle-list">
+          <ul className="flex flex-col divide-y overflow-hidden rounded-lg border" data-testid="recycle-list">
             {items.map((f) => (
               <RecycleRow
                 key={f.id}

@@ -16,6 +16,7 @@ import { QueryError } from '@admin/ui/components/query-error'
 import { Switch } from '@admin/ui/components/switch'
 import { cn } from '@admin/ui/lib/utils'
 
+import { PageShell } from '../_shared/page-shell'
 import { Can } from '../../auth/can'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { PageHeader } from '../../shell/page-header'
@@ -262,14 +263,14 @@ export function ConfigPage({
 
   return (
     // 顶栏的 sticky 受这个父盒底边约束。保留 flex 项的自动最小高度，让父盒随正文伸长。
-    <div className="flex flex-1 flex-col">
+    <PageShell>
       <PageHeader title={t("参数配置")} description={t("系统级动态参数。登录与口令策略是活的 —— 改完立刻对所有人生效。")} />
 
       {/* 负 margin 抵消外壳的上、左右边距，让顶栏盖住整个滚动区。
           补回内边距保持控件对齐，内容滚动再补偿 sticky 的上偏移，整页滚动以视口为准。 */}
       <div
         ref={topbarRef}
-        className="sticky top-0 z-20 -mx-(--app-page-padding) -mt-(--app-page-padding) flex flex-wrap items-center gap-3 border-b border-border bg-background/95 px-(--app-page-padding) pt-(--app-page-padding) pb-3 backdrop-blur content-scroll:top-[calc(-1*var(--app-page-padding))]"
+        className="sticky top-0 z-20 -mr-(--app-page-right) -ml-(--app-page-padding) -mt-(--app-page-padding) flex flex-wrap items-center gap-3 border-b border-border bg-background/95 pr-(--app-page-right) pl-(--app-page-padding) pt-(--app-page-padding) pb-(--app-block-gap) backdrop-blur content-scroll:top-[calc(-1*var(--app-page-padding))]"
         data-testid="config-topbar"
       >
         <InputGroup className="h-9 w-full sm:w-72">
@@ -342,13 +343,13 @@ export function ConfigPage({
         </div>
       </div>
 
-      {err && <p className="px-1 pt-3 text-sm text-destructive" data-testid="save-error">{err}</p>}
+      {err && <p className="text-sm text-destructive" data-testid="save-error">{err}</p>}
 
       {/* ── 左右主体 ── */}
-      <div className="flex flex-1 flex-col gap-6 pt-5 md:flex-row">
+      <div className="flex flex-1 flex-col gap-(--app-block-gap) md:flex-row md:gap-4">
         <aside
           ref={navRef}
-          className="md:sticky md:top-[calc(var(--config-topbar-height)+0.9375rem)] md:h-fit md:w-52 md:shrink-0 lg:w-72 content-scroll:md:top-[calc(var(--config-topbar-height)+0.9375rem-var(--app-page-padding))]"
+          className="md:sticky md:top-[calc(var(--config-topbar-height)+var(--app-block-gap))] md:h-fit md:w-52 md:shrink-0 lg:w-72 content-scroll:md:top-[calc(var(--config-topbar-height)+var(--app-block-gap)-var(--app-page-padding))]"
         >
           {isPending ? (
             <div className="flex flex-col gap-2">
@@ -379,7 +380,7 @@ export function ConfigPage({
               )}
 
               {!isPending && searching && (
-                <p className="pb-3 text-sm text-muted-foreground" data-testid="search-scope">
+                <p className="pb-(--app-block-gap) text-sm text-muted-foreground" data-testid="search-scope">
                   {t('全部分类中匹配「{{q}}」的 {{n}} 项', { q: search.q, n: matched.length })}
                 </p>
               )}
@@ -445,13 +446,13 @@ export function ConfigPage({
                   一屏堆 5～6 个小节看着比个人中心「重」不少，而这里并不需要
                   这层框：左边已有分类导航，右侧小节边界也足够明确，
                   「这一块到哪为止」本来就看得出来 */}
-              <div className={cn('flex flex-col gap-5', groupOff && 'opacity-60')}>
+              <div className={cn('flex flex-col gap-4', groupOff && 'opacity-60')}>
                 {sections.map(([title, items]) => {
                   const summary = sectionSummary(title, getValue)
                   return (
                     <section
                       key={title}
-                      className="flex flex-col gap-3 border-b border-border/60 pb-5 last:border-0 last:pb-0"
+                      className="flex flex-col gap-(--app-block-gap) border-b border-border/60 pb-4 last:border-0 last:pb-0"
                       data-testid={`section-${title}`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -474,9 +475,7 @@ export function ConfigPage({
                           <StatusPill tone="muted">{t('控件按值推断')}</StatusPill>
                         )}
                       </div>
-                      {/* 内容缩进到和标题文字对齐（图标 28px + gap 10px = 2.375rem），
-                          和个人中心 Block 同一条规则 —— 窄屏不缩进，那时是可用宽度 */}
-                      <div className="flex flex-col overflow-hidden rounded-lg border border-border/60 sm:ms-[2.375rem]">
+                      <div className="flex flex-col overflow-hidden rounded-lg border border-border/60">
                         {items.map((c) => (
                           <SettingRow
                             key={c.id}
@@ -576,6 +575,6 @@ export function ConfigPage({
           }
         }}
       />
-    </div>
+    </PageShell>
   )
 }

@@ -14,6 +14,7 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { cn } from '@admin/ui/lib/utils'
 import { formatDateTimeShort } from '@admin/i18n'
 
+import { PageShell } from '../_shared/page-shell'
 import { PageHeader } from '../../shell/page-header'
 import { useSocketEvent } from '../../shell/socket-events'
 import { RefreshButton, TextFilter } from '../_shared/filters'
@@ -90,113 +91,115 @@ export function WorkflowInboxPage({
   const badge = (v: InboxTab) => (v === 'todo' ? counts?.todo : v === 'cc' ? counts?.cc_unread : undefined)
 
   return (
-    <div className="flex flex-col gap-4 md:gap-6 lg:flex-row lg:items-start">
-      <PageHeader title={t('审批中心')} />
+    <PageShell>
+      <div className="flex flex-col gap-(--app-block-gap) lg:flex-row lg:items-start lg:gap-4">
+        <PageHeader title={t('审批中心')} />
 
-      <nav className="flex shrink-0 flex-col gap-3 lg:sticky lg:top-4 content-scroll:lg:top-0 lg:w-52" aria-label={t('审批中心')}>
-        <Button size="lg" className="justify-start gap-2" onClick={() => setPicking(true)} data-testid="wf-start-menu">
-          <IconPlus className="size-4" />
-          {t('发起申请')}
-        </Button>
-        <ul className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1">
-          {TABS.map((x) => {
-            const n = badge(x.value)
-            const on = x.value === tab
-            return (
-              <li key={x.value}>
-                <button
-                  type="button"
-                  onClick={() => patch({ tab: x.value, page: 1, keyword: undefined })}
-                  className={cn(
-                    'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
-                    on ? 'bg-primary/15 font-medium text-foreground [&>svg]:text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )}
-                  aria-current={on ? 'page' : undefined}
-                  data-testid={`wf-inbox-tab-${x.value}`}
-                >
-                  <x.icon className="size-4 shrink-0" />
-                  <span className="flex-1 text-start">{t(x.label)}</span>
-                  {!!n && (
-                    <span
-                      className={cn(
-                        'min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums',
-                        x.value === 'todo' ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'
-                      )}
-                      data-testid={`wf-badge-${x.value}`}
-                    >
-                      {n > 99 ? '99+' : n}
-                    </span>
-                  )}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      </nav>
+        <nav className="flex shrink-0 flex-col gap-3 lg:sticky lg:top-4 content-scroll:lg:top-0 lg:w-52" aria-label={t('审批中心')}>
+          <Button size="lg" className="justify-start gap-2" onClick={() => setPicking(true)} data-testid="wf-start-menu">
+            <IconPlus className="size-4" />
+            {t('发起申请')}
+          </Button>
+          <ul className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1">
+            {TABS.map((x) => {
+              const n = badge(x.value)
+              const on = x.value === tab
+              return (
+                <li key={x.value}>
+                  <button
+                    type="button"
+                    onClick={() => patch({ tab: x.value, page: 1, keyword: undefined })}
+                    className={cn(
+                      'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
+                      on ? 'bg-primary/15 font-medium text-foreground [&>svg]:text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                    )}
+                    aria-current={on ? 'page' : undefined}
+                    data-testid={`wf-inbox-tab-${x.value}`}
+                  >
+                    <x.icon className="size-4 shrink-0" />
+                    <span className="flex-1 text-start">{t(x.label)}</span>
+                    {!!n && (
+                      <span
+                        className={cn(
+                          'min-w-5 rounded-full px-1.5 text-center text-xs leading-5 tabular-nums',
+                          x.value === 'todo' ? 'bg-destructive text-white' : 'bg-primary text-primary-foreground'
+                        )}
+                        data-testid={`wf-badge-${x.value}`}
+                      >
+                        {n > 99 ? '99+' : n}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </nav>
 
-      <section className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="text-base font-semibold">{t(current.label)}</h2>
-          {listQuery.data && <span className="text-sm text-muted-foreground tabular-nums">{listQuery.data.total}</span>}
-          <span className="ms-auto flex items-center gap-2">
-            <TextFilter
-              value={search.keyword ?? ''}
-              placeholder="搜索标题或摘要"
-              onCommit={(v) => patch({ keyword: v.trim() || undefined, page: 1 })}
-              testId="wf-inbox-search"
-            />
-            <RefreshButton onClick={list.onRetry} busy={list.busy} />
-          </span>
-        </div>
+        <section className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap)">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold">{t(current.label)}</h2>
+            {listQuery.data && <span className="text-sm text-muted-foreground tabular-nums">{listQuery.data.total}</span>}
+            <span className="ms-auto flex items-center gap-2">
+              <TextFilter
+                value={search.keyword ?? ''}
+                placeholder="搜索标题或摘要"
+                onCommit={(v) => patch({ keyword: v.trim() || undefined, page: 1 })}
+                testId="wf-inbox-search"
+              />
+              <RefreshButton onClick={list.onRetry} busy={list.busy} />
+            </span>
+          </div>
 
-        <div
-          className={cn('overflow-hidden rounded-xl border bg-card', list.busy && 'opacity-60')}
-          data-testid="wf-inbox-list"
-        >
-          {list.loading ? (
-            Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3 border-b px-4 py-3.5 last:border-b-0">
-                <Skeleton className="size-9 rounded-full" />
-                <div className="flex flex-1 flex-col gap-2">
-                  <Skeleton className="h-4 w-1/3" />
-                  <Skeleton className="h-3 w-2/3" />
+          <div
+            className={cn('overflow-hidden rounded-lg border bg-card', list.busy && 'opacity-60')}
+            data-testid="wf-inbox-list"
+          >
+            {list.loading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-3 border-b px-4 py-3.5 last:border-b-0">
+                  <Skeleton className="size-9 rounded-full" />
+                  <div className="flex flex-1 flex-col gap-2">
+                    <Skeleton className="h-4 w-1/3" />
+                    <Skeleton className="h-3 w-2/3" />
+                  </div>
                 </div>
+              ))
+            ) : list.error ? (
+              <QueryError error={list.error} onRetry={list.onRetry} className="m-4" />
+            ) : rows.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-20 text-center" data-testid="wf-inbox-empty">
+                <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
+                  <IconChecklist className="size-6" />
+                </span>
+                <p className="text-sm text-muted-foreground">
+                  {search.keyword ? t('没有匹配「{{k}}」的审批', { k: search.keyword }) : t(current.empty)}
+                </p>
+                {tab === 'initiated' && !search.keyword && (
+                  <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
+                    {t('发起申请')}
+                  </Button>
+                )}
               </div>
-            ))
-          ) : list.error ? (
-            <QueryError error={list.error} onRetry={list.onRetry} className="m-4" />
-          ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-20 text-center" data-testid="wf-inbox-empty">
-              <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
-                <IconChecklist className="size-6" />
-              </span>
-              <p className="text-sm text-muted-foreground">
-                {search.keyword ? t('没有匹配「{{k}}」的审批', { k: search.keyword }) : t(current.empty)}
-              </p>
-              {tab === 'initiated' && !search.keyword && (
-                <Button variant="outline" size="sm" onClick={() => setPicking(true)}>
-                  {t('发起申请')}
-                </Button>
-              )}
-            </div>
-          ) : (
-            rows.map((r) => (
-              <InboxRow key={`${r.id}:${r.task_id ?? r.cc_id ?? ''}`} row={r} tab={tab} onOpen={() => patch({ id: r.id })} />
-            ))
-          )}
-        </div>
+            ) : (
+              rows.map((r) => (
+                <InboxRow key={`${r.id}:${r.task_id ?? r.cc_id ?? ''}`} row={r} tab={tab} onOpen={() => patch({ id: r.id })} />
+              ))
+            )}
+          </div>
 
-        {(listQuery.data?.total ?? 0) > size && (
-          <Pagination
-            pageIndex={page - 1}
-            pageCount={Math.max(1, listQuery.data?.total_pages ?? 1)}
-            pageSize={size}
-            totalCount={listQuery.data?.total ?? 0}
-            onPageChange={(i) => patch({ page: i + 1 })}
-            onPageSizeChange={(s) => patch({ size: s, page: 1 })}
-          />
-        )}
-      </section>
+          {(listQuery.data?.total ?? 0) > size && (
+            <Pagination
+              pageIndex={page - 1}
+              pageCount={Math.max(1, listQuery.data?.total_pages ?? 1)}
+              pageSize={size}
+              totalCount={listQuery.data?.total ?? 0}
+              onPageChange={(i) => patch({ page: i + 1 })}
+              onPageSizeChange={(s) => patch({ size: s, page: 1 })}
+            />
+          )}
+        </section>
+      </div>
 
       <TemplatePicker
         open={picking}
@@ -217,7 +220,7 @@ export function WorkflowInboxPage({
         onClose={() => patch({ start: undefined, from: undefined })}
         onStarted={(id) => patch({ start: undefined, from: undefined, tab: 'initiated', page: 1, id })}
       />
-    </div>
+    </PageShell>
   )
 }
 
@@ -294,7 +297,7 @@ function TemplatePicker({
           <DialogTitle>{t('发起申请')}</DialogTitle>
           <DialogDescription>{t('选一个审批类型，填写后提交')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4 px-4 pb-4">
+        <div className="flex flex-col gap-4 pb-4">
           <InputGroup className="h-9">
             <InputGroupAddon align="inline-start">
               <IconSearch className="size-4 text-muted-foreground" />

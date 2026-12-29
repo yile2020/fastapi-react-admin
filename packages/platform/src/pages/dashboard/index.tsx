@@ -11,6 +11,7 @@ import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
+import { CardGrid } from '../_shared/card-grid'
 import { tokenStore } from '../../api-client/token-store'
 import { usePerm } from '../../auth/use-perm'
 import { useSaveUserPreference, userPreferenceQuery } from '../../auth/user-preferences'
@@ -205,7 +206,7 @@ export function DashboardPage({
     const systemItems = visible.filter((i) => groupOf(i.id) === 'system')
 
     const renderGrid = (items: LayoutItem[], testId: string) => (
-      <div className="grid grid-cols-12 gap-5" data-testid={testId}>
+      <CardGrid className="grid-cols-12" data-testid={testId}>
         {items.map((item) => {
           const def = byId.get(item.id)
           if (!def) return null
@@ -220,7 +221,7 @@ export function DashboardPage({
             </div>
           )
         })}
-      </div>
+      </CardGrid>
     )
 
     return visible.length === 0 ? (
@@ -234,7 +235,7 @@ export function DashboardPage({
       <>
         {workItems.length > 0 && renderGrid(workItems, 'dash-grid')}
         {systemItems.length > 0 && (
-          <section className="mt-1 flex flex-col gap-5" data-testid="dash-system" aria-labelledby={systemTitleId}>
+          <section className="mt-(--app-block-gap) flex flex-col gap-(--app-block-gap)" data-testid="dash-system" aria-labelledby={systemTitleId}>
             <SystemHeader items={systemItems} titleId={systemTitleId} />
             {renderGrid(systemItems, 'dash-grid-system')}
           </section>
@@ -245,7 +246,7 @@ export function DashboardPage({
 
   if (managing) {
     return (
-      <PageShell className="flex-1 gap-5 md:gap-5">
+      <PageShell className="flex-1">
         <PageHeader title={t('仪表盘')} description={t('管理默认布局')} />
         <DefaultManager
           key={search.manage}
@@ -267,7 +268,7 @@ export function DashboardPage({
   }
 
   return (
-    <PageShell className="flex-1 gap-5 md:gap-5">
+    <PageShell className="flex-1">
       <PageHeader title={t('仪表盘')} description={t('平台首页：每个人自己的工作台。')} />
 
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -422,7 +423,7 @@ function greeting(name: string, t: TFn): string {
 function Headline({ enabled, ready }: { enabled: boolean; ready: boolean }) {
   const { t } = useTranslation()
   const todo = useQuery({ ...deskTodoQuery, enabled })
-  const cls = 'text-[26px] leading-tight font-extrabold tracking-tight'
+  const cls = 'text-[26px] leading-tight font-semibold tracking-tight'
 
   if (!ready || (enabled && todo.isPending)) return <Skeleton className="h-8 w-80 max-w-full" />
   if (!enabled) return <p className={cls} data-testid="dash-headline">{t('欢迎回来')}</p>
@@ -472,7 +473,7 @@ function SystemHeader({ items, titleId }: { items: LayoutItem[]; titleId: string
   )
   return (
     <div className="flex items-center gap-3">
-      <h2 id={titleId} className="text-lg font-extrabold">
+      <h2 id={titleId} className="text-lg font-semibold">
         {t('系统运行')}
       </h2>
       <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -491,12 +492,12 @@ function SystemHeader({ items, titleId }: { items: LayoutItem[]; titleId: string
 
 function GridSkeleton() {
   return (
-    <div className="grid grid-cols-12 gap-5" data-testid="dash-loading">
-      <Skeleton className={cn('h-80', SPAN['two-thirds'])} />
-      <Skeleton className={cn('h-80', SPAN.third)} />
-      <Skeleton className={cn('h-40', SPAN.third)} />
-      <Skeleton className={cn('h-40', SPAN.third)} />
-      <Skeleton className={cn('h-40', SPAN.third)} />
-    </div>
+    <CardGrid className="grid-cols-12" data-testid="dash-loading">
+      <Skeleton className={cn('h-80 rounded-lg', SPAN['two-thirds'])} />
+      <Skeleton className={cn('h-80 rounded-lg', SPAN.third)} />
+      <Skeleton className={cn('h-40 rounded-lg', SPAN.third)} />
+      <Skeleton className={cn('h-40 rounded-lg', SPAN.third)} />
+      <Skeleton className={cn('h-40 rounded-lg', SPAN.third)} />
+    </CardGrid>
   )
 }

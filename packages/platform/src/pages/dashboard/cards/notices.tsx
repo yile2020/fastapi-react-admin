@@ -51,13 +51,13 @@ export function NoticesCard({ openNotice }: CardProps) {
       emptyText={t('暂无公告')}
       emptyIcon={<IconSpeakerphone className="size-6 text-muted-foreground/60" aria-hidden />}
     >
-      <ul className="flex flex-col divide-y divide-border/60">
+      <ul className="flex flex-col divide-y divide-border/60 overflow-hidden rounded-b-lg">
         {items.map((n) => (
           <li key={n.id}>
             <button
               type="button"
               onClick={() => openNotice(n.id)}
-              className="flex w-full items-center gap-2 px-5 py-2.5 text-start text-sm transition-colors hover:bg-muted/40"
+              className="flex w-full items-center gap-2 px-4 py-2.5 text-start text-sm transition-colors hover:bg-muted/40"
               data-testid={`dash-notice-${n.id}`}
               data-unread={!n.read}
             >

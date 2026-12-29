@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
+import { PageShell } from '../_shared/page-shell'
 import { ApiError } from '../../api-client/errors'
 import { Can } from '../../auth/can'
 import { usePerm } from '../../auth/use-perm'
@@ -73,7 +74,7 @@ export function NotifyPolicyPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4">
+    <PageShell>
       <PageHeader
         title={t('通知策略')}
         description={t('每一类通知走哪些渠道。「默认发 / 默认不发」用户可以在个人中心自己改，「必发 / 不发」不行。')}
@@ -210,6 +211,6 @@ export function NotifyPolicyPage() {
       <p className="text-xs text-muted-foreground">
         {t('短信只能发运营商审核过的模板，所以只有「催办」「超时提醒」支持短信，要先在「短信配置」里把业务模板对到厂商模板。没有邮箱 / 手机号的人那一条会记成「跳过」，在投递记录里看得到。')}
       </p>
-    </div>
+    </PageShell>
   )
 }

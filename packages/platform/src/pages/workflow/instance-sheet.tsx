@@ -580,7 +580,7 @@ function ActionDialog({
           <DialogTitle>{action ? t(ACTION_TEXT[action]) : ''}</DialogTitle>
           <DialogDescription>{text ? t(text) : ''}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4 px-4">
+        <div className="flex flex-col gap-4">
           {need?.node && (
             <Row label={t('退回到')} required>
               <RadioGroup value={node} onValueChange={(v) => setNode(String(v))} className="gap-2" data-testid="wf-back-targets">

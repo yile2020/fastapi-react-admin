@@ -89,7 +89,7 @@ export function UserPicker({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3 px-4">
+        <div className="flex flex-col gap-3">
           <InputGroup className="h-8">
             <InputGroupAddon align="inline-start">
               <IconSearch className="size-4 text-muted-foreground" />

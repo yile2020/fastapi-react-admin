@@ -59,6 +59,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { pageStyleIssues } from './page-style-rules.mjs'
 import { buildRegistry } from './gen-ui-registry.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -334,8 +335,12 @@ for (const dir of ['packages/platform/src', 'packages/ui/src', 'apps/web/src', '
   const PAGES = path.join('packages', 'platform', 'src', 'pages')
   const SHELL = path.join(PAGES, '_shared', 'page-shell.tsx')
   for (const file of tsFiles(PAGES)) {
+    const source = fs.readFileSync(file, 'utf8')
+    for (const issue of pageStyleIssues(path.relative(PAGES, rel(file)), source)) {
+      add('error', `${rel(file)}:${issue.line}`, issue.rule, issue.message)
+    }
     if (rel(file) === SHELL) continue
-    const src = stripComments(fs.readFileSync(file, 'utf8'))
+    const src = stripComments(source)
     if (src.includes('@container/main')) {
       add('error', rel(file), 'page-shell-handwritten', '手写了 @container/main 外壳 —— 用 pages/_shared/page-shell.tsx 的 <PageShell>（#209）')
     }
@@ -936,7 +941,7 @@ for (const [where, ps] of byWhere) {
 }
 
 console.log(
-  `\n依赖箭头 ${PACKAGES.length} 个包 · 多页签三条纪律 · 页面外壳三条 · 功能引导两条 · 组件孤儿 · registry · 品牌版本 · E2E 断言 · 镜像清单 · 时间 · 错误 ${errors.length} · 警告 ${warns.length}`,
+  `\n依赖箭头 ${PACKAGES.length} 个包 · 多页签三条纪律 · 页面外壳与样式 · 功能引导两条 · 组件孤儿 · registry · 品牌版本 · E2E 断言 · 镜像清单 · 时间 · 错误 ${errors.length} · 警告 ${warns.length}`,
 )
 if (!problems.length) console.log('[ok] 没有漂')
 process.exit(errors.length ? 1 : 0)

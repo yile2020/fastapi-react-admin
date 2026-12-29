@@ -8,6 +8,8 @@ import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 
+import { PageShell } from '../_shared/page-shell'
+import { CardGrid } from '../_shared/card-grid'
 import { Can } from '../../auth/can'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { ChangeHistoryButton } from '../_shared/data-change/history-button'
@@ -69,7 +71,7 @@ export function SmsConfigPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 content-scroll:min-h-0">
+    <PageShell>
       <PageHeader title={t('短信配置')} description={t('使用方只认业务模板码，这里把它对到每家厂商自己的模板。有默认配置就先用它，到了日上限再按权重分给备用；凭据加密落库，界面上只显示掩码。')}>
         <CardPageRefresh queries={[listQuery, providersQuery, templatesQuery]} testId="sms-config-refresh" />
       </PageHeader>
@@ -81,12 +83,12 @@ export function SmsConfigPage() {
       {listQuery.error ? (
         <QueryError error={listQuery.error} onRetry={() => listQuery.refetch()} />
       ) : listQuery.isPending ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-52" />
-          <Skeleton className="h-52" />
-        </div>
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-52 rounded-lg" />
+          <Skeleton className="h-52 rounded-lg" />
+        </CardGrid>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
           {configs.map((config) => {
             const provider = providers.get(config.provider)
             const mapped = Object.keys(config.templates)
@@ -204,7 +206,7 @@ export function SmsConfigPage() {
               testId="sms-config-add"
             />
           </Can>
-        </div>
+        </CardGrid>
       )}
 
       <SmsConfigFormSheet
@@ -261,6 +263,6 @@ export function SmsConfigPage() {
           if (target) await run(() => del.mutateAsync(target.id))
         }}
       />
-    </div>
+    </PageShell>
   )
 }

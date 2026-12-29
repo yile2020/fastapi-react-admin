@@ -174,7 +174,7 @@ function NavItem({
         <CollapsibleTrigger render={<ItemButton data-testid={`nav-group-${node.title}`} />}>
           <MenuIcon name={node.icon} className={iconClass} />
           <span>{title}</span>
-          <IconChevronRight className="ms-auto size-4 shrink-0 transition-transform group-data-[panel-open]/collapsible:rotate-90" />
+          <IconChevronRight className="ms-auto size-4 shrink-0 transition-transform in-data-[panel-open]:rotate-90" />
         </CollapsibleTrigger>
         <CollapsibleContent>
           <SidebarMenuSub>
@@ -311,7 +311,7 @@ export function AppSidebar({
           （`px-2` 和 `group-data-*:px-0` 变体作用域不同，twMerge 不会互相消解 ——
            两条都会留在 class 里，靠属性选择器的特异性让折叠态那条胜出，这是想要的。）
         */}
-        <div className="flex items-center gap-2 px-2 py-1.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+        <div className="flex items-center gap-2 px-2 py-0.5 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
           <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
             {mark ?? label.slice(0, 1)}
           </div>

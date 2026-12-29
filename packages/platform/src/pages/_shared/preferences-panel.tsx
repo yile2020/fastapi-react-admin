@@ -113,7 +113,7 @@ function RadiusShape({ radius }: { radius: RadiusPreset }) {
 function RadiusPreview() {
   return (
     <div
-      className="flex w-full flex-wrap gap-3 rounded-xl bg-muted/40 p-3"
+      className="flex w-full flex-wrap gap-3 rounded-lg bg-muted/40 p-3"
       data-testid="pref-radius-preview"
     >
       {["0rem", "0.625rem", "2rem"].map((radius) => (
@@ -123,7 +123,7 @@ function RadiusPreview() {
           style={{ borderRadius: radius }}
         >
           <span className="h-2 w-2/3 rounded-full bg-primary/20" />
-          <span className="h-14 rounded-[calc(var(--radius)*0.8)] bg-card ring-1 ring-border/60" />
+          <span className="h-14 rounded-md bg-card ring-1 ring-border/60" />
         </div>
       ))}
     </div>

@@ -15,6 +15,7 @@ import { Switch } from '@admin/ui/components/switch'
 import { QueryError } from '@admin/ui/components/query-error'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@admin/ui/components/tooltip'
 
+import { CardGrid } from '../_shared/card-grid'
 import { ApiError } from '../../api-client/errors'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { PageHeader } from '../../shell/page-header'
@@ -156,9 +157,9 @@ export function PluginPage({
       {error && <QueryError error={error} onRetry={() => void refetch()} testId="plugin-error" />}
 
       {isPending ? (
-        <div className="grid gap-4 @3xl/main:grid-cols-2">
+        <CardGrid className="@3xl/main:grid-cols-2">
           {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-52 w-full rounded-lg" />)}
-        </div>
+        </CardGrid>
       ) : error && plugins.length === 0 ? null : filtered.length === 0 ? (
         <div
           className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-16 text-center"
@@ -172,7 +173,7 @@ export function PluginPage({
           )}
         </div>
       ) : (
-        <div className="grid gap-4 @3xl/main:grid-cols-2" data-testid="plugin-grid">
+        <CardGrid className="@3xl/main:grid-cols-2" data-testid="plugin-grid">
           {filtered.map((p) => (
             <PluginCard
               key={p.plugin.name}
@@ -200,7 +201,7 @@ export function PluginPage({
               }}
             />
           ))}
-        </div>
+        </CardGrid>
       )}
 
       <InstallSheet open={installOpen} onOpenChange={setInstallOpen} />

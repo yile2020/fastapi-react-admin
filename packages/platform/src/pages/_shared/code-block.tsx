@@ -41,7 +41,7 @@ export function CodeBlock({ code }: { code: string }) {
         </p>
       )}
       {/* overflow-x-auto 而不是换行：JSX 折行会把缩进读乱 */}
-      <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+      <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>

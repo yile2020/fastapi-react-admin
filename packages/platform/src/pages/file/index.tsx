@@ -14,6 +14,7 @@ import { Dropzone, useFilePicker } from '@admin/ui/components/uploader/dropzone'
 import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 
+import { PageShell } from '../_shared/page-shell'
 import { Can } from '../../auth/can'
 import { usePerm } from '../../auth/use-perm'
 import { fetchBytes } from '../../api-client/client'
@@ -189,178 +190,174 @@ export function FilePage({
   const clearFilters = () => patch({ name: undefined, type: undefined, page: undefined })
 
   return (
-    <div className="flex flex-1 flex-col content-scroll:min-h-0">
-      {/* content-scroll:* —— 内容区滚动模式下把整块撑满可用高度，
-          于是下面 file-content 那一层变成滚动区：工具栏、左侧分类、分页条都钉住 */}
-      <div className="flex flex-1 flex-col gap-4 md:gap-6 content-scroll:min-h-0">
-        <PageHeader
-          title={t('文件管理')}
-          description={t('系统上传文件的统一入口，支持预览、下载与批量清理。')}
+    <PageShell fill="always" className="flex-1">
+      <PageHeader
+        title={t('文件管理')}
+        description={t('系统上传文件的统一入口，支持预览、下载与批量清理。')}
+      />
+
+      {/* min-w-0 是关键：不给的话 flex 项按内容算最小宽度，
+          长文件名会把整页顶出横向滚动条（CLAUDE.md 那条「min-width:auto 是元凶」） */}
+      <div className="flex min-w-0 flex-1 gap-4 content-scroll:min-h-0">
+        <FileRail
+          value={search.type}
+          onChange={(next) => patch({ type: next, page: undefined, scope: undefined, name: undefined })}
+          recycle={inRecycle}
+          onRecycle={() => patch({ scope: 'recycle', type: undefined, page: undefined, name: undefined })}
+          className="hidden w-52 shrink-0 md:flex lg:w-72"
         />
 
-        {/* min-w-0 是关键：不给的话 flex 项按内容算最小宽度，
-            长文件名会把整页顶出横向滚动条（CLAUDE.md 那条「min-width:auto 是元凶」） */}
-        <div className="flex min-w-0 flex-1 gap-4 md:gap-6 content-scroll:min-h-0">
-          <FileRail
-            value={search.type}
-            onChange={(next) => patch({ type: next, page: undefined, scope: undefined, name: undefined })}
-            recycle={inRecycle}
-            onRecycle={() => patch({ scope: 'recycle', type: undefined, page: undefined, name: undefined })}
-            className="hidden w-52 shrink-0 md:flex lg:w-72"
+        {inRecycle ? (
+          <RecycleBin
+            page={page}
+            size={size}
+            name={search.name}
+            onSearchChange={(next) => onSearchChange?.({ ...search, ...next })}
           />
-
-          {inRecycle ? (
-            <RecycleBin
-              page={page}
-              size={size}
-              name={search.name}
-              onSearchChange={(next) => onSearchChange?.({ ...search, ...next })}
+        ) : (
+        <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) content-scroll:min-h-0">
+          {/* 工具栏 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <TextFilter
+              value={search.name ?? ''}
+              placeholder={t('搜索文件名…')}
+              testId="filter-name"
+              width="w-56"
+              onCommit={(v) => patch({ name: v || undefined, page: undefined })}
             />
-          ) : (
-          <div className="flex min-w-0 flex-1 flex-col gap-3 content-scroll:min-h-0">
-            {/* 工具栏 */}
-            <div className="flex flex-wrap items-center gap-2">
-              <TextFilter
-                value={search.name ?? ''}
-                placeholder={t('搜索文件名…')}
-                testId="filter-name"
-                width="w-56"
-                onCommit={(v) => patch({ name: v || undefined, page: undefined })}
-              />
-              {hasFilter && <ResetButton onClick={clearFilters} />}
+            {hasFilter && <ResetButton onClick={clearFilters} />}
 
-              <div className="ms-auto flex items-center gap-2">
-                {selectedIds.length > 0 && (
-                  <>
-                    <span className="text-sm tabular-nums text-muted-foreground">
-                      {t('已选 {{n}} 项', { n: selectedIds.length })}
-                    </span>
+            <div className="ms-auto flex items-center gap-2">
+              {selectedIds.length > 0 && (
+                <>
+                  <span className="text-sm tabular-nums text-muted-foreground">
+                    {t('已选 {{n}} 项', { n: selectedIds.length })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setSelected(new Set())}
+                    data-testid="clear-selection"
+                  >
+                    <IconX className="size-4" />
+                    {t('取消选择')}
+                  </Button>
+                  <Can perm="sys:file:del">
                     <Button
                       size="sm"
-                      variant="ghost"
-                      onClick={() => setSelected(new Set())}
-                      data-testid="clear-selection"
+                      variant="destructive"
+                      disabled={del.isPending}
+                      data-testid="bulk-delete"
+                      onClick={() => {
+                        setBulkError(null)
+                        setBulkOpen(true)
+                      }}
                     >
-                      <IconX className="size-4" />
-                      {t('取消选择')}
+                      <IconTrash className="size-4" />
+                      {t('删除')}
                     </Button>
-                    <Can perm="sys:file:del">
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        disabled={del.isPending}
-                        data-testid="bulk-delete"
-                        onClick={() => {
-                          setBulkError(null)
-                          setBulkOpen(true)
-                        }}
-                      >
-                        <IconTrash className="size-4" />
-                        {t('删除')}
-                      </Button>
-                    </Can>
-                    <Separator orientation="vertical" className="h-6" />
-                  </>
-                )}
-
-                <RefreshButton busy={isFetching && !isPending} onClick={list.onRetry} />
-                <ToggleGroup
-                  value={[view]}
-                  onValueChange={(v) => {
-                    const next = (v as string[])[0]
-                    // ToggleGroup 允许全部取消 —— 那时保持当前视图，
-                    // 不然会渲染出一个「既不是宫格也不是列表」的空白区
-                    if (next === 'grid' || next === 'list') patch({ view: next })
-                  }}
-                  className="shrink-0"
-                >
-                  <ToggleGroupItem value="grid" aria-label={t('宫格视图')} data-testid="view-grid">
-                    <IconLayoutGrid className="size-4" />
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="list" aria-label={t('列表视图')} data-testid="view-list">
-                    <IconLayoutList className="size-4" />
-                  </ToggleGroupItem>
-                </ToggleGroup>
-
-                <Can perm="sys:file:upload">
-                  <input {...picker.inputProps} data-testid="file-input" />
-                  {/* 上传中也不禁用：这是个队列，再选的文件排在后面 */}
-                  <Button size="sm" data-testid="upload-file" onClick={picker.open}>
-                    <IconUpload className="size-4" />
-                    {uploader.busy ? t('上传中…') : t('上传文件')}
-                  </Button>
-                </Can>
-              </div>
-            </div>
-
-            {actionError && (
-              <Alert tone="danger" data-testid="file-error">
-                {actionError}
-              </Alert>
-            )}
-
-            {/* 内容区。后台取数时整块降透明，但**不换成骨架** ——
-                换掉会让工具栏和分页条在数据回来时凭空跳一下。
-                整块是拖拽投放区：文件拖进来直接进上传队列 */}
-            <Dropzone
-              onFiles={uploader.add}
-              disabled={!canUpload}
-              className="flex min-h-0 flex-1 flex-col"
-              testId="file-dropzone"
-            >
-            <div
-              className={cn(
-                'flex-1',
-                // 真正滚的那一层。overflow-x-hidden 不能省 —— 只写 y 的话
-                // 另一轴的 visible 会计算成 auto，白得一条横向滚动条
-                'content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden',
-                isFetching && !isPending && 'opacity-60 transition-opacity'
+                  </Can>
+                  <Separator orientation="vertical" className="h-6" />
+                </>
               )}
-              aria-busy={isFetching}
-              data-testid="file-content"
-              data-fetching={isFetching}
-            >
-              {isPending ? (
-                <GridSkeleton view={view} />
-              ) : list.error ? (
-                /* 🔴 排在空态前面 —— 否则接口挂了会显示成「还没有文件」（硬纪律 9） */
-                <QueryError error={list.error} onRetry={list.onRetry} testId="file-error" />
-              ) : files.length === 0 ? (
-                <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16">
-                  <p className="text-sm text-muted-foreground">
-                    {hasFilter ? t('没有匹配的文件') : t('还没有文件')}
-                  </p>
-                  {hasFilter && (
-                    <ResetButton
-                      variant="outline"
-                      testId="empty-clear-filter"
-                      label={t('清除筛选')}
-                      onClick={clearFilters}
-                    />
-                  )}
-                </div>
-              ) : view === 'grid' ? (
-                <FileGrid files={files} selected={selected} onToggle={toggle} actions={actions} />
-              ) : (
-                <FileList files={files} selected={selected} onToggle={toggle} actions={actions} />
-              )}
-            </div>
-            </Dropzone>
 
-            {/* 分页条复用 DataTable 的那一个，外观与全站一致 */}
-            <DataTablePagination
-              pageIndex={page - 1}
-              pageCount={totalPages}
-              pageSize={size}
-              selectedCount={selectedIds.length}
-              totalCount={total}
-              pageSizeOptions={[24, 48, 96]}
-              onPageChange={(i) => patch({ page: i === 0 ? undefined : i + 1 })}
-              onPageSizeChange={(s) => patch({ size: s, page: undefined })}
-            />
+              <RefreshButton busy={isFetching && !isPending} onClick={list.onRetry} />
+              <ToggleGroup
+                value={[view]}
+                onValueChange={(v) => {
+                  const next = (v as string[])[0]
+                  // ToggleGroup 允许全部取消 —— 那时保持当前视图，
+                  // 不然会渲染出一个「既不是宫格也不是列表」的空白区
+                  if (next === 'grid' || next === 'list') patch({ view: next })
+                }}
+                className="shrink-0"
+              >
+                <ToggleGroupItem value="grid" aria-label={t('宫格视图')} data-testid="view-grid">
+                  <IconLayoutGrid className="size-4" />
+                </ToggleGroupItem>
+                <ToggleGroupItem value="list" aria-label={t('列表视图')} data-testid="view-list">
+                  <IconLayoutList className="size-4" />
+                </ToggleGroupItem>
+              </ToggleGroup>
+
+              <Can perm="sys:file:upload">
+                <input {...picker.inputProps} data-testid="file-input" />
+                {/* 上传中也不禁用：这是个队列，再选的文件排在后面 */}
+                <Button size="sm" data-testid="upload-file" onClick={picker.open}>
+                  <IconUpload className="size-4" />
+                  {uploader.busy ? t('上传中…') : t('上传文件')}
+                </Button>
+              </Can>
+            </div>
           </div>
+
+          {actionError && (
+            <Alert tone="danger" data-testid="file-error">
+              {actionError}
+            </Alert>
           )}
+
+          {/* 内容区。后台取数时整块降透明，但**不换成骨架** ——
+              换掉会让工具栏和分页条在数据回来时凭空跳一下。
+              整块是拖拽投放区：文件拖进来直接进上传队列 */}
+          <Dropzone
+            onFiles={uploader.add}
+            disabled={!canUpload}
+            className="flex min-h-0 flex-1 flex-col"
+            testId="file-dropzone"
+          >
+          <div
+            className={cn(
+              'flex-1',
+              // 真正滚的那一层。overflow-x-hidden 不能省 —— 只写 y 的话
+              // 另一轴的 visible 会计算成 auto，白得一条横向滚动条
+              'content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden',
+              isFetching && !isPending && 'opacity-60 transition-opacity'
+            )}
+            aria-busy={isFetching}
+            data-testid="file-content"
+            data-fetching={isFetching}
+          >
+            {isPending ? (
+              <GridSkeleton view={view} />
+            ) : list.error ? (
+              /* 🔴 排在空态前面 —— 否则接口挂了会显示成「还没有文件」（硬纪律 9） */
+              <QueryError error={list.error} onRetry={list.onRetry} testId="file-error" />
+            ) : files.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16">
+                <p className="text-sm text-muted-foreground">
+                  {hasFilter ? t('没有匹配的文件') : t('还没有文件')}
+                </p>
+                {hasFilter && (
+                  <ResetButton
+                    variant="outline"
+                    testId="empty-clear-filter"
+                    label={t('清除筛选')}
+                    onClick={clearFilters}
+                  />
+                )}
+              </div>
+            ) : view === 'grid' ? (
+              <FileGrid files={files} selected={selected} onToggle={toggle} actions={actions} />
+            ) : (
+              <FileList files={files} selected={selected} onToggle={toggle} actions={actions} />
+            )}
+          </div>
+          </Dropzone>
+
+          {/* 分页条复用 DataTable 的那一个，外观与全站一致 */}
+          <DataTablePagination
+            pageIndex={page - 1}
+            pageCount={totalPages}
+            pageSize={size}
+            selectedCount={selectedIds.length}
+            totalCount={total}
+            pageSizeOptions={[24, 48, 96]}
+            onPageChange={(i) => patch({ page: i === 0 ? undefined : i + 1 })}
+            onPageSizeChange={(s) => patch({ size: s, page: undefined })}
+          />
         </div>
+        )}
       </div>
 
       <FilePreviewDialog
@@ -439,7 +436,7 @@ export function FilePage({
           }
         }}
       />
-    </div>
+    </PageShell>
   )
 }
 
@@ -454,7 +451,7 @@ function GridSkeleton({ view }: { view: FileView }) {
     )
   }
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
+    <div className="grid grid-cols-2 gap-(--app-block-gap) sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
       {Array.from({ length: 16 }).map((_, i) => (
         <Skeleton key={i} className="h-[136px] w-full rounded-lg" />
       ))}

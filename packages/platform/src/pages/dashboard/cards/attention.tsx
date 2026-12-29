@@ -82,15 +82,15 @@ function AttentionRow({ item }: { item: AttentionItem }) {
   )
 
   return (
-    <li className="flex items-start gap-3.5 px-5 py-4" data-testid={`dash-attention-${item.kind}`} data-level={item.level}>
-      <span className={cn('grid size-[34px] shrink-0 place-items-center rounded-[9px]', ICON_TONE[item.level])} aria-hidden>
+    <li className="flex items-start gap-3.5 px-4 py-4" data-testid={`dash-attention-${item.kind}`} data-level={item.level}>
+      <span className={cn('grid size-[34px] shrink-0 place-items-center rounded-md', ICON_TONE[item.level])} aria-hidden>
         <Icon className="size-[18px]" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-bold">{view.title}</span>
           {item.level === 'critical' && (
-            <span className="rounded-[5px] bg-red-100 px-1.5 py-px text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+            <span className="rounded-sm bg-red-100 px-1.5 py-px text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
               {t('严重')}
             </span>
           )}

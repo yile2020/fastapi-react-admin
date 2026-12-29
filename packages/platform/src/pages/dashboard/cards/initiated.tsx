@@ -96,7 +96,7 @@ function InitiatedItem({ row, onOpen }: { row: InitiatedRow; onOpen: () => void 
   const canRemind = row.status === 'running' && !row.back && waited !== null && waited >= REMIND_AFTER
 
   return (
-    <li className="flex flex-col gap-3 px-5 py-4" data-testid={`dash-initiated-${row.id}`}>
+    <li className="flex flex-col gap-3 px-4 py-4" data-testid={`dash-initiated-${row.id}`}>
       <span className="flex items-center gap-2">
         <button
           type="button"

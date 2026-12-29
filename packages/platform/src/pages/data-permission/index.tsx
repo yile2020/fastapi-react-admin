@@ -100,7 +100,7 @@ export function DataPermissionPage({
         description={t("左边是数据范围（一捆规则的名字，角色绑的就是它），右边是这个范围下的具体条件。")}
       />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6 content-scroll:lg:min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) max-lg:overflow-x-clip lg:flex-row lg:gap-4 content-scroll:lg:min-h-0">
         {/* 与角色页同一个左栏件 */}
         <MasterList
           idPrefix="scope"
@@ -134,7 +134,7 @@ export function DataPermissionPage({
           }}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col gap-4 content-scroll:lg:min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) content-scroll:lg:min-h-0">
           {!selected ? (
             <EmptyDetail loading={isPending} onAdd={() => { setEditing(null); setSheetOpen(true) }} />
           ) : (
@@ -142,7 +142,7 @@ export function DataPermissionPage({
               <div className="flex shrink-0 flex-wrap items-start justify-between gap-3" data-testid="scope-detail">
                 <div className="flex flex-col gap-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-semibold" data-testid="scope-detail-name">{selected.name}</h2>
+                    <h2 className="wrap-anywhere text-base font-semibold" data-testid="scope-detail-name">{selected.name}</h2>
                     <StatusBadge value={selected.status} />
                   </span>
                   <span className="text-xs text-muted-foreground">

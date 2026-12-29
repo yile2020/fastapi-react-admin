@@ -76,7 +76,7 @@ export function PublishSettings({
   const { t } = useTranslation()
   const versions = useQuery(versionsQuery(id))
   return (
-    <section className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
       <h2 className="font-semibold">{t('发布设置')}</h2>
       <p>
         {t('手动发起')} · {t('定时触发、数据变化及外部事件暂未接入。')}
