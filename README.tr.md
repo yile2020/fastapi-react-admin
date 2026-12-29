@@ -214,6 +214,12 @@ Bir dizüstü bilgisayarda (WSL2) ölçülmüştür, bir üretim sunucusu kıyas
 
 [MIT](./LICENSE)
 
+## Sunucu sponsorları (belirli bir sıralama yoktur)
+
+| Sponsor | Sponsorluk kapsamı |
+| --- | --- |
+| [华纳云](https://www.hncloud.com) | Demo sitesinin sunucusu 华纳云 sponsorluğunda sağlanmaktadır |
+
 ## Teşekkürler
 
 Arka uç başlangıçta [fastapi-best-architecture](https://github.com/fastapi-practices/fastapi_best_architecture) (FBA) üzerine kurulmuştur — üç katmanlı yapısı, eklenti sistemi ve RBAC / veri kapsamı modeli FBA'nın tasarımından gelmektedir. Yazarına ve katkıda bulunanlarına teşekkürler 🙏 FBA da MIT lisanslıdır; orijinal telif hakkı bildirimi [`apps/api/LICENSE`](./apps/api/LICENSE) içinde korunmaktadır. Ayrıca [shadcn/ui](https://github.com/shadcn-ui/ui), [TanStack](https://github.com/TanStack), [Tiptap](https://github.com/ueberdosis/tiptap), [file-viewer](https://github.com/flyfish-dev/file-viewer) ve bunun üzerine kurulduğu diğer açık kaynaklı projelere de teşekkürler.
