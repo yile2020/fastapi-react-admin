@@ -10,7 +10,7 @@ import { GroupHeader } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
 import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
-import { WorkflowForm } from '@/components/workflow-form'
+import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
 import { go, goBack, toast } from '@/lib/nav'
@@ -33,10 +33,12 @@ import {
 import './index.css'
 
 export default function WorkflowDetailPage() {
+  const id = useRouter().params.id ?? ''
+  const me = useMe()
   const { t } = useTranslation()
   return (
     <Screen title={t('审批详情')}>
-      <Loader />
+      <Loader key={`${me?.id}:${id}`} />
     </Screen>
   )
 }
@@ -69,7 +71,8 @@ function Loader() {
       onRetry={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} />
   ) : null
   if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeletons n={3} />
-  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle'} failure={failure}
+  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
+    retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)} failure={failure}
     context={{ me: me ? String(me.id) : null, refresh, deny }} />
 }
 
@@ -104,7 +107,7 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d, verified, failure, context }: { context: ActionContext; d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
+function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
@@ -128,7 +131,7 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
   const nodes = (resubmit && d.select_nodes) || []
   const lastPicks = () => Object.fromEntries((d.select_nodes ?? []).map((n) => [n.id, n.selected]))
   const [picks, setPicks] = useState<Record<string, string[]>>(lastPicks)
-  const [uploading, setUploading] = useState(0)
+  const { uploading, onUploading } = useUploads()
   const act = useAct(d, context)
   const alive = useRef(false)
   useLayoutEffect(() => {
@@ -137,6 +140,8 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
   }, [])
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
+  const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
+  const [generation, setGeneration] = useState(0)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -147,7 +152,7 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
   const editableHere = !!d.my_task_id && (custom ? buttons.some(isKnownAction) : !unsupported)
   const button = selection && !selection.expired && selection.task === d.my_task_id
     ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
-  const opinion = button ? opinions[button.id] ?? '' : ''
+  const opinion = button ? opinions['custom:' + button.id] ?? '' : ''
   const [taskOf, setTaskOf] = useState(d.my_task_id)
   const [previous, setPrevious] = useState(buttons)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
@@ -157,18 +162,22 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
     setPatch({})
     setErrors({})
     setOpinions({})
+    setOrdinary({})
+    setGeneration(generation + 1)
     setPicks(lastPicks())
     if (selection) select({ ...selection, expired: true })
-
-  } else if (buttons.length !== previous.length) setPrevious(buttons)
+  } else {
+    if (buttons.length !== previous.length) setPrevious(buttons)
+    const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
+    if (retained.length !== Object.keys(ordinary).length) setOrdinary(Object.fromEntries(retained))
+  }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef(d)
-  useLayoutEffect(() => { latest.current = d })
+  const latest = useRef({ d, generation })
+  useLayoutEffect(() => { latest.current = { d, generation } })
   function change(v: FormData, id: string) {
-    const now = latest.current
-    if (!alive.current || now.my_task_id !== d.my_task_id || now.field_perms[id] !== 'editable' ||
-      buttons.some(old => !now.business_actions?.some(b => b.id === old.id && isKnownAction(b)))) return
+    const now = latest.current.d
+    if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
     setPatch(p => editPatch(p, id, v[id], now.form_data))
     setErrors(old => {
       const next = { ...old }
@@ -178,6 +187,7 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
   }
 
   function report(fields: Record<string, string>) {
+    if (!alive.current || generation !== latest.current.generation) return
     select(null)
     setOpen(null)
     setErrors(fields)
@@ -200,7 +210,11 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
     select({ id: b.id, task: d.my_task_id })
   }
 
-  const ready = verified && !!button && !(button.validate && uploading > 0) &&
+  // 重验失败不能拿旧权限发新请求。唯一例外是原样重放结果不明的业务操作。
+  const retry = retryOnly && act.isError && uncertain(act.error) && selection &&
+    businessRequest(d, selection.task, selection.id, opinion, patch)
+  const sameRequest = retry && retry.ok && JSON.stringify(retry.body) === JSON.stringify(act.variables)
+  const ready = (verified || sameRequest) && !!button && !(button.validate && uploading > 0) &&
     (button.opinion !== 'required' || !!opinion.trim())
   async function submitBusiness() {
     if (!selection || !ready || lock.current) return
@@ -219,7 +233,8 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
       goBack()
     } catch (error) {
       if (!alive.current) return
-      const fields = fieldErrors(error)
+      if (generation !== latest.current.generation && uncertain(error)) return
+      const fields = generation === latest.current.generation && fieldErrors(error)
       if (fields) return report(fields)
       setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
     } finally {
@@ -284,7 +299,7 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
             onChange={change}
             errors={errors}
             uploading={uploading > 0}
-            onUploading={(n) => setUploading((x) => x + n)}
+            onUploading={onUploading}
           />
         ) : (
           <FormFields
@@ -348,7 +363,7 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
             {button.opinion !== 'none' && (
               <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
                 <Textarea id='wf-opinion' className='textarea' fixed maxlength={512} value={opinion}
-                  onInput={e => { const v = e.detail.value; setOpinions(old => ({ ...old, [button.id]: v })) }} />
+                  onInput={e => { const v = e.detail.value; setOpinions(old => ({ ...old, ['custom:' + button.id]: v })) }} />
               </Field>
             )}
           </>}
@@ -360,7 +375,8 @@ function Detail({ d, verified, failure, context }: { context: ActionContext; d: 
         </Sheet>
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
-      {open && open !== 'more' && <ActionSheet act={act} report={report} verified={verified} alive={alive} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} />}
+      {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
+          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} />}
     </>
   )
 }
@@ -408,6 +424,7 @@ function MoreSheet({ buttons, choose, uploading, verified, caps, onClose, onPick
 }
 
 function ActionSheet({
+  opinion, setOpinion,
   act,
   verified,
   alive,
@@ -419,6 +436,8 @@ function ActionSheet({
   formBody,
   onClose,
 }: {
+  opinion: string
+  setOpinion: (v: string) => void
   act: ReturnType<typeof useAct>
   verified: boolean
   alive: { current: boolean }
@@ -437,7 +456,7 @@ function ActionSheet({
   const need = NEED[action]
   const pending = d.tasks.filter((x) => x.status === 'pending')
 
-  const [opinion, setOpinion] = useState('')
+  const [expired, setExpired] = useState(false)
   const [users, setUsers] = useState<Picked[]>([])
   const [picking, setPicking] = useState(false)
   const [node, setNode] = useState(d.send_back_targets.at(-1)?.node_id)
@@ -447,11 +466,12 @@ function ActionSheet({
   const [error, setError] = useState<string | null>(null)
 
   const agrees = action === 'approve' || (action === 'add_sign' && sign === 'after')
-  const stale = original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
     !(agrees && uploading) &&
-    (need.opinion !== 'required' || opinion.trim() !== '') && (!need.users || users.length > 0) && (!need.node || !!node) && (!need.task || !!task)
+    (need.opinion !== 'required' || opinion.trim() !== '') && (!need.users || users.length > 0) && (!need.node || !!node) && (!need.task || pending.some(x => x.id === task))
 
   const submit = async () => {
     if (!ok || lock.current || act.isPending) return
@@ -467,6 +487,7 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
+      setOpinion('')
       toast(resubmit ? t('已重新提交') : t(DONE_TEXT[action]))
       onClose()
       if (LEAVE_AFTER.includes(action)) goBack()

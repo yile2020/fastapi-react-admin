@@ -68,3 +68,13 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+
+.wf-bar > .btn,
+.wf-primary-name {
+  min-width: 0;
+}
+.sheet-title,
+.sheet-hint,
+.choice .item {
+  word-break: break-all;
+}

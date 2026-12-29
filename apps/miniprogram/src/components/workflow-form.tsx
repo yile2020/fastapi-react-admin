@@ -24,6 +24,19 @@ function useLatest<T>(v: T) {
   return ref
 }
 
+/** 在打开选择器之前同步占用，连点和页面重挂都不能再开一次。 */
+export function useUploads() {
+  const [uploading, setUploading] = useState(0)
+  const busy = useRef(false)
+  function onUploading(delta: 1 | -1) {
+    if (delta === 1 && busy.current) return false
+    busy.current = delta === 1
+    setUploading(busy.current ? 1 : 0)
+    return true
+  }
+  return { uploading, onUploading }
+}
+
 /**
  * 审批表单（可填）。发起、审批时填写、被退回后修改三处共用，口径照移动端 `workflow-form.tsx`。
  * 值的形状和后端 `engine/form.py` 一致：日期 `YYYY-MM-DD`、区间 `[开始, 结束]`、金额是字符串、人员 / 部门是 ID 字符串。
@@ -49,7 +62,7 @@ export function WorkflowForm({
   files?: Files
   /** 附件开始传 +1、传完 -1。传完之前提交会漏掉附件 */
   uploading: boolean
-  onUploading: (delta: 1 | -1) => void
+  onUploading: (delta: 1 | -1) => boolean
 }) {
   const { t } = useTranslation()
   // 🔴 用最新的值合并，不用闭包里的 `value`：附件传完才回调，用旧值会把上传期间打的字整个盖回去
@@ -105,7 +118,7 @@ type InputProps = {
   onChange: (v: unknown) => void
   files: Files
   uploading: boolean
-  onUploading: (delta: 1 | -1) => void
+  onUploading: (delta: 1 | -1) => boolean
 }
 
 function FieldInput({ id, field: f, value, onChange, files, uploading, onUploading }: InputProps) {
@@ -545,7 +558,7 @@ function AttachmentInput({
   onChange: (v: unknown) => void
   files: Files
   uploading: boolean
-  onUploading: (delta: 1 | -1) => void
+  onUploading: (delta: 1 | -1) => boolean
 }) {
   const { t } = useTranslation()
   const [names, setNames] = useState<Record<string, string>>({})
@@ -561,8 +574,7 @@ function AttachmentInput({
   }
 
   const add = async () => {
-    if (busy) return
-    onUploading(1)
+    if (busy || !onUploading(1)) return
     try {
       await choose()
     } finally {

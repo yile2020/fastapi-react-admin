@@ -94,16 +94,19 @@ const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'ad
 const PRIMARY: Action[] = ['approve', 'reject']
 
 export default function WorkflowDetailScreen() {
-  const { t } = useTranslation()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { user } = useSession()
+  return <Loader key={`${user?.id}:${id}`} id={id} me={user ? String(user.id) : null} />
+}
+
+function Loader({ id, me }: { id: string; me: string | null }) {
+  const { t } = useTranslation()
   const visible = useIsFocused()
-  const q = useInstance(id, visible, user ? String(user.id) : '')
+  const q = useInstance(id, visible, me ?? '')
   const markRead = useMarkRead()
   const [refreshing, setRefreshing] = React.useState(false)
 
   const d = q.data
-  const me = user ? String(user.id) : null
 
   // 打开即已读：办理人记「看过了」（进度里「审批中 · 已读」）；抄送人记抄送已读（角标跟着减）。接口都只记第一次
   const markedFor = React.useRef<string | null>(null)
@@ -158,7 +161,8 @@ export default function WorkflowDetailScreen() {
       d={d}
       context={{ me, refresh, deny }}
       me={me}
-      verified={q.isEnabled && q.fetchStatus === 'idle'}
+      verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
+      retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)}
       failure={failure}
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -168,6 +172,7 @@ export default function WorkflowDetailScreen() {
 
 function Detail({
   context,
+  retryOnly,
   failure,
   verified,
   d,
@@ -176,6 +181,7 @@ function Detail({
   onRefresh,
 }: {
   context: ActionContext
+  retryOnly: boolean
   failure: React.ReactElement | null
   verified: boolean
   d: InstanceDetail
@@ -215,6 +221,8 @@ function Detail({
   }, [])
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
+  const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
+  const [generation, setGeneration] = useState(0)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -225,7 +233,7 @@ function Detail({
   const editableHere = !!d.my_task_id && (custom ? buttons.some(isKnownAction) : !unsupported)
   const button = selection && !selection.expired && selection.task === d.my_task_id
     ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
-  const opinion = button ? opinions[button.id] ?? '' : ''
+  const opinion = button ? opinions['custom:' + button.id] ?? '' : ''
   const [taskOf, setTaskOf] = useState(d.my_task_id)
   const [previous, setPrevious] = useState(buttons)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
@@ -235,18 +243,23 @@ function Detail({
     setPatch({})
     setErrors({})
     setOpinions({})
+    setOrdinary({})
+    setGeneration(generation + 1)
     setPicks(initialPicks())
     if (selection) select({ ...selection, expired: true })
     setPicking(null)
-  } else if (buttons.length !== previous.length) setPrevious(buttons)
+  } else {
+    if (buttons.length !== previous.length) setPrevious(buttons)
+    const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
+    if (retained.length !== Object.keys(ordinary).length) setOrdinary(Object.fromEntries(retained))
+  }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef(d)
-  useLayoutEffect(() => { latest.current = d })
+  const latest = useRef({ d, generation })
+  useLayoutEffect(() => { latest.current = { d, generation } })
   function change(v: FormData, id: string) {
-    const now = latest.current
-    if (!alive.current || now.my_task_id !== d.my_task_id || now.field_perms[id] !== 'editable' ||
-      buttons.some(old => !now.business_actions?.some(b => b.id === old.id && isKnownAction(b)))) return
+    const now = latest.current.d
+    if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
     setPatch(p => editPatch(p, id, v[id], now.form_data))
     setErrors(old => {
       const next = { ...old }
@@ -256,6 +269,7 @@ function Detail({
   }
 
   function report(fields: Record<string, string>) {
+    if (!alive.current || generation !== latest.current.generation) return
     select(null)
     setSheet(null)
     setErrors(fields)
@@ -278,7 +292,11 @@ function Detail({
     select({ id: b.id, task: d.my_task_id })
   }
 
-  const ready = verified && !!button && !(button.validate && uploads.uploading > 0) &&
+  // 重验失败不能拿旧权限发新请求。唯一例外是原样重放结果不明的业务操作。
+  const retry = retryOnly && act.isError && uncertain(act.error) && selection &&
+    businessRequest(d, selection.task, selection.id, opinion, patch)
+  const sameRequest = retry && retry.ok && JSON.stringify(retry.body) === JSON.stringify(act.variables)
+  const ready = (verified || sameRequest) && !!button && !(button.validate && uploads.uploading > 0) &&
     (button.opinion !== 'required' || !!opinion.trim())
   async function submitBusiness() {
     if (!selection || !ready || lock.current) return
@@ -297,7 +315,8 @@ function Detail({
       if (router.canGoBack()) router.back()
     } catch (error) {
       if (!alive.current) return
-      const fields = fieldErrors(error)
+      if (generation !== latest.current.generation && uncertain(error)) return
+      const fields = generation === latest.current.generation && fieldErrors(error)
       if (fields) return report(fields)
       setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
     } finally {
@@ -417,7 +436,7 @@ function Detail({
               variant={group.primary.style === 'danger' ? 'destructive' : 'default'}
               disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploads.uploading > 0)}
               onPress={() => choose(group.primary)}>
-              <Text numberOfLines={2} className="text-center font-semibold">{group.primary.name}</Text>
+              <Text numberOfLines={2} className="shrink text-center font-semibold">{group.primary.name}</Text>
             </Button>
           )}
           {primary.map((c) => (
@@ -464,7 +483,7 @@ function Detail({
               {button.opinion !== 'none' && <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
                 <Input multiline maxLength={512} testID="wf-action-opinion" value={opinion}
                   className="bg-background h-auto min-h-[88px] rounded-xl px-4 py-3"
-                  onChangeText={v => setOpinions(old => ({ ...old, [button.id]: v }))} />
+                  onChangeText={v => setOpinions(old => ({ ...old, ['custom:' + button.id]: v }))} />
               </Field>}
             </>}
             {!!reason && <Text className="text-destructive" testID="wf-action-error">{reason}</Text>}
@@ -490,6 +509,7 @@ function Detail({
         <ActionSheet
           key={sheet}
           act={act} verified={verified} alive={alive} report={report}
+          opinion={ordinary[sheet] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [sheet]: v }))}
           action={sheet}
           uploading={uploads.uploading > 0}
           detail={d}
@@ -626,6 +646,7 @@ function MoreSheet({
 
 /** 一个动作的面板：按 `NEED` 收意见 / 选人 / 选退回节点 / 选加签位置，然后提交 */
 function ActionSheet({
+  opinion, setOpinion,
   act,
   verified,
   alive,
@@ -640,6 +661,8 @@ function ActionSheet({
   onClose,
   onDone,
 }: {
+  opinion: string
+  setOpinion: (v: string) => void
   act: ReturnType<typeof useAct>
   verified: boolean
   alive: { current: boolean }
@@ -660,7 +683,7 @@ function ActionSheet({
   const need = NEED[action]
   const pendingTasks = d.tasks.filter((x) => x.status === 'pending')
 
-  const [opinion, setOpinion] = React.useState('')
+  const [expired, setExpired] = useState(false)
   const [users, setUsers] = React.useState<{ id: string; name: string }[]>([])
   const [picking, setPicking] = React.useState(false)
   // 默认选最近的那一步（列表最后一个）；改办理人只有一条待办时直接选上（同 web）
@@ -670,14 +693,15 @@ function ActionSheet({
   const [signMode, setSignMode] = React.useState<'before' | 'after'>('before')
   const [error, setError] = React.useState<string | null>(null)
 
-  const stale = original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
     !(uploading && (action === 'approve' || (action === 'add_sign' && signMode === 'after'))) &&
     (need.opinion !== 'required' || opinion.trim().length > 0) &&
     (!need.users || users.length > 0) &&
     (!need.node || !!node) &&
-    (!need.task || !!task)
+    (!need.task || pendingTasks.some(x => x.id === task))
 
   // 转交 / 改办理人 / 加签不能给发起人，也不能给这一步已经有份的人（服务端同样会拒）
   const exclude =
@@ -719,10 +743,11 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
+      setOpinion('')
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {
-      // 409「已被他人处理」之类：留在面板里显示原因，详情已经在 `onSettled` 里重取了
+      // 409「已被他人处理」之类：留在面板里显示原因，详情已经由发送器重取了
       const fields = fieldErrors(e)
       if (fields) return report(fields)
       setError(e instanceof ApiError || e instanceof Error ? e.message : t('操作失败，请稍后重试'))

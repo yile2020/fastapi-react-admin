@@ -540,6 +540,10 @@ async function customCase({ buttons = [cancel, finish], message = false } = {}) 
     await mp.tap('wf-' + api.ids.workflow)
   }
   await mp.at('workflow-detail')
+  if (!buttons) {
+    await until('普通审批', () => mp.has('wf-approve'))
+    return { api, mp, state }
+  }
   await until('主操作', () => mp.has('wf-custom-finish'))
   assert.ok(!mp.has('wf-approve') && !mp.has('wf-reject'))
   const input = (id, value) => mp.fire('input-' + id, 'input', { value })
@@ -681,4 +685,81 @@ test('业务办理：未知去向只提示更新，禁用业务按钮且不冒�
   assert.match(mp.classes('wf-custom-finish'), /btn-disabled/)
   mp.fire('wf-custom-finish', 'tap')
   assert.ok(!mp.has('sheet') && state.attempts.length === 0)
+})
+
+test('业务办理：后台重验失败不能照旧权限提交', async () => {
+  const { mp, state, open, hide } = await customCase()
+  await open()
+  await hide()
+  state.readFailure = 503
+  mp.show()
+  await mp.see('审批单打不开')
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  mp.fire('wf-submit', 'tap')
+  assert.equal(state.attempts.length, 0)
+})
+
+test('业务办理：409 后重取失败不能提交', async () => {
+  const { mp, state, open } = await customCase()
+  await open()
+  state.fail = 409
+  state.readFailure = 503
+  await mp.tap('wf-submit')
+  await mp.see('服务端拒绝409')
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  assert.equal(state.attempts.length, 1)
+})
+
+test('业务办理：结果不明且重验失败时修改意见不能用旧权限发送新请求', async () => {
+  const { mp, state, open } = await customCase()
+  await open()
+  state.fail = state.readFailure = 503
+  await mp.tap('wf-submit')
+  await mp.see('未收到办理结果')
+  mp.fire('wf-opinion', 'input', { value: '新意见' })
+  await until('不同请求禁用', () => mp.classes('wf-submit').includes('btn-disabled'))
+  mp.fire('wf-submit', 'tap')
+  assert.equal(state.attempts.length, 1)
+})
+
+test('业务办理：未知的次要按钮不阻断其他操作的编辑，连点只上传一次', async () => {
+  const { api, mp, state, open } = await customCase({ buttons: [finish, { ...cancel, target: 'future' }] })
+  state.upload = Promise.withResolvers()
+  await mp.tap('file-add-proof')
+  mp.fire('file-add-proof', 'tap')
+  await until('开始上传', () => api.uploads.length > 0)
+  state.upload.resolve()
+  await open()
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(api.uploads.length, 1)
+  assert.equal(api.acts[0].form.note, '本次编辑')
+  assert.equal(api.acts[0].form.proof.length, 1)
+})
+
+test('普通审批：400 后修改字段再开面板保留意见，换任务清除旧意见', async () => {
+  const { api, mp, state } = await customCase({ buttons: null })
+  mp.fire('input-note', 'input', { value: '初稿' })
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  mp.fire('wf-opinion', 'input', { value: '仅限原任务' })
+  state.fail = 400
+  await mp.tap('wf-submit')
+  await mp.see('备注格式不符')
+  mp.fire('input-note', 'input', { value: '修订' })
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await until('再次拒绝', () => state.attempts.length === 2 && !mp.has('sheet'))
+  assert.equal(state.attempts[1].opinion, '仅限原任务')
+  api.workflow.task = '10'
+  mp.hide()
+  await until('隐藏', () => !mp.has('input-note'))
+  mp.show()
+  await until('新任务', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '新内容' })
+  state.fail = 0
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(api.acts[0].opinion, undefined)
 })
