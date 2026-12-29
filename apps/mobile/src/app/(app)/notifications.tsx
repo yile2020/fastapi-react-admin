@@ -1,3 +1,4 @@
+import { workflowIdOf } from '@admin/api'
 import { Stack, useRouter } from 'expo-router'
 import { BellIcon, ChevronRightIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query'
@@ -110,7 +111,7 @@ export default function NotificationsScreen() {
   }
 
   /**
-   * 点一行：标已读（和原来一样）；公告来的那一行再推到公告详情。
+   * 点一行：标已读（和原来一样）；审批消息按单号进详情。
    *
    * ⚠️ 其余分类的 `link` 是 **web 的路由**（`/profile`、`/task/...`），移动端没有对应页面，
    * 仍然只标已读不跳。认公告靠 `source`（`notice:<id>`），**不靠解析 `link`** ——
@@ -128,6 +129,8 @@ export default function NotificationsScreen() {
       return
     }
     void markRead(n)
+    const id = workflowIdOf(n.link)
+    if (id) router.push({ pathname: '/workflow/[id]', params: { id } })
   }
 
   const markAll = useMutation({
@@ -357,7 +360,7 @@ function NotifRow({
           {n.content}
         </Text>
       </View>
-      {opensNotice ? <Chevron icon={ChevronRightIcon} /> : null}
+      {opensNotice || workflowIdOf(n.link) ? <Chevron icon={ChevronRightIcon} /> : null}
     </ListItem>
   )
 }

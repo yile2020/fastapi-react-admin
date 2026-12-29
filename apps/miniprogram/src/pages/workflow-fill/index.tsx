@@ -23,7 +23,7 @@ import { GroupHeader, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { Avatar, Btn, ErrorBlock, Icon, Skeletons, Spinner } from '@/components/ui'
 import { type Files, PickNodes, Track } from '@/components/workflow'
-import { WorkflowForm } from '@/components/workflow-form'
+import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { errorText } from '@/lib/api'
 import { useDebounced } from '@/lib/debounce'
 import { replace, toast } from '@/lib/nav'
@@ -113,7 +113,8 @@ function Filler({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [urgent, setUrgent] = useState(false)
   const [showRestored, setShowRestored] = useState(!!restored && Object.keys(form).length > 0)
-  const [uploading, setUploading] = useState(0)
+  const uploads = useUploads()
+  const { uploading } = uploads
   const [busy, setBusy] = useState(false)
   // 一次填写一个幂等键：重试、双击不会建出两张单
   const [key] = useState(newKey)
@@ -255,7 +256,7 @@ function Filler({
           perms={perms}
           errors={errors}
           files={files}
-          onUploading={(d) => setUploading((n) => n + d)}
+          uploads={uploads}
         />
 
         <PickNodes

@@ -43,7 +43,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "用于从相册选择头像",
+          "photosPermission": "用于从相册选择头像和审批图片",
           "cameraPermission": false,
           "microphonePermission": false
         }

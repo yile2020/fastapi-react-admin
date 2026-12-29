@@ -59,6 +59,7 @@ export function createFakeApi() {
   let loseReply = false
   const done = new Set()
   const pending = () => done.size === 0
+  const workflow = { task: '9', buttons: undefined, records: [], notifyRead: false }
   const detail = () => ({
     instance,
     form_schema: { fields: [{ id: 'days', type: 'number', label: '天数' }, { id: 'note', type: 'text', label: '备注', required: true }] },
@@ -66,9 +67,10 @@ export function createFakeApi() {
     field_perms: { days: 'editable', note: 'editable' },
     model: { version: 1, root: { id: 'start', type: 'start', name: '发起' } },
     tasks: [{ id: '9', node_id: 'n1', node_name: '主管审批', assignee_id: '1', assignee_name: '管理员', status: 'pending', arrived_time: '2026-12-01T00:00:00Z' }],
-    records: [], ccs: [], files: {}, waiting: [], forecast: [], send_back_targets: [],
+    records: workflow.records, ccs: [], files: {}, waiting: [], forecast: [], send_back_targets: [],
     capabilities: [{ action: 'approve', enabled: true, reason: null }, { action: 'reject', enabled: true, reason: null }],
-    my_task_id: '9',
+    my_task_id: workflow.task,
+    ...(workflow.buttons && { business_actions: workflow.buttons, capabilities: [] }),
   })
 
   /** 不用登录就能调的 */
@@ -93,6 +95,11 @@ export function createFakeApi() {
   const guarded = {
     'GET /api/v1/sys/users/me': () => ({ data: user }),
     'GET /api/v1/auth/codes': () => ({ data: [] }),
+    'GET /api/v1/sys/notifications': () => ({ data: page([{
+      id: '93', title: '审批催办', content: '请办理', category: 3, link: '/workflow/inbox?id=' + WF,
+      created_time: instance.created_time, read_time: workflow.notifyRead ? instance.created_time : null,
+    }]) }),
+    'PUT /api/v1/sys/notifications/93/read': () => { workflow.notifyRead = true; return {} },
     'GET /api/v1/sys/notifications/unread-count': () => ({ data: { total: notice.read ? 0 : 1, requires_ack_count: notice.read ? 0 : 1 } }),
     'GET /api/v1/sys/notices/feed/banner': () => ({ data: [] }),
     'GET /api/v1/sys/notices/feed': () => ({ data: page([notice]) }),
@@ -112,6 +119,11 @@ export function createFakeApi() {
       acts.push(body)
       // 和真后端一样：办过的键重放成功，新键来办已经办完的单是冲突
       if (!done.has(body.key) && !pending()) return { status: 409, code: 409, msg: '这条待办已经处理过了' }
+      if (body.action === 'custom' && !done.has(body.key)) {
+        workflow.records.push({ action: 'custom', actor_id: '1', task_id: body.task_id, detail: { action_id: body.action_id } })
+        workflow.task = null
+        workflow.buttons = []
+      }
       done.add(body.key)
       if (!loseReply) return {}
       loseReply = false
@@ -148,7 +160,7 @@ export function createFakeApi() {
   }
 
   return {
-    calls,
+    calls, workflow,
     acts,
     starts,
     uploads,

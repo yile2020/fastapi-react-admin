@@ -11,7 +11,8 @@ import { Badge, Chevron, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeleton
 import { api, errorText } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 import { confirmDialog, go, toast } from '@/lib/nav'
-import { keys, NOTIFICATION_CATEGORY, noticeIdOf, type Notification, useMarkRead, useUnread, workflowIdOf } from '@/lib/notices'
+import { keys, NOTIFICATION_CATEGORY, noticeIdOf, type Notification, useMarkRead, useUnread } from '@/lib/notices'
+import { workflowIdOf } from '@admin/api'
 import { nextPageParam, uniqueItems } from '@/lib/paging'
 import { useRefresh } from '@/lib/refresh'
 

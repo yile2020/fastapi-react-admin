@@ -96,3 +96,6 @@ export { createIdempotentSender } from './idempotent'
 // 发起审批的草稿：AI 标记的取舍 + 保存排队。App 和小程序共用
 export { draftSnapshot, keepUntouchedMarks, pendingMarks, restoreMarks, syncMarks } from './ai-marks'
 export { createSerialQueue, persistDraft, type DraftIO, type Persisted } from './draft-save'
+
+export * from './workflow-business'
+export * from './workflow-send'

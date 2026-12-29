@@ -32,7 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { Tile, Track, UserPicker } from '@/components/workflow'
-import { WorkflowForm } from '@/components/workflow-form'
+import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { useDebounced } from '@/lib/debounce'
 import { useSession } from '@/lib/session'
 import {
@@ -163,6 +163,7 @@ function Filler({
   // 和表单初值同一个口径：草稿里有、而且现在能填的字段（`editable`）—— 只读 / 已删的字段上的标记会永久拦着提交
   const [aiFilled, setAiFilledState] = React.useState<string[]>(() => restoreMarks(initialAiFilled, initial, editable))
   const [selected, setSelected] = React.useState<Record<string, string[]>>({})
+  const uploads = useUploads()
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const [urgent, setUrgent] = React.useState(false)
   const [restored, setRestored] = React.useState(!!restoredAt && !!initial && Object.keys(initial).length > 0)
@@ -257,6 +258,7 @@ function Filler({
   }
 
   async function submit() {
+    if (uploads.uploading) return
     // 🔴 AI 填的每一项都要人核对过才能提交（同 web）。手机上没有「没问题」按钮：去网页端点，或者在这里改过。
     // 要拦之前先和服务端对一次 —— 可能刚在网页端核对完
     let marks = marksRef.current
@@ -348,7 +350,7 @@ function Filler({
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        <WorkflowForm schema={schema} value={form} onChange={changeForm} perms={perms} errors={errors} files={initialFiles} />
+        <WorkflowForm {...uploads} schema={schema} value={form} onChange={changeForm} perms={perms} errors={errors} files={initialFiles} />
 
         {pickNodes.length > 0 ? (
           <>
@@ -419,7 +421,7 @@ function Filler({
                     : ''}
           </Text>
         </View>
-        <Button onPress={() => void submit()} disabled={start.isPending} testID="wf-start-submit">
+        <Button onPress={() => void submit()} disabled={start.isPending || uploads.uploading > 0} testID="wf-start-submit">
           {start.isPending ? <ActivityIndicator size="small" color="white" /> : null}
           <Text>{t('提交')}</Text>
         </Button>

@@ -1,7 +1,7 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
-import { ApiError, createIdempotentSender, type FormData, type FormField, type ProgressDetail } from '@admin/api'
+import { ApiError, createIdempotentSender, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormData, type FormField, type ProgressDetail } from '@admin/api'
 
 import { api } from '@/lib/api'
 import { nextPageParam } from '@/lib/paging'
@@ -47,7 +47,7 @@ export type InstanceDetail = Omit<ProgressDetail, 'tasks'> & {
   tasks: (ProgressDetail['tasks'][number] & { assignee_id: string })[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
-  business_actions?: { id: string; name: string }[]
+  business_actions?: BusinessAction[]
   business_status?: string | null
   my_task_id: string | null
   files: Record<string, { name: string }>
@@ -181,19 +181,30 @@ export type ActBody = {
 /** 幂等键，后端要 8–64 位。小程序没有 `crypto.randomUUID` */
 export const newKey = () => `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`
 
-export function useAct(id: string) {
+export type ActionContext = {
+  me: string | null
+  refresh: () => Promise<InstanceDetail>
+  deny: (error: ApiError) => void
+}
+
+export function useAct(d: InstanceDetail, context: ActionContext) {
   const qc = useQueryClient()
   const [send] = useState(() => createIdempotentSender(newKey))
   return useMutation({
-    mutationFn: (body: ActBody) =>
-      send(body, (key) =>
+    mutationFn: (body: ActBody | CustomRequest) =>
+      sendWorkflowAction(send, body, d.my_task_id, context, payload =>
         api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
-          params: { path: { pk: id } },
-          body: { ...body, resume: body.resume ?? false, key },
+          params: { path: { pk: d.instance.id } },
+          body: payload,
         }),
       ),
-    // 失败也要重取：多半是「已被他人处理」（409），界面要跟上真实状态
-    onSettled: () => qc.invalidateQueries({ queryKey: ALL }),
+    // 失败时发送器已单独重验本页，不能再拿旧闭包的详情判定结果。
+    // 改派或失权后，返回时仍挂载的列表和角标也要更新。详情只由发送器重取一次。
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: [...ALL, 'inbox'] })
+      void qc.invalidateQueries({ queryKey: [...ALL, 'counts'] })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ALL }),
   })
 }
 

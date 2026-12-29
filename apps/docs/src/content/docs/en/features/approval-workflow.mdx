@@ -76,8 +76,18 @@ Handling, data entry and confirmation use human tasks. Review steps can also use
 - Every action set needs a validated forward action. Advancing from the last step completes the workflow.
 - Return to the initiator or a previously completed human predecessor still on the current path. After a merge, targets inside individual branches are excluded. Resubmission runs the subsequent steps again.
 - Reject ends as rejected. Cancel ends as terminated. Turning off validation for a non-forward action discards that step's form edits.
-- Custom actions require any-one approval and exclude standard task actions, AI approval and automatic approval on timeout. Mobile and mini program clients direct users to the latest web app for these tasks.
+- Custom actions require any-one approval and exclude standard task actions, AI approval and automatic approval on timeout.
 - The detail response provides the user's `capabilities` and `business_actions`. The existing action endpoint accepts `action=custom`, `action_id`, the string `task_id`, an idempotency `key` and permitted comments and edits. The server resolves destinations and statuses from the instance snapshot.
+
+### Mobile tasks
+
+Design and publish the workflow on the web. In the app, WeChat Mini Program or H5, open a pending task or follow an approval notification. The detail page shows the primary action at the bottom and other available actions under **More actions**.
+
+For example, enter the purchase order number and choose **Complete purchase**. If a required field is missing, the page scrolls to it. Wait for uploads to finish before submitting changes. For image fields, the app lets you choose a file or a photo from your library.
+
+Check the destination and business status in the panel. Enter a comment if required, then confirm. Closing the panel keeps your edits while you stay on the same task. An action that skips validation discards your form edits when confirmed, even if a file is still uploading.
+
+If the connection drops, the client checks the latest activity. If the outcome is still unknown, retry with the same inputs. When the task changes or you lose access, the client clears your edits. Reopen the task list to see what you can handle.
 
 ## Processing order
 

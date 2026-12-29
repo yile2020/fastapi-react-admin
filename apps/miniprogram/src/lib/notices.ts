@@ -26,9 +26,6 @@ export const publishedAt = (n: { publish_time?: string | null; created_time: str
 /** 认公告靠 `source`（`notice:<id>`），不解析 `link`：那是给网页端的路由 */
 export const noticeIdOf = (source: string | null | undefined) => /^notice:(\d+)$/.exec(source ?? '')?.[1] ?? null
 
-/** 审批通知没有 `source`，单号在 `link` 里（后端 `runtime_service.detail_link`）。认不出来就只标已读 */
-export const workflowIdOf = (link: string | null | undefined) => /^\/workflow\/inbox\?id=(\d+)$/.exec(link ?? '')?.[1] ?? null
-
 export function useUnread() {
   const me = useMe()
   return useQuery({

@@ -1,5 +1,5 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, createIdempotentSender, type FormField, type FormData as FormValues } from '@admin/api'
+import { ApiError, createIdempotentSender, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormField, type FormData as FormValues } from '@admin/api'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { api } from '@/lib/api'
@@ -98,12 +98,13 @@ export type RecordRow = {
   task_id: string | null
   node_id: string | null
   action: string
+  actor_id: string | null
   actor_type: 'user' | 'system' | 'ai'
   actor_name: string | null
   node_name: string | null
   target_user_name: string | null
   opinion: string | null
-  detail: { to?: string; to_name?: string; mode?: 'before' | 'after' } | null
+  detail: { action_id?: string; to?: string; to_name?: string; mode?: 'before' | 'after' } | null
   created_time: string
 }
 
@@ -135,7 +136,7 @@ export type InstanceDetail = {
   records: RecordRow[]
   ccs: { user_id: string; user_name: string | null; read_time: string | null }[]
   capabilities: Capability[]
-  business_actions?: { id: string; name: string }[]
+  business_actions?: BusinessAction[]
   business_status?: string | null
   my_task_id: string | null
   files: Record<string, FileMeta>
@@ -192,7 +193,7 @@ export function isWorkflowMissing(error: unknown): boolean {
 }
 
 /**
- * 没装插件时不重试（默认会再打两次必然的 404，入口要晚好几秒才藏掉）；其余照默认规则。
+ * 审批查询遇到 404 不重试，入口和详情各自处理错误，其余照默认规则。
  * ⚠️ 参数写 `Error` 不写 `unknown`：query 的错误类型是从这里反推的，写成 `unknown` 之后
  * 所有 `.error.message` 都编译不过
  */
@@ -242,6 +243,8 @@ export function useInstance(id: string, enabled = true, viewer?: string) {
   return useQuery({
     queryKey,
     enabled: active,
+    // 详情的 404 表示单据不可见。立即交给页面清空旧编辑，避免重试期间恢复权限又带回旧内容。
+    retry: retryUnlessMissing,
     // 离开时才过期，避免列表刚显示时把将要卸载的详情也顺带刷新。
     ...(viewer !== undefined && { staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false }),
     queryFn: async ({ signal }) =>
@@ -325,20 +328,30 @@ export type ActBody = {
   selected?: Record<string, string[]>
 }
 
-export function useAct(instanceId: string) {
+export type ActionContext = {
+  me: string | null
+  refresh: () => Promise<InstanceDetail>
+  deny: (error: ApiError) => void
+}
+
+export function useAct(d: InstanceDetail, context: ActionContext) {
   const qc = useQueryClient()
   const [send] = useState(() => createIdempotentSender(idempotencyKey))
   return useMutation({
-    mutationFn: (body: ActBody) =>
-      send(body, (key) =>
+    mutationFn: (body: ActBody | CustomRequest) =>
+      sendWorkflowAction(send, body, d.my_task_id, context, payload =>
         api.POST('/api/v1/sys/workflow/instances/{pk}/actions', {
-          params: { path: { pk: instanceId } },
-          // `resume` 在生成的类型里是必填（后端默认 False，OpenAPI 把带默认值的字段标成了 required）
-          body: { ...body, resume: body.resume ?? false, key },
+          params: { path: { pk: d.instance.id } },
+          body: payload,
         }),
       ),
-    // 🔴 成功和失败都要重取：失败多半是「已被他人处理」（409），界面要跟上真实状态（同 web）
-    onSettled: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),
+    // 失败时发送器已单独重验本页，不能再拿旧闭包的详情判定结果。
+    // 改派或失权后，返回时仍挂载的列表和角标也要更新。详情只由发送器重取一次。
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: [...workflowKeys.all, 'inbox'] })
+      void qc.invalidateQueries({ queryKey: [...workflowKeys.all, 'counts'] })
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),
   })
 }
 
