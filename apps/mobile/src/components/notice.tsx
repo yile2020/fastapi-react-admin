@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { AttachmentList } from '@/components/attachment-list'
-import { GroupHeader } from '@/components/grouped'
+import { GroupHeader } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,9 +26,7 @@ export function NoticeLevelBadge({ level }: { level: number }) {
   const label = NOTICE_LEVEL_LABEL[level]
   if (!label) return null
   return (
-    <Badge variant={level >= 2 ? 'destructive' : 'secondary'} className="px-1.5 py-0">
-      <Text className="text-[11px]">{t(label)}</Text>
-    </Badge>
+    <Tag tone={level >= 2 ? 'danger' : 'neutral'}>{t(label)}</Tag>
   )
 }
 
@@ -36,9 +34,9 @@ export function NoticeLevelBadge({ level }: { level: number }) {
 export function PinnedMark() {
   const { t } = useTranslation()
   return (
-    <View className="flex-row items-center gap-0.5">
+    <View className="flex-row items-center gap-ui-xs">
       <Icon as={PinIcon} className="text-muted-foreground size-3" />
-      <Text className="text-muted-foreground text-[11px]">{t('置顶')}</Text>
+      <Text className="text-muted-foreground text-ui-caption">{t('置顶')}</Text>
     </View>
   )
 }
@@ -52,12 +50,12 @@ export function AttachmentCount({ count }: { count: number | null | undefined })
   if (!count || count <= 0) return null
   return (
     <View
-      className="flex-row items-center gap-0.5"
+      className="flex-row items-center gap-ui-xs"
       accessibilityLabel={t('{{n}} 个附件', { n: count })}
       testID="attachment-count"
     >
       <Icon as={PaperclipIcon} className="text-muted-foreground size-3" />
-      <Text className="text-muted-foreground font-mono text-[11px]">{count}</Text>
+      <Text className="text-muted-foreground font-mono text-ui-caption">{count}</Text>
     </View>
   )
 }
@@ -82,21 +80,21 @@ export function NoticeRow({
   const hasMeta = notice.pinned || notice.level > 0 || notice.attachment_count > 0
   return (
     <>
-      {first ? null : <View className="bg-border ml-5 h-px" />}
+      {first ? null : <View className="bg-border ml-ui-lg h-px" />}
       <Pressable
         onPress={onPress}
         testID="home-notice-row"
-        className="active:bg-muted min-h-[46px] justify-center gap-1 px-5 py-2.5"
+        className="active:bg-muted min-h-ui-row justify-center gap-ui-xs px-ui-lg py-ui-md"
       >
-        <View className="flex-row items-center gap-2">
-          {unread ? <View className="bg-primary h-1.5 w-1.5 rounded-full" /> : null}
-          <Text className={`flex-1 text-[15px] ${unread ? 'font-semibold' : ''}`} numberOfLines={1}>
+        <View className="flex-row items-center gap-ui-sm">
+          {unread ? <View className="bg-primary size-ui-sm rounded-ui-round" /> : null}
+          <Text className={`flex-1 text-ui-body ${unread ? 'font-semibold' : ''}`} numberOfLines={1}>
             {notice.title}
           </Text>
-          <Text className="text-muted-foreground text-[12px]">{relativeTime(noticePublishedAt(notice))}</Text>
+          <Text className="text-muted-foreground text-ui-caption">{relativeTime(noticePublishedAt(notice))}</Text>
         </View>
         {hasMeta ? (
-          <View className="flex-row items-center gap-2">
+          <View className="flex-row items-center gap-ui-sm">
             {notice.pinned ? <PinnedMark /> : null}
             <NoticeLevelBadge level={notice.level} />
             <AttachmentCount count={notice.attachment_count} />
@@ -126,18 +124,18 @@ export function NoticeAttachments({ noticeId, count }: { noticeId: string; count
     <>
       <GroupHeader>{t('附件（{{n}}）', { n: list?.length ?? count })}</GroupHeader>
       {files.isError ? (
-        <View className="px-4">
+        <View className="px-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('附件加载失败')}</AlertTitle>
             <AlertDescription>{files.error instanceof Error ? files.error.message : String(files.error)}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void files.refetch()} className="mt-2 self-start">
-              <Text>{t('重试')}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void files.refetch()} className="mt-ui-sm self-start">
+              {t('重试')}
             </Button>
           </Alert>
         </View>
       ) : list === null ? (
-        <View className="gap-2 px-4">
-          <Skeleton className="h-[54px] rounded-xl" />
+        <View className="gap-ui-sm px-ui-lg">
+          <Skeleton className="min-h-ui-row rounded-ui-card" />
         </View>
       ) : (
         <AttachmentList files={list} />

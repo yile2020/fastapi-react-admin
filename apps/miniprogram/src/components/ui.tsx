@@ -1,5 +1,5 @@
-import { Button, Image, Input, Text, View } from '@tarojs/components'
-import { type PropsWithChildren, type ReactNode, useState } from 'react'
+import { Button, Image, Input, PageContainer, Text, View } from '@tarojs/components'
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 
@@ -15,12 +15,13 @@ export const Spinner = () => <View className='spinner' />
 export const Dot = () => <View className='dot' />
 
 /** 有图出图，没图或图坏了出首字 */
-export function Avatar({ name, src, small }: { name: string; src?: string | null; small?: boolean }) {
+export function Avatar({ name, src, small, size }: { name: string; src?: string | null; small?: boolean; size?: number }) {
   // 记的是「哪个地址坏了」，换了地址自动重新试
   const [broken, setBroken] = useState<string | null>(null)
   const cls = cx('avatar', small && 'avatar-sm')
-  if (src && broken !== src) return <Image className={cls} mode='aspectFill' src={src} onError={() => setBroken(src)} />
-  return <View className={cls}>{(name.trim().slice(0, 1) || '?').toUpperCase()}</View>
+  const style = size ? { width: size + 'px', height: size + 'px', lineHeight: size + 'px' } : undefined
+  if (src && broken !== src) return <Image style={style} className={cls} mode='aspectFill' src={src} onError={() => setBroken(src)} />
+  return <View style={style} className={cls}>{(name.trim().slice(0, 1) || '?').toUpperCase()}</View>
 }
 
 type Tone = 'primary' | 'ok' | 'bad' | 'warn' | 'muted'
@@ -34,22 +35,31 @@ export const Count = ({ n }: { n: number }) => (n > 0 ? <Text className='count'>
 export function Btn({
   id,
   variant = 'primary',
+  size = 'md',
   disabled,
   busy,
   onClick,
   children,
 }: PropsWithChildren<{
   id?: string
-  variant?: 'primary' | 'outline' | 'danger'
+  size?: 'md' | 'sm'
+  variant?: 'primary' | 'secondary' | 'outline' | 'reject' | 'danger'
   disabled?: boolean
   busy?: boolean
   onClick: () => void
 }>) {
   const off = disabled || busy
+  const kind = variant === 'secondary' ? 'outline' : variant
   return (
-    <Button id={id} className={cx('btn', `btn-${variant}`, off && 'btn-disabled')} disabled={off} onClick={() => !off && onClick()}>
+    <Button
+      id={id}
+      className={cx('btn', 'btn-' + kind, size === 'sm' && 'btn-sm', busy ? 'btn-busy' : disabled && 'btn-disabled')}
+      disabled={off}
+      hoverClass={off ? 'none' : 'btn-pressed'}
+      onClick={() => !off && onClick()}
+    >
       {busy && <Spinner />}
-      {children}
+      <Text className='btn-label'>{children}</Text>
     </Button>
   )
 }
@@ -110,12 +120,13 @@ export function Segmented<T extends string>({
   )
 }
 
-export function SearchField({ id, value, placeholder, onChange }: { id: string; value: string; placeholder: string; onChange: (v: string) => void }) {
+export function SearchField({ id, disabled, value, placeholder, onChange }: { id?: string; disabled?: boolean; value: string; placeholder: string; onChange: (v: string) => void }) {
   return (
     <View className='search'>
       <Icon name='search' />
       <Input
         id={id}
+        disabled={disabled}
         className='input'
         placeholder={placeholder}
         placeholderClass='placeholder'
@@ -127,11 +138,43 @@ export function SearchField({ id, value, placeholder, onChange }: { id: string; 
 }
 
 /** 底部弹出的面板。`busy` 时点遮罩不关 */
-export function Sheet({ title, hint, busy, onClose, children }: PropsWithChildren<{ title: string; hint?: string; busy?: boolean; onClose: () => void }>) {
+export function Sheet({ title, hint, busy, onClose, children, showClose = true }: PropsWithChildren<{
+  title: string
+  hint?: string
+  busy?: boolean
+  onClose: () => void
+  showClose?: boolean
+}>) {
+  const { t } = useTranslation()
+  const [backKey, resetBack] = useState(0)
+  // H5 只拦可取消的同文档返回，不写额外历史记录或干扰正式提交后的路由跳转。
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'h5') return
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation
+    const back = (event: Event & { navigationType?: string; destination?: { sameDocument?: boolean }; userInitiated?: boolean }) => {
+      if (event.navigationType !== 'traverse' || !event.cancelable || !event.destination?.sameDocument || !event.userInitiated) return
+      event.preventDefault()
+      if (!busy) onClose()
+    }
+    navigation?.addEventListener('navigate', back)
+    return () => navigation?.removeEventListener('navigate', back)
+  }, [busy, onClose])
   return (
-    <View className='sheet-mask' catchMove onClick={() => !busy && onClose()}>
+    <View id='sheet-mask' className='sheet-mask' catchMove onClick={() => !busy && onClose()}>
+      {process.env.TARO_ENV === 'weapp' && (
+        <PageContainer key={backKey} show overlay={false} duration={0}
+          onAfterLeave={() => busy ? resetBack(key => key + 1) : onClose()} />
+      )}
       <View id='sheet' className='sheet column' onClick={(e) => e.stopPropagation()}>
-        <View className='sheet-title'>{title}</View>
+        <View className='sheet-head'>
+          <View className='sheet-title'>{title}</View>
+          {showClose && (
+            <View id='sheet-close' aria-role='button' aria-label={t('关闭')} aria-disabled={busy}
+              className={busy ? 'sheet-close muted' : 'sheet-close'} hoverClass={busy ? 'none' : 'pressed'} onClick={() => !busy && onClose()}>
+              <Icon name='x' />
+            </View>
+          )}
+        </View>
         {hint && <View className='sheet-hint'>{hint}</View>}
         {children}
       </View>
@@ -158,6 +201,7 @@ export function ListFooter({
         <Spinner />
       </View>
     )
-  if (!q.hasNextPage && (q.data?.pages.length ?? 0) > 1) return <View className='list-footer'>{t('没有更多了')}</View>
+  // 只有一页也说一声：单据少的时候下面是空的，不说会以为还在加载
+  if (!q.hasNextPage) return <View className='list-footer'>{t('没有更多了')}</View>
   return null
 }

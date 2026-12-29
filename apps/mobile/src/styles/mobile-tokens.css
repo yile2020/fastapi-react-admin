@@ -1,0 +1,115 @@
+/* 由 packages/ui/mobile/generate.mjs 生成，修改 tokens.json 后重新生成。 */
+@theme {
+  --text-ui-page: 28px;
+  --text-ui-title: 17px;
+  --text-ui-button: 16px;
+  --text-ui-body: 15px;
+  --text-ui-secondary: 13px;
+  --text-ui-caption: 12px;
+  --text-ui-small-button: 14px;
+  --spacing-ui-xs: 4px;
+  --spacing-ui-sm: 8px;
+  --spacing-ui-md: 12px;
+  --spacing-ui-lg: 16px;
+  --spacing-ui-xl: 24px;
+  --spacing-ui-more: 44px;
+  --spacing-ui-button: 48px;
+  --spacing-ui-input: 48px;
+  --spacing-ui-small: 32px;
+  --spacing-ui-row: 52px;
+  --spacing-ui-touch: 44px;
+  --radius-ui-card: 16px;
+  --radius-ui-sheet: 16px;
+  --radius-ui-button: 12px;
+  --radius-ui-input: 12px;
+  --radius-ui-small: 8px;
+  --radius-ui-tag: 8px;
+  --radius-ui-round: 999px;
+}
+
+@layer theme {
+  :root {
+    @variant light {
+      --color-background: #f4f2fa;
+      --color-foreground: #171523;
+      --color-card: #ffffff;
+      --color-muted: #eeecf4;
+      --color-muted-foreground: #6b6580;
+      --color-border: #eeecf4;
+      --color-input-line: #d5d0e3;
+      --color-primary: #4630db;
+      --color-primary-foreground: #ffffff;
+      --color-primary-soft: rgba(70, 48, 219, 0.1);
+      --color-primary-text: #4630db;
+      --color-destructive: #ff3b30;
+      --color-action-red: #bf2c24;
+      --color-action-danger: #bf2c24;
+      --color-action-press: rgba(0, 0, 0, 0.1);
+      --color-ok: #046447;
+      --color-warn: #974509;
+      --color-brand-tint: #e9e3ff;
+      --color-brand-mark: #4630db;
+      --color-scrim: rgba(0, 0, 0, 0.5);
+      --color-category-orange: #ea580c;
+      --color-category-orange-bg: rgba(249, 115, 22, 0.15);
+      --color-category-sky: #0284c7;
+      --color-category-sky-bg: rgba(14, 165, 233, 0.15);
+      --color-category-violet: #7c3aed;
+      --color-category-violet-bg: rgba(139, 92, 246, 0.15);
+      --color-category-slate: #64748b;
+      --color-category-slate-bg: rgba(100, 116, 139, 0.15);
+      --color-category-emerald: #059669;
+      --color-category-emerald-bg: rgba(16, 185, 129, 0.15);
+      --color-category-rose: #e11d48;
+      --color-category-rose-bg: rgba(244, 63, 94, 0.15);
+      --color-card-foreground: #171523;
+      --color-secondary: #eeecf4;
+      --color-secondary-foreground: #171523;
+      --color-accent: #eeecf4;
+      --color-accent-foreground: #171523;
+      --color-input: #d5d0e3;
+      --color-ring: #4630db;
+    }
+    @variant dark {
+      --color-background: #000000;
+      --color-foreground: #ffffff;
+      --color-card: #1c1c1e;
+      --color-muted: #2c2c2e;
+      --color-muted-foreground: #acacb2;
+      --color-border: #2c2c2e;
+      --color-input-line: #48484a;
+      --color-primary: #6b57ff;
+      --color-primary-foreground: #ffffff;
+      --color-primary-soft: rgba(107, 87, 255, 0.18);
+      --color-primary-text: #b4aaff;
+      --color-destructive: #ff453a;
+      --color-action-red: #ff746b;
+      --color-action-danger: #bf342c;
+      --color-action-press: rgba(255, 255, 255, 0.1);
+      --color-ok: #34d399;
+      --color-warn: #fbbf24;
+      --color-brand-tint: #000000;
+      --color-brand-mark: #ffffff;
+      --color-scrim: rgba(0, 0, 0, 0.5);
+      --color-category-orange: #ff8904;
+      --color-category-orange-bg: rgba(249, 115, 22, 0.15);
+      --color-category-sky: #00bcff;
+      --color-category-sky-bg: rgba(14, 165, 233, 0.15);
+      --color-category-violet: #a684ff;
+      --color-category-violet-bg: rgba(139, 92, 246, 0.15);
+      --color-category-slate: #cad5e2;
+      --color-category-slate-bg: rgba(100, 116, 139, 0.15);
+      --color-category-emerald: #00d492;
+      --color-category-emerald-bg: rgba(16, 185, 129, 0.15);
+      --color-category-rose: #ff637e;
+      --color-category-rose-bg: rgba(244, 63, 94, 0.15);
+      --color-card-foreground: #ffffff;
+      --color-secondary: #2c2c2e;
+      --color-secondary-foreground: #ffffff;
+      --color-accent: #2c2c2e;
+      --color-accent-foreground: #ffffff;
+      --color-input: #48484a;
+      --color-ring: #6b57ff;
+    }
+  }
+}

@@ -1,7 +1,10 @@
-import { SearchIcon } from 'lucide-react-native'
+import * as Checkbox from '@rn-primitives/checkbox'
+import { CheckIcon, ChevronRightIcon, SearchIcon, type LucideIcon } from 'lucide-react-native'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 
+import { mobileTokens } from '@/styles/mobile-tokens'
+import { Separator } from './separator'
 import { Card } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
@@ -22,14 +25,30 @@ import { cn } from '@/lib/utils'
 /** 分组抬头。iOS 上是小号灰字，贴在分组块上方左侧 */
 export function GroupHeader({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <Text className={cn('text-muted-foreground px-5 pt-4 pb-2 text-xs', className)}>{children}</Text>
+    <Text className={cn('text-muted-foreground px-ui-lg pt-ui-lg pb-ui-sm text-ui-caption', className)}>
+      {children}
+    </Text>
   )
 }
 
 /** 一个分组块：白底、大圆角、左右留边。行之间的分隔线由 `Row` 自己画 */
-export function Group({ className, children }: { className?: string; children: React.ReactNode }) {
+export function Group({
+  title,
+  footer,
+  className,
+  children,
+}: {
+  title?: string
+  footer?: string
+  className?: string
+  children: React.ReactNode
+}) {
   return (
-    <Card className={cn('mx-4 gap-0 rounded-xl border-0 py-0 shadow-none', className)}>{children}</Card>
+    <>
+      {title && <GroupHeader>{title}</GroupHeader>}
+      <Card className={cn('mx-ui-lg gap-0 rounded-ui-card border-0 py-0 shadow-none', className)}>{children}</Card>
+      {footer && <Text className="text-muted-foreground text-ui-caption mx-ui-lg mt-ui-sm">{footer}</Text>}
+    </>
   )
 }
 
@@ -43,7 +62,7 @@ export function Group({ className, children }: { className?: string; children: R
  */
 export function Row({
   first,
-  inset = 20,
+  inset = mobileTokens.space.lg,
   className,
   children,
 }: {
@@ -55,8 +74,10 @@ export function Row({
 }) {
   return (
     <>
-      {first ? null : <View className="bg-border h-px" style={{ marginLeft: inset }} />}
-      <View className={cn('min-h-[46px] flex-row items-center gap-3 px-5 py-2.5', className)}>{children}</View>
+      {first ? null : <Separator style={{ marginLeft: inset }} />}
+      <View className={cn('min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-md', className)}>
+        {children}
+      </View>
     </>
   )
 }
@@ -77,11 +98,11 @@ export function PressRow({
 }) {
   return (
     <>
-      {first ? null : <View className="bg-border h-px" style={{ marginLeft: inset ?? 20 }} />}
+      {first ? null : <Separator style={{ marginLeft: inset ?? mobileTokens.space.lg }} />}
       <Pressable
         onPress={onPress}
         testID={testID}
-        className="active:bg-muted min-h-[46px] flex-row items-center gap-3 px-5 py-2.5"
+        className="active:bg-muted min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-md"
       >
         {children}
       </Pressable>
@@ -118,7 +139,7 @@ export function RowIcon({ icon }: { icon: React.ComponentProps<typeof Icon>['as'
 export function ListItem({
   index,
   count,
-  inset = 16,
+  inset = mobileTokens.space.lg,
   onPress,
   onLongPress,
   testID,
@@ -139,12 +160,13 @@ export function ListItem({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
       onLongPress={onLongPress}
       testID={testID}
       className={cn(
         'bg-card active:bg-muted overflow-hidden',
-        index === 0 && 'rounded-t-xl',
-        index === count - 1 && 'rounded-b-xl',
+        index === 0 && 'rounded-t-ui-card',
+        index === count - 1 && 'rounded-b-ui-card',
       )}
       /*
        * 🔴 非首行往上叠 1dp。行高是小数（字的行高 × 屏幕密度），逐行取整时偶尔会在两行之间
@@ -153,8 +175,10 @@ export function ListItem({
        */
       style={index === 0 ? undefined : { marginTop: -1 }}
     >
-      {index === 0 ? null : <View className="bg-border h-px" style={{ marginLeft: inset }} />}
-      <View className={cn('min-h-[46px] flex-row items-center gap-3 px-4 py-3', className)}>{children}</View>
+      {index === 0 ? null : <Separator style={{ marginLeft: inset }} />}
+      <View className={cn('min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-md', className)}>
+        {children}
+      </View>
     </Pressable>
   )
 }
@@ -165,20 +189,13 @@ export function ListItem({
  * ⚠️ 图标和输入框是**同一行的兄弟**，不是「绝对定位叠在输入框上」——
  * 原来那版图标 `absolute` 在一个没有高度约束的容器里，实测落到了输入框**上方**。
  */
-export function SearchField({
-  className,
-  ...props
-}: React.ComponentProps<typeof Input> & { className?: string }) {
+export function SearchField({ className, ...props }: React.ComponentProps<typeof Input> & { className?: string }) {
   return (
-    <View className={cn('bg-card h-10 flex-row items-center gap-2 rounded-[10px] px-3', className)}>
+    <View
+      className={cn('bg-card min-h-ui-input flex-row items-center gap-ui-sm rounded-ui-input px-ui-md', className)}
+    >
       <Icon as={SearchIcon} className="text-muted-foreground size-4" />
-      <Input
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-        {...props}
-        className="h-auto flex-1 border-0 bg-transparent px-0 py-0 text-[15px] shadow-none dark:bg-transparent"
-      />
+      <Input autoCapitalize="none" autoCorrect={false} returnKeyType="search" {...props} inline />
     </View>
   )
 }
@@ -210,35 +227,135 @@ export function HeaderAction({
       accessibilityRole="button"
       accessibilityState={{ disabled: off, busy: loading }}
       testID={testID}
-      className={cn('min-w-8 items-center px-1 active:opacity-50', disabled && 'opacity-40')}
+      className={cn(
+        'min-h-ui-touch min-w-ui-touch items-center justify-center px-ui-xs active:bg-action-press',
+        disabled && 'opacity-40',
+      )}
     >
-      {loading ? <ActivityIndicator size="small" /> : <Text className="text-primary text-[16px] font-medium">{label}</Text>}
+      {loading ? (
+        <ActivityIndicator size="small" />
+      ) : (
+        <Text className="text-primary-text text-ui-button font-medium">{label}</Text>
+      )}
     </Pressable>
   )
 }
 
-/**
- * iOS 的「破坏性动作」行：**居中的红字，没有图标**。
- *
- * 🔴 加过一版带图标的，图标和文字两块红还不同调，一眼就怪。
- * iOS 上退出登录/删除账号从来只有一行居中红字。
- */
-export function DangerRow({
-  label,
+type RowProps = {
+  title: string
+  description?: string
+  value?: React.ReactNode
+  icon?: LucideIcon
+  arrow?: boolean
+  danger?: boolean
+  disabled?: boolean
+  onPress?: () => void
+  first?: boolean
+  testID?: string
+}
+
+export function ListRow({
+  title,
+  description,
+  value,
+  icon,
+  arrow,
+  danger,
+  disabled,
+  onPress,
+  first = true,
+  testID,
+}: RowProps) {
+  return (
+    <>
+      {!first && <Separator className="ml-ui-lg" />}
+      <Pressable
+        onPress={onPress}
+        disabled={disabled || !onPress}
+        testID={testID}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityState={{ disabled }}
+        className={cn(
+          'min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-sm',
+          onPress && 'active:bg-muted',
+          disabled && 'opacity-50',
+        )}
+      >
+        {icon && <RowIcon icon={icon} />}
+        <View className="flex-1 gap-ui-xs">
+          <Text className={cn('text-ui-body', danger && 'text-action-red', danger && !icon && 'text-center')}>
+            {title}
+          </Text>
+          {description && <Text className="text-ui-secondary text-muted-foreground">{description}</Text>}
+        </View>
+        {typeof value === 'string' ? (
+          <Text className="shrink text-ui-secondary text-muted-foreground">{value}</Text>
+        ) : (
+          value
+        )}
+        {arrow && <Chevron icon={ChevronRightIcon} />}
+      </Pressable>
+    </>
+  )
+}
+
+export function CheckRow({
+  title,
+  description,
+  checked,
+  multiple,
+  disabled,
   onPress,
   testID,
-}: {
-  label: string
-  onPress: () => void
-  testID?: string
+}: Pick<RowProps, 'title' | 'description' | 'disabled' | 'onPress' | 'testID'> & {
+  checked: boolean
+  multiple?: boolean
 }) {
+  const className = cn(
+    'min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-sm active:bg-muted',
+    disabled && 'opacity-50',
+  )
+  const content = (
+    <>
+      <View className="flex-1 gap-ui-xs">
+        <Text className="text-ui-body">{title}</Text>
+        {description && <Text className="text-ui-caption text-muted-foreground">{description}</Text>}
+      </View>
+      <View
+        className={cn(
+          'size-ui-xl items-center justify-center border',
+          multiple ? 'rounded-ui-small' : 'rounded-ui-round',
+          checked ? 'bg-primary border-primary' : 'border-muted-foreground',
+        )}
+      >
+        {checked && <Icon as={CheckIcon} className="size-ui-lg text-primary-foreground" />}
+      </View>
+    </>
+  )
+  if (multiple) {
+    return (
+      <Checkbox.Root
+        checked={checked}
+        onCheckedChange={() => onPress?.()}
+        disabled={disabled}
+        testID={testID}
+        className={className}
+      >
+        {content}
+      </Checkbox.Root>
+    )
+  }
   return (
     <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ disabled, checked }}
+      aria-checked={checked}
       onPress={onPress}
+      disabled={disabled}
       testID={testID}
-      className="active:bg-muted min-h-[46px] items-center justify-center px-5"
+      className={className}
     >
-      <Text className="text-destructive text-[15px]">{label}</Text>
+      {content}
     </Pressable>
   )
 }

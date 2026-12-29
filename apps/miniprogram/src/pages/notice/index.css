@@ -1,13 +1,13 @@
 .notice-head {
-  padding: 0 40px 28px;
+  padding: 0 var(--page-x) var(--gap);
 }
 .notice-title {
   font-weight: 700;
-  font-size: 40px;
+  font-size: var(--font-button);
   line-height: 1.4;
 }
 .notice-time {
   margin-top: 8px;
   color: var(--muted-foreground);
-  font-size: 22px;
+  font-size: var(--font-caption);
 }

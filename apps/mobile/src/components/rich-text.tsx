@@ -23,10 +23,10 @@ export function RichText({ html, testID }: { html: string; testID?: string }) {
   const { base } = useServer()
 
   if (!blocks.length) {
-    return <Text className="text-muted-foreground text-[14px]">{t('暂无内容')}</Text>
+    return <Text className="text-muted-foreground text-ui-body">{t('暂无内容')}</Text>
   }
   return (
-    <View className="gap-3" testID={testID}>
+    <View className="gap-ui-md" testID={testID}>
       {blocks.map((b, i) => (
         <BlockView key={i} block={b} base={base} />
       ))}
@@ -44,7 +44,7 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
         // `selectable`：公告里常有要抄走的东西（电话、地址、会议号）
         <Text
           selectable
-          className={cn('text-[15px] leading-6', tone)}
+          className={cn('text-ui-body leading-6', tone)}
           style={block.align ? { textAlign: ALIGN[block.align] } : undefined}
         >
           <Runs runs={block.runs} />
@@ -56,7 +56,7 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
           selectable
           role="heading"
           className={cn(
-            block.level === 1 ? 'text-xl font-bold leading-7' : block.level === 2 ? 'text-lg font-semibold leading-7' : 'text-base font-semibold leading-6',
+            block.level === 1 ? 'text-ui-title font-bold leading-7' : block.level === 2 ? 'text-ui-button font-semibold leading-7' : 'text-ui-body font-semibold leading-6',
             tone,
           )}
           style={block.align ? { textAlign: ALIGN[block.align] } : undefined}
@@ -66,14 +66,14 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
       )
     case 'list':
       return (
-        <View className="gap-1.5">
+        <View className="gap-ui-sm">
           {block.items.map((item, i) => (
-            <View key={i} className="flex-row gap-2">
+            <View key={i} className="flex-row gap-ui-sm">
               {/* 序号 / 圆点和正文同一行高，才和第一行文字对齐 */}
-              <Text className={cn('text-muted-foreground min-w-4 text-[15px] leading-6', block.ordered && 'font-mono text-[13px]')}>
+              <Text className={cn('text-muted-foreground min-w-4 text-ui-body leading-6', block.ordered && 'font-mono text-ui-secondary')}>
                 {block.ordered ? `${block.start + i}.` : '•'}
               </Text>
-              <View className="flex-1 gap-1.5">
+              <View className="flex-1 gap-ui-sm">
                 {item.map((b, j) => (
                   <BlockView key={j} block={b} base={base} muted={muted} />
                 ))}
@@ -84,7 +84,7 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
       )
     case 'quote':
       return (
-        <View className="border-border gap-2 border-l-[3px] pl-3">
+        <View className="border-border gap-ui-sm border-l-[3px] pl-ui-md">
           {block.children.map((b, i) => (
             <BlockView key={i} block={b} base={base} muted />
           ))}
@@ -92,14 +92,14 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
       )
     case 'code':
       return (
-        <View className="bg-muted rounded-lg px-3 py-2.5">
-          <Text selectable className="font-mono text-[12px] leading-5">
+        <View className="bg-muted rounded-ui-small px-ui-md py-ui-md">
+          <Text selectable className="font-mono text-ui-caption leading-5">
             {block.text}
           </Text>
         </View>
       )
     case 'rule':
-      return <View className="bg-border my-1 h-px" />
+      return <View className="bg-border my-ui-xs h-px" />
     case 'image':
       return <RichImage block={block} base={base} />
   }
@@ -107,7 +107,7 @@ function BlockView({ block, base, muted }: { block: Block; base: string; muted?:
 
 /**
  * 行内片段。**嵌套的是 RN 原生 `Text`**，不是 `@/components/ui/text` ——
- * 后者自带 `text-foreground text-base`，套进段落里会把段落的字号 / 颜色顶掉。
+ * 后者自带 `text-foreground text-ui-body`，套进段落里会把段落的字号 / 颜色顶掉。
  * 原生 `Text` 嵌套时继承外层的字号和颜色，只叠这里加的那一点样式。
  */
 function Runs({ runs }: { runs: Inline[] }) {
@@ -121,9 +121,9 @@ function Runs({ runs }: { runs: Inline[] }) {
         className={cn(
           r.bold && 'font-semibold',
           r.italic && 'italic',
-          r.code && 'bg-muted font-mono text-[13px]',
+          r.code && 'bg-muted font-mono text-ui-secondary',
           // 链接要看得出能点 —— iOS 自己的「备忘录」「邮件」也是 tint 色 + 下划线
-          href && 'text-primary',
+          href && 'text-primary-text',
         )}
         style={lines ? { textDecorationLine: lines as TextStyle['textDecorationLine'] } : undefined}
         onPress={
@@ -163,9 +163,9 @@ function RichImage({ block, base }: { block: Extract<Block, { kind: 'image' }>; 
 
   if (!uri || failed) {
     return (
-      <View className="bg-muted flex-row items-center gap-2 rounded-lg px-3 py-3">
+      <View className="bg-muted flex-row items-center gap-ui-sm rounded-ui-small px-ui-md py-ui-md">
         <Icon as={ImageOffIcon} className="text-muted-foreground size-4" />
-        <Text className="text-muted-foreground flex-1 text-[13px]" numberOfLines={1}>
+        <Text className="text-muted-foreground flex-1 text-ui-secondary" numberOfLines={1}>
           {block.alt || t('图片无法显示')}
         </Text>
       </View>
@@ -181,7 +181,7 @@ function RichImage({ block, base }: { block: Extract<Block, { kind: 'image' }>; 
         if (width > 0 && height > 0) setRatio(width / height)
       }}
       onError={() => setFailed(true)}
-      className="bg-muted rounded-lg"
+      className="bg-muted rounded-ui-small"
       style={{ width: '100%', maxWidth: block.width, aspectRatio: ratio ?? 16 / 9 }}
     />
   )

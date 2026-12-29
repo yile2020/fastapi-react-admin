@@ -1,40 +1,36 @@
-.eyebrow {
-  display: block;
-  color: var(--primary);
-  font-size: 20px;
-  letter-spacing: 4.8px;
-}
-.login-title {
-  margin-top: 12px;
-}
 .login-notice {
-  margin: 0 32px 24px;
-  padding: 24px 32px;
-  border-radius: 38px;
+  margin: 0 var(--page-x) var(--gap);
+  padding: 24px var(--card-x);
+  border-radius: var(--radius-card);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: var(--font-secondary);
   line-height: 1.5;
 }
 .login-back {
-  padding: 32px 40px;
+  display: flex;
+  justify-content: center;
+  padding: 48px var(--page-x) 0;
 }
-.login-footer {
-  padding: 0 40px calc(40px + env(safe-area-inset-bottom));
-  color: var(--muted-foreground);
-  font-size: 19px;
+/* 点图换一张。图比行高小，点按范围补到整行，行不变高 */
+.captcha-tap {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44PX;
+  padding: 10px 0 10px 16px;
 }
 .captcha {
-  flex-shrink: 0;
-  margin-left: 16px;
-  width: 184px;
+  display: block;
+  width: 156px;
   height: 68px;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
 }
 .captcha-error {
   flex: 1;
   margin-right: 16px;
   min-width: 0;
-  color: var(--destructive);
-  font-size: 26px;
+  color: var(--action-red);
+  font-size: var(--font-secondary);
 }

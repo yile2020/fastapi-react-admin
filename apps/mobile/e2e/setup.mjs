@@ -174,7 +174,40 @@ async function seedAssets(handlerId) {
   return { loan: await start('显示器'), rejection: await start('投影仪') }
 }
 
-const { loan, rejection } = await seedAssets((await findUser(limitedName)).id)
+// #590 单独发两张，不与资产流程争同一条待办。普通同意后仍交给同一人办理。
+async function seedKeyboard(handlerId) {
+  const base = '/api/v1/sys/workflow'
+  const code = `keyboard_${stamp}`
+  const node = {
+    type: 'approval', mode: 'any', onEmpty: 'reject', actions: [],
+    assignee: { kind: 'user', user_ids: [handlerId] },
+  }
+  const handle = {
+    ...node, id: 'handle', name: '登记办理', taskKind: 'handle', next: null,
+    businessActions: [
+      { id: 'finish', name: '完成登记', target: 'next', style: 'primary', opinion: 'required', validate: true, businessStatus: '已登记' },
+    ],
+  }
+  const review = { ...node, id: 'review', name: '审批', next: handle }
+  const definition = (await call('POST', base + '/definitions', {
+    code, name: '意见录入',
+    form: { schemaVersion: 1, fields: [{ id: 'item', type: 'text', label: '事项', required: true }] },
+    model: { schemaVersion: 1, trigger: 'manual', root: { id: 'start', type: 'start', next: review } },
+  })).data
+  const result = (await call('POST', `${base}/definitions/${definition.id}/publish`, {})).data
+  if (!result.published) fail(`意见录入发布失败 ${JSON.stringify(result.issues)}`)
+  async function start(item) {
+    const { instance_id } = (await call('POST', base + '/instances', { code, form: { item }, key: crypto.randomUUID() })).data
+    const detail = (await call('GET', `${base}/instances/${instance_id}`)).data
+    if (!detail.tasks.some(t => t.status === 'pending' && t.assignee_id === handlerId)) fail('意见录入未生成指定审批人的待办')
+    return instance_id
+  }
+  return { approve: await start('审批后办理'), reject: await start('驳回') }
+}
+
+const handlerId = (await findUser(limitedName)).id
+const { loan, rejection } = await seedAssets(handlerId)
+const keyboard = await seedKeyboard(handlerId)
 
 // 第二页第一条：只有翻过页它才会出现在屏上。用 App 自己的分页参数去问，顺序才对得上
 const page2 = (await call('GET', `/api/v1/sys/users?page=2&size=${PAGE_SIZE}`)).data
@@ -183,6 +216,8 @@ log(`共 ${page2.total} 个用户，第二页第一条是 ${page2.items[0].usern
 
 // 🔴 ID 是雪花 ID，全程当字符串用（根 CLAUDE.md 硬纪律 6）
 const out = {
+  MAESTRO_KEYBOARD_APPROVE_ROW: `wf-row-${keyboard.approve}`,
+  MAESTRO_KEYBOARD_REJECT_ROW: `wf-row-${keyboard.reject}`,
   MAESTRO_LOAN_ROW: `wf-row-${loan}`,
   MAESTRO_REJECTION_ROW: `wf-row-${rejection}`,
   MAESTRO_PAGE2_ROW: `user-row-${page2.items[0].id}`,

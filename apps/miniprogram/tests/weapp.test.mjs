@@ -187,7 +187,7 @@ function boot({ api, storage, pickErrors = [] }) {
     classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
     async tap(id) {
-      await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|row-disabled/.test(find(id).cl ?? ''))
+      await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|btn-busy|row-disabled/.test(find(id).cl ?? ''))
       fire(id, 'tap')
     },
     see: (what) => until(`「${what}」`, () => text().includes(what)),
@@ -195,12 +195,13 @@ function boot({ api, storage, pickErrors = [] }) {
   }
 }
 
-test('微信编译器不接受通配符选择器，检查主样式和全部页面产物', () => {
+test('微信编译器不接受通配符或子组合符后直接接伪类，检查全部样式产物', () => {
   const styles = fs.readdirSync(DIST, { recursive: true }).filter(f => f.endsWith('.wxss'))
   assert.ok(styles.includes('app.wxss'))
   for (const file of styles) {
     const css = fs.readFileSync(path.join(DIST, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     for (const [, selector] of css.matchAll(/([^{}]+)\{/g)) {
+      assert.doesNotMatch(selector, />\s*:/, file + '：' + selector)
       assert.doesNotMatch(selector, /(?:^|[\s,>+~(])\*/, file + '：' + selector)
     }
   }
@@ -246,6 +247,8 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await mp.at('index')
   await mp.tap('wf-todo')
   await mp.at('workflow')
+  await mp.see('经办人：张三；事由：出差；备注：3 天')
+  await mp.see('张三 · 请假 · 主管审批')
   await mp.tap(`wf-${api.ids.workflow}`)
   await mp.at('workflow-detail')
   await mp.tap('wf-approve')
@@ -447,7 +450,7 @@ test('选文件：取消静默，errMsg、Error、字符串原样显示，未知
   await mp.tap('option-s')
   const count = mp.toasts.length
   await mp.tap('file-add-proof')
-  await until('取消后解锁', () => !pickErrors.length && !mp.classes('file-add-proof').includes('row-disabled'))
+  await until('取消后解锁', () => !pickErrors.length && mp.has('file-add-proof') && !mp.classes('file-add-proof').includes('btn-busy'))
   assert.doesNotMatch(mp.text(), /cancel|object Object|未知错误/)
   assert.equal(mp.toasts.length, count)
   for (const [err, expected] of [[{ errMsg: '未授权' }, '未授权'], [mp.makeError('选择出错'), '选择出错'], ['读取失败', '读取失败'], [{}, '未知错误']]) {
@@ -695,6 +698,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
   await mp.at('index')
   if (message) {
     mp.go('/pages/notifications/index')
+    await mp.see('请办理：出差；补充说明：周三前确认')
     await mp.tap('n-93')
     await until('催办消息已读', () => api.workflow.notifyRead)
   } else {
@@ -733,6 +737,11 @@ test('业务办理：待办、必填定位、条件隐藏、禁止意见、连�
   await until('条件隐藏', () => !mp.has('field-extra'))
   await mp.tap('wf-custom-finish')
   await mp.see('待验收')
+  assert.ok(!mp.has('sheet-close'))
+  await mp.tap('wf-return')
+  await until('返回不提交且保留编辑', () => !mp.has('sheet') && !api.acts.length && !mp.has('input-extra'))
+  await mp.tap('wf-custom-finish')
+  await until('保留必填项后可以重新打开', () => mp.has('wf-submit'))
   assert.ok(!mp.has('wf-opinion'))
   await mp.tap('wf-submit')
   mp.fire('wf-submit', 'tap')
@@ -748,6 +757,7 @@ test('业务办理：消息进详情、上传中禁止校验，危险操作二�
   await mp.tap('file-add-proof')
   await until('限速上传', () => api.uploads.length === 1 && mp.classes('wf-custom-finish').includes('btn-disabled'))
   await mp.tap('wf-more')
+  await until('更多面板有关闭按钮', () => mp.has('sheet-close'))
   await mp.tap('wf-custom-stop')
   await mp.see('不会提交本次表单修改')
   await mp.see('终止流程')
@@ -833,7 +843,9 @@ test('业务办理：后台重验换任务，重挂期间不重复选，迟到�
   api.workflow.task = '10'
   mp.show()
   await until('任务重新加载', () => mp.has('input-note'))
-  assert.match(mp.classes('file-add-proof'), /row-disabled/)
+  assert.match(mp.classes('file-add-proof'), /btn-busy/)
+  mp.fire('file-add-proof', 'tap')
+  assert.equal(api.uploads.length, 1)
   state.upload.resolve()
   await mp.tap('wf-custom-finish')
   await until('旧值已清空', () => mp.has('error-note'))
@@ -902,19 +914,50 @@ test('业务办理：未知的次要按钮不阻断其他操作的编辑，连�
   assert.equal(api.acts[0].form.proof.length, 1)
 })
 
+test('普通审批：待办列表延迟 2 秒，详情先刷新后手动关闭面板仍返回列表', async () => {
+  const { api, mp } = await customCase({ buttons: null })
+  const handle = api.handle
+  let waiting = false
+  api.handle = req => {
+    const result = handle(req)
+    if (!req.path.startsWith('/api/v1/sys/workflow/inbox/todo')) return result
+    waiting = true
+    return { ...result, gate: new Promise(resolve => setTimeout(() => {
+      waiting = false
+      resolve()
+    }, 2000)) }
+  }
+  await until('备注可填', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '同意出差' })
+  await mp.tap('wf-approve')
+  api.workflow.task = null
+  await mp.tap('wf-submit')
+  await mp.see('任务已变化，请重新查看。')
+  await mp.tap('sheet-close')
+  await until('面板已关闭', () => !mp.has('sheet'))
+  assert.ok(waiting, '必须在待办列表刷新完成前关闭面板')
+  await mp.at('workflow')
+  await mp.see('没有待你审批的单子')
+  assert.equal(api.acts.length, 1)
+})
+
 test('普通审批：400 后修改字段再开面板保留意见，换任务清除旧意见', async () => {
   const { api, mp, state } = await customCase({ buttons: null })
   mp.fire('input-note', 'input', { value: '初稿' })
   await mp.tap('wf-approve')
   await until('意见框', () => mp.has('wf-opinion'))
+  assert.ok(!mp.has('sheet-close'))
   mp.fire('wf-opinion', 'input', { value: '仅限原任务' })
   state.fail = 400
   await mp.tap('wf-submit')
   await mp.see('备注格式不符')
+  await until('重验后可修改备注', () => mp.has('input-note'))
   mp.fire('input-note', 'input', { value: '修订' })
   await mp.tap('wf-approve')
   await mp.tap('wf-submit')
-  await until('再次拒绝', () => state.attempts.length === 2 && !mp.has('sheet'))
+  // 400 后会重验详情，期间也会卸载输入框。等它重新出现再 hide，
+  // 否则会把重验误当成隐藏完成，hide / show 在同一轮被合并，根本没有重取新任务。
+  await until('再次拒绝并重验完成', () => state.attempts.length === 2 && !mp.has('sheet') && mp.has('input-note'))
   assert.equal(state.attempts[1].opinion, '仅限原任务')
   api.workflow.task = '10'
   mp.hide()
@@ -981,6 +1024,7 @@ for (const mixed of [false, true]) {
       assert.deepEqual(mp.scrolls, [])
     }
     assert.doesNotMatch(mp.text() + mp.toasts.join(''), /内部|附加|extra|secret|absent/)
+    await until('重验后可修改备注', () => mp.has('input-note'))
     input('note', 'show')
     await until('条件变化显示附加字段', () => mp.has('input-extra'))
     assert.ok(!mp.has('error-extra'))
@@ -996,8 +1040,8 @@ test('换任务后旧上传才失败，新表单没有旧错误', async () => {
   await hide()
   api.workflow.task = '10'
   mp.show()
-  await until('新任务显示', () => mp.has('file-add-proof'))
+  await until('新任务显示，旧上传仍在进行', () => mp.classes('file-add-proof').includes('btn-busy'))
   state.upload.resolve()
-  await until('上传结束', () => !mp.classes('file-add-proof').includes('row-disabled'))
+  await until('上传结束', () => mp.has('file-add-proof') && !mp.classes('file-add-proof').includes('btn-busy'))
   assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
 })

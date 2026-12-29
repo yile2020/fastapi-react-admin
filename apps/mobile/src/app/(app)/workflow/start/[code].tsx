@@ -20,18 +20,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
-import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { ActionBar } from '@/components/ui/action-bar'
 
-import { Chevron, Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
+import { CheckRow } from '@/components/ui/grouped'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { Tile, Track, UserPicker } from '@/components/workflow'
+import { Tile, Progress, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { useDebounced } from '@/lib/debounce'
 import { useSession } from '@/lib/session'
@@ -78,24 +78,24 @@ export default function StartScreen() {
   return (
     <View className="bg-background flex-1">
       {error ? (
-        <View className="p-4">
+        <View className="p-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('表单拉取失败')}</AlertTitle>
             <AlertDescription>{error.message}</AlertDescription>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onPress={() => void (sf.error ? sf.refetch() : old.refetch())}
-              className="mt-2 self-start"
+              className="mt-ui-sm self-start"
             >
-              <Text>{t('重试')}</Text>
+              {t('重试')}
             </Button>
           </Alert>
         </View>
       ) : loading || !sf.data ? (
-        <View className="gap-3 p-4">
-          <Skeleton className="h-16 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl" />
+        <View className="gap-ui-md p-ui-lg">
+          <Skeleton className="min-h-ui-row rounded-ui-card" />
+          <Skeleton lines={8} className="min-h-ui-row rounded-ui-card" />
         </View>
       ) : (
         <Filler
@@ -137,7 +137,6 @@ function Filler({
 }) {
   const { t } = useTranslation()
   const router = useRouter()
-  const insets = useSafeAreaInsets()
   const { user } = useSession()
   const start = useStartInstance()
 
@@ -317,12 +316,12 @@ function Filler({
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerClassName="pb-6" keyboardShouldPersistTaps="handled">
-        <View className="flex-row items-center gap-3 px-4 pt-4">
+      <ScrollView contentContainerClassName="pb-ui-xl" keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-center gap-ui-md px-ui-lg pt-ui-lg">
           <Tile name={sf.definition.name} large />
-          <View className="flex-1 gap-0.5">
-            <Text className="text-lg font-semibold">{sf.definition.name}</Text>
-            <Text className="text-muted-foreground text-xs" numberOfLines={2}>
+          <View className="flex-1 gap-ui-xs">
+            <Text className="text-ui-button font-semibold">{sf.definition.name}</Text>
+            <Text className="text-muted-foreground text-ui-caption" numberOfLines={2}>
               {sf.definition.description || t('填写后提交，审批流程见下方')}
             </Text>
           </View>
@@ -334,7 +333,7 @@ function Filler({
           <Banner testID="wf-draft-restored">
             {t('已恢复你 {{at}} 没提交的内容', { at: formatDateTime(restoredAt) })}
             {'  '}
-            <Text className="text-primary text-xs" onPress={() => void clearDraft()} testID="wf-draft-clear">
+            <Text className="text-primary-text text-ui-caption" onPress={() => void clearDraft()} testID="wf-draft-clear">
               {t('清空重填')}
             </Text>
           </Banner>
@@ -361,11 +360,11 @@ function Filler({
                 const err = errors[`select:${n.id}`]
                 return (
                   <PressRow key={n.id} first={i === 0} onPress={() => setPicking(n)} testID={`wf-select-${n.id}`}>
-                    <View className="flex-1 gap-0.5">
-                      <Text className="text-[15px]">{n.name}</Text>
-                      {err && !ids.length ? <Text className="text-destructive text-xs">{err}</Text> : null}
+                    <View className="flex-1 gap-ui-xs">
+                      <Text className="text-ui-body">{n.name}</Text>
+                      {err && !ids.length ? <Text className="text-action-red text-ui-caption">{err}</Text> : null}
                     </View>
-                    <Text className={`max-w-[55%] text-[13px] ${ids.length ? '' : 'text-muted-foreground'}`} numberOfLines={1}>
+                    <Text className={`max-w-[55%] text-ui-secondary ${ids.length ? '' : 'text-muted-foreground'}`} numberOfLines={1}>
                       {ids.length ? ids.map(nameOf).join('、') : t('去选择')}
                     </Text>
                     <Chevron icon={ChevronRightIcon} />
@@ -376,40 +375,36 @@ function Filler({
           </>
         ) : null}
 
-        <View className="flex-row items-end justify-between pr-8">
+        <View className="flex-row items-end justify-between pr-ui-xl">
           <GroupHeader>{t('审批流程')}</GroupHeader>
-          {preview.isFetching ? <ActivityIndicator size="small" className="pb-1.5" /> : null}
+          {preview.isFetching ? <ActivityIndicator size="small" className="pb-ui-sm" /> : null}
         </View>
         {preview.error && !preview.data ? (
-          <View className="px-4">
+          <View className="px-ui-lg">
             <Alert variant="destructive" icon={TriangleAlertIcon}>
               <AlertTitle>{t('流程试算失败')}</AlertTitle>
               <AlertDescription>{preview.error.message}</AlertDescription>
-              <Button variant="outline" size="sm" onPress={() => void preview.refetch()} className="mt-2 self-start">
-                <Text>{t('重试')}</Text>
+              <Button variant="secondary" size="sm" onPress={() => void preview.refetch()} className="mt-ui-sm self-start">
+                {t('重试')}
               </Button>
             </Alert>
           </View>
         ) : !preview.data ? (
-          <View className="px-4">
-            <Skeleton className="h-32 rounded-2xl" />
+          <View className="px-ui-lg">
+            <Skeleton lines={4} className="min-h-ui-row rounded-ui-card" />
           </View>
         ) : (
-          <Track items={track} />
+          <Progress items={track} />
         )}
-        <Text className="text-muted-foreground px-8 pt-2 text-xs">{t('按你当前填写的内容推算，改了条件相关的字段会跟着变')}</Text>
+        <Text className="text-muted-foreground px-ui-xl pt-ui-sm text-ui-caption">{t('按你当前填写的内容推算，改了条件相关的字段会跟着变')}</Text>
       </ScrollView>
 
-      <View
-        className="bg-card border-border gap-2 border-t px-4 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 12) }}
-      >
-        <View className="flex-row items-center gap-2">
-          <Pressable className="flex-row items-center gap-2" onPress={() => setUrgent((u) => !u)} testID="wf-start-urgent">
-            <Checkbox checked={urgent} onCheckedChange={(v) => setUrgent(!!v)} />
-            <Text className="text-[14px]">{t('加急')}</Text>
-          </Pressable>
-          <Text className="text-muted-foreground ml-auto text-xs" testID="wf-draft-status">
+      <View className="bg-card">
+        <View className="flex-row items-center gap-ui-sm pr-ui-lg">
+          <View className="flex-1">
+            <CheckRow multiple title={t('加急')} checked={urgent} onPress={() => setUrgent((u) => !u)} testID="wf-start-urgent" />
+          </View>
+          <Text className="text-muted-foreground shrink text-ui-caption" testID="wf-draft-status">
             {fromOld
               ? ''
               : draft.status === 'saving'
@@ -421,10 +416,10 @@ function Filler({
                     : ''}
           </Text>
         </View>
-        <Button onPress={() => void submit()} disabled={start.isPending || uploads.uploading > 0} testID="wf-start-submit">
-          {start.isPending ? <ActivityIndicator size="small" color="white" /> : null}
-          <Text>{t('提交')}</Text>
-        </Button>
+        <ActionBar>
+          <Button className="flex-1" busy={start.isPending} onPress={() => void submit()}
+            disabled={uploads.uploading > 0} testID="wf-start-submit">{t('提交')}</Button>
+        </ActionBar>
       </View>
 
       {picking ? (
@@ -456,10 +451,10 @@ function Banner({
 }) {
   return (
     <View
-      className={`mx-4 mt-4 rounded-xl px-3 py-2 ${tone === 'warn' ? 'bg-amber-500/15' : 'bg-muted'}`}
+      className={`mx-ui-lg mt-ui-lg rounded-ui-card px-ui-md py-ui-sm ${tone === 'warn' ? 'bg-warn/15' : 'bg-muted'}`}
       testID={testID}
     >
-      <Text className={`text-xs leading-5 ${tone === 'warn' ? 'text-amber-800 dark:text-amber-200' : 'text-muted-foreground'}`}>
+      <Text className={`text-ui-caption leading-5 ${tone === 'warn' ? 'text-warn' : 'text-muted-foreground'}`}>
         {children}
       </Text>
     </View>

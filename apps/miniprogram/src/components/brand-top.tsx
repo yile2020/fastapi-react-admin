@@ -6,9 +6,9 @@ import { topInset } from '@/platform/insets'
 
 
 /** 品牌头：淡紫渐变落到页面底色，收着榫卯标记和名字。形状同 `apps/mobile/src/components/brand-top.tsx` */
-export function BrandTop({ children }: PropsWithChildren) {
+export function BrandTop({ hero, children }: PropsWithChildren<{ hero?: boolean }>) {
   return (
-    <View className='brand-top' style={{ paddingTop: `${topInset() + 12}px` }}>
+    <View className={hero ? 'brand-top brand-hero' : 'brand-top'} style={{ paddingTop: `${topInset() + 12}px` }}>
       <View className='column brand-top-body'>
         <View className='brand-line'>
           <View className='tenon' />

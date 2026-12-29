@@ -2,11 +2,12 @@ import { View } from '@tarojs/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Avatar, Group, ListRow } from '@/components/mobile'
 import { BrandTop } from '@/components/brand-top'
-import { DangerRow, Group, GroupHeader, LinkRow } from '@/components/grouped'
+import { DangerRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { useTabBar } from '@/components/tab-bar'
-import { Avatar, Chevron } from '@/components/ui'
+import { Chevron } from '@/components/ui'
 import { errorText } from '@/lib/api'
 import { accountKind } from '@/lib/format'
 import { confirmDialog, go, toast } from '@/lib/nav'
@@ -66,13 +67,9 @@ function Me() {
         </View>
       </BrandTop>
       <View className='column body'>
-        <GroupHeader>{t('安全')}</GroupHeader>
         <Group>
-          <LinkRow id='me-password' icon='key-round' label={t('修改密码')} onClick={() => go('password')} />
-        </Group>
-        <View className='me-gap' />
-        <Group>
-          <LinkRow id='me-settings' icon='settings' label={t('设置')} onClick={() => go('settings')} />
+          <ListRow arrow id='me-password' icon='key-round' title={t('修改密码')} onClick={() => go('password')} />
+          <ListRow arrow id='me-settings' icon='settings' title={t('设置')} onClick={() => go('settings')} />
         </Group>
         <View className='me-gap' />
         <Group>

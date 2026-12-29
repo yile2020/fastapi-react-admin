@@ -1,11 +1,12 @@
 import { Text, View } from '@tarojs/components'
 import { useTranslation } from 'react-i18next'
 
+import { Skeleton, StateBlock } from '@/components/mobile'
 import { BrandTop } from '@/components/brand-top'
 import { GroupHeader, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { useTabBar } from '@/components/tab-bar'
-import { Count, ErrorBlock, Icon, Skeletons } from '@/components/ui'
+import { Count, Icon } from '@/components/ui'
 import { go } from '@/lib/nav'
 import { useUnread } from '@/lib/notices'
 import { usePerm } from '@/lib/perm'
@@ -56,7 +57,7 @@ function Apps() {
               <Count n={badge(a.page)} />
             </View>
           </View>
-          <Text className='app-label ellipsis'>{t(a.label)}</Text>
+          <Text className='app-label'>{t(a.label)}</Text>
         </View>
       ))}
     </View>
@@ -74,11 +75,11 @@ function Apps() {
         {/* 三种「空」分开：没问上 / 还在问 / 问到了但没授权 */}
         {!perm.known && perm.error ? (
           <View className='apps-gap'>
-            <ErrorBlock title={t('权限没问上')} message={perm.error} onRetry={() => void perm.refetch()} />
+            <StateBlock kind='error' title={t('权限没问上')} message={perm.error} onRetry={() => void perm.refetch()} />
           </View>
         ) : !perm.known ? (
           <View className='apps-gap'>
-            <Skeletons n={1} />
+            <Skeleton lines={1} />
           </View>
         ) : admin.length > 0 ? (
           <>

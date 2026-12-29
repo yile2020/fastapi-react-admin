@@ -6,9 +6,9 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
-import { Group, GroupHeader, ValueRow } from '@/components/grouped'
+import { Avatar, Group, Skeleton, StateBlock, Tag } from '@/components/mobile'
+import { GroupHeader, ValueRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Avatar, Badge, Empty, ErrorBlock, Skeletons } from '@/components/ui'
 import { api } from '@/lib/api'
 import { accountKind } from '@/lib/format'
 
@@ -36,17 +36,17 @@ function User() {
   const u = q.data
 
   if (!u) {
-    if (!q.isError) return <Skeletons n={2} />
+    if (!q.isError) return <Skeleton lines={2} />
     const gone = q.error instanceof ApiError && q.error.httpStatus === 404
     if (gone || (q.error instanceof ApiError && q.error.isForbidden))
       return (
-        <Empty
+        <StateBlock kind='empty'
           icon='user-round-x'
           title={gone ? t('这个用户不存在') : t('你没有查看这个用户的权限')}
-          hint={gone ? t('可能已经被删除了。') : t('需要「用户查询」权限，找管理员分配。')}
+          message={gone ? t('可能已经被删除了。') : t('需要「用户查询」权限，找管理员分配。')}
         />
       )
-    return <ErrorBlock title={t('用户拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+    return <StateBlock kind='error' title={t('用户拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
   }
 
   const name = u.nickname || u.username
@@ -59,7 +59,7 @@ function User() {
             <View id='user-name' className='user-name ellipsis'>
               {name}
             </View>
-            {u.status === 0 && <Badge>{t('停用')}</Badge>}
+            {u.status === 0 && <Tag>{t('停用')}</Tag>}
           </View>
           <View className='row-sub mono'>@{u.username}</View>
         </View>

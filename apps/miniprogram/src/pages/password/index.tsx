@@ -1,10 +1,10 @@
-import { Input, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { FieldRow, Group, GroupNote } from '@/components/grouped'
+import { Button, Group, Input } from '@/components/mobile'
+import { FieldRow, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Btn } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
 import { toast } from '@/lib/nav'
 import { dropSession } from '@/lib/session'
@@ -46,7 +46,7 @@ function Password() {
 
   const row = (key: keyof typeof v, label: string) => (
     <FieldRow label={label}>
-      <Input id={`pw-${key}`} className='input' password value={v[key]} onInput={(e) => setV((old) => ({ ...old, [key]: e.detail.value }))} />
+      <Input id={`pw-${key}`} inline password value={v[key]} onChange={(value) => setV((old) => ({ ...old, [key]: value }))} />
     </FieldRow>
   )
 
@@ -67,9 +67,9 @@ function Password() {
         <GroupNote>{t('服务端有强度与历史密码校验，不合格会在提交时告诉你。')}</GroupNote>
       )}
       <View className='actions'>
-        <Btn id='pw-submit' busy={busy} disabled={!ready} onClick={() => void submit()}>
+        <Button id='pw-submit' busy={busy} disabled={!ready} onClick={() => void submit()}>
           {t('确认修改')}
-        </Btn>
+        </Button>
       </View>
     </View>
   )

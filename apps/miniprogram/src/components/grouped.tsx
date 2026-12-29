@@ -1,8 +1,6 @@
 import { Text, View } from '@tarojs/components'
 import type { PropsWithChildren, ReactNode } from 'react'
 
-import { Chevron, Icon } from './ui'
-
 
 /** iOS 分组列表，形状和尺寸同 `apps/mobile/src/components/grouped.tsx` */
 export const GroupHeader = ({ children, extra }: PropsWithChildren<{ extra?: ReactNode }>) => (
@@ -12,7 +10,15 @@ export const GroupHeader = ({ children, extra }: PropsWithChildren<{ extra?: Rea
   </View>
 )
 
-export const Group = ({ children }: PropsWithChildren) => <View className='group'>{children}</View>
+export function Group({ title, footer, children }: PropsWithChildren<{ title?: ReactNode; footer?: ReactNode }>) {
+  return (
+    <>
+      {title && <GroupHeader>{title}</GroupHeader>}
+      <View className='group'>{children}</View>
+      {footer && <GroupNote>{footer}</GroupNote>}
+    </>
+  )
+}
 
 export const GroupNote = ({ children, bad }: PropsWithChildren<{ bad?: boolean }>) => (
   <View className={bad ? 'group-note bad' : 'group-note'}>{children}</View>
@@ -20,7 +26,7 @@ export const GroupNote = ({ children, bad }: PropsWithChildren<{ bad?: boolean }
 
 /** 表单的一行：左标签右输入 */
 export const FieldRow = ({ label, children }: PropsWithChildren<{ label: string }>) => (
-  <View className='row'>
+  <View className='row row-field'>
     <Text className='row-label'>{label}</Text>
     {children}
   </View>
@@ -42,38 +48,12 @@ export function PressRow({ id, disabled, onClick, onLongPress, children }: Props
     <View
       id={id}
       className={disabled ? 'row row-disabled' : 'row'}
-      hoverClass={disabled ? 'none' : 'row-active'}
+      hoverClass={disabled || (!onClick && !onLongPress) ? 'none' : 'row-active'}
       onClick={disabled ? undefined : onClick}
       onLongPress={onLongPress}
     >
       {children}
     </View>
-  )
-}
-
-/** 最常见的入口行：图标 · 文字 · 右侧的值 · 箭头。图标永远单色，状态写在值上 */
-export function LinkRow({ icon, label, value, strong, ...press }: PressProps & { icon?: string; label: string; value?: ReactNode; strong?: boolean }) {
-  return (
-    <PressRow {...press}>
-      {icon && <Icon name={icon} className='row-icon' />}
-      <Text className='row-main'>{label}</Text>
-      {value && <View className={strong ? 'row-value row-value-strong' : 'row-value'}>{value}</View>}
-      <Chevron />
-    </PressRow>
-  )
-}
-
-/** 单选的一行，选中打勾 */
-export function CheckRow({ label, hint, checked, busy, extra, ...press }: PressProps & { label: string; hint?: string; checked: boolean; busy?: boolean; extra?: string }) {
-  return (
-    <PressRow {...press}>
-      <View className='row-main'>
-        <View>{label}</View>
-        {hint && <View className='row-sub'>{hint}</View>}
-      </View>
-      {extra && <Text className='row-value mono'>{extra}</Text>}
-      {busy ? <View className='spinner' /> : checked ? <Icon name='check' className='on' /> : null}
-    </PressRow>
   )
 }
 

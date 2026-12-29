@@ -1,16 +1,17 @@
 import { ScrollView, Text, View } from '@tarojs/components'
-import { type ComponentType, useState } from 'react'
+import { type ComponentType, type PropsWithChildren, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormData, type FormField, isEmpty, type TrackItem } from '@admin/api'
-import { formatDateTime } from '@admin/i18n'
+import { type FormData, type FormField, isEmpty, visibleFormFields } from '@admin/api'
 
 import { useDebounced } from '@/lib/debounce'
 import { useDepts, useDirectory, useFiles, useUsersByIds } from '@/lib/workflow'
 
+import { ReadonlyField } from './mobile-workflow'
 import { Attachments } from './attachments'
 import { Group, GroupHeader, PressRow } from './grouped'
-import { Btn, Chevron, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
+import { Button, SearchField, Sheet } from './mobile'
+import { Chevron, Empty, ErrorBlock, Icon, Spinner } from './ui'
 
 
 export type Files = Record<string, { name: string }>
@@ -48,6 +49,13 @@ export function useFieldText(fields: FormField[], data: FormData): FieldText {
   }
 }
 
+/** 分组标题。可填和只读长一样 */
+export const FormSection = ({ id, children }: PropsWithChildren<{ id: string }>) => (
+  <View id={`field-${id}`} className='form-section'>
+    {children}
+  </View>
+)
+
 /** 一个有值的只读字段 */
 export function FieldBody({ field: f, value, text, files }: { field: FormField; value: unknown; text: FieldText; files: Files }) {
   if (f.type === 'attachment') return <FileField ids={list(value)} files={files} />
@@ -83,20 +91,28 @@ export function FormFields({ fields, data, files, RecordField }: {
   RecordField: ComponentType<{ value: unknown }>
 }) {
   const { t } = useTranslation()
-  const shown = fields.filter((f) => f.type === 'description' || !isEmpty(data[f.id]))
+  // 没值的不画；一组全没值时，那组的标题也不留
+  const shown = visibleFormFields({ fields }, new Set(fields.filter((f) => f.type !== 'description' && isEmpty(data[f.id])).map((f) => f.id)))
   const text = useFieldText(shown, data)
 
   if (shown.length === 0) return null
   return (
     <View className='card'>
-      {shown.map((f) => (
-        <View key={f.id} id={`field-${f.id}`} className='field'>
-          <View className='field-label'>{f.type === 'description' ? (f.content ?? f.label) : f.label}</View>
-          {f.type === 'relation' ? (
-            f.source === 'my_approved' ? <RecordField value={data[f.id]} /> : <View className='field-error'>{t('记录来源不可用')}</View>
-          ) : f.type !== 'description' && <FieldBody field={f} value={data[f.id]} text={text} files={files} />}
-        </View>
-      ))}
+      {shown.map((f) =>
+        f.type === 'description' ? (
+          f.widget === 'section' ? <FormSection key={f.id} id={f.id}>{f.label}</FormSection> : <View key={f.id} className='form-text'>{f.content ?? f.label}</View>
+        ) : (
+          <ReadonlyField key={f.id} field={f}>
+            {f.type !== 'relation' ? (
+              <FieldBody field={f} value={data[f.id]} text={text} files={files} />
+            ) : f.source === 'my_approved' ? (
+              <RecordField value={data[f.id]} />
+            ) : (
+              <View className='field-error'>{t('记录来源不可用')}</View>
+            )}
+          </ReadonlyField>
+        ),
+      )}
     </View>
   )
 }
@@ -168,35 +184,6 @@ export function PickNodes({
   )
 }
 
-/** 审批进度：竖向时间轴。条目由 `@admin/api` 的 `progressItems` 算，和网页端、移动端同一份 */
-export const Track = ({ items }: { items: TrackItem[] }) => (
-  <View className='card'>
-    {items.map((it) => (
-      <View key={it.key} className={it.state === 'future' || it.state === 'skipped' ? 'step step-faded' : 'step'}>
-        <View className='step-rail'>
-          <View className={`step-dot step-${it.state}`} />
-          <View className='step-line' />
-        </View>
-        <View className='step-body'>
-          <View className='item-line'>
-            <Text className='step-title'>{it.title}</Text>
-            {it.tag && <Text className='step-tag'>{it.tag}</Text>}
-          </View>
-          {it.time && <View className='step-time'>{formatDateTime(it.time)}</View>}
-          {it.people?.map((p, i) => (
-            <View key={i} className='step-person'>
-              <Text>{p.name}</Text>
-              {p.result && <Text className={`step-result result-${p.result.tone}`}>{p.result.text}</Text>}
-              {p.opinion && <View className='step-opinion'>{p.opinion}</View>}
-            </View>
-          ))}
-          {it.note && <View className='step-time'>{it.note}</View>}
-        </View>
-      </View>
-    ))}
-  </View>
-)
-
 export type Picked = { id: string; name: string }
 
 /** 选人。单选点一下就定，多选要点「确定」 */
@@ -254,9 +241,9 @@ export function UserPicker({
       </ScrollView>
       {multiple && (
         <View className='sheet-actions'>
-          <Btn id='picker-done' disabled={picked.length === 0} onClick={() => onDone(picked)}>
+          <Button id='picker-done' disabled={picked.length === 0} onClick={() => onDone(picked)}>
             {picked.length > 0 ? t('确定（{{n}}）', { n: picked.length }) : t('确定')}
-          </Btn>
+          </Button>
         </View>
       )}
     </Sheet>

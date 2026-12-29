@@ -88,8 +88,14 @@ H5 在 Chromium 里用假数据看过浅色和深色。**没对真后端提交�
 
 ## 样式照移动端来
 
-令牌（`src/app.css`）和 `src/components/`（`BrandTop` / `Group` / `PressRow` / `DangerRow`）抄自 [`apps/mobile`](../mobile/AGENTS.md)，
-那边改了这里要跟着改。尺寸按 750 设计稿写，是移动端 dp 的两倍。
+两端共用的颜色和尺寸来自 [移动端规则](../../packages/ui/mobile/tokens.json)。在根目录运行 `pnpm mobile:tokens` 后提交两端生成物，`pnpm mobile:check` 校验是否同步。
+生成的 `src/mobile-tokens.css` 用实际像素（Taro 保留大写 PX）。旧页面其余尺寸沿用 750 稿。按钮和输入框最小高度 48，小按钮 32，触摸区至少 44，系统大字可以撑高。
+
+- [基础与组合组件](src/components/mobile.tsx) 和 [审批组件](src/components/mobile-workflow.tsx) 分开导入，目录展示用不到会话和文件下载。图标名取自 `components/icons.css`。
+- 页面使用 `Button`。页面 CSS 的字号和圆角从规则取值，禁止单独覆盖按钮样式或另写色值，运行小程序测试校验。次按钮为 `secondary`，驳回入口用 `reject`，只有最后一步危险确认用 `danger`。操作顺序、禁用条件和输入草稿由调用方管理。
+- 确认面板底部已有「返回」，不再显示关闭图标。普通面板保留带「关闭」读屏名的图标。微信会先将返回交给原生面板，提交成功须等面板收起再离开详情。
+- [沙箱目录](catalog/pages/demo/index.tsx) 用 `pnpm --filter @admin/miniprogram catalog:h5` 单独编译。将生成的 dist/catalog 目录内容放到后台同源 `/mobile-sandbox/`，不加到正式小程序或普通 H5 路由。父窗口通过登录和开发开关后才加载它，通过网址参数传入示例数据，不传业务数据。窗口内切换语言不能写后台的语言偏好。
+- 本地可从仓库根目录构建 web、目录和演示版 H5（`pnpm --filter @admin/miniprogram demo:h5`）后运行 `node apps/miniprogram/prototype/server.mjs 18893=apps/web/dist`，端口可以替换。用演示账号登录，打开 `/sandbox/components?c=mobile-action-bar`。演示服务仅限本机，不能部署到正式环境。
 
 - 🔴 **每个页面最外层用 `.page`**：H5 的页面容器 `.taro_page` 自带白底，底色只写在 `body` 上看不见（实测：白卡片糊在白底上，深色模式下半屏是白的）
 - **`Button` 的样式要叠两个类名**（`.btn.btn-primary`）：Taro 自带的是「标签名 + 属性选择器」，单个类名压不过，禁用时文字会变成看不清的浅色
@@ -98,7 +104,7 @@ H5 在 Chromium 里用假数据看过浅色和深色。**没对真后端提交�
 - 🔴 **公共组件的样式只在 `src/app.tsx` 里引，顺序固定**。写在各组件里，小程序合并样式时先后会乱（实测：构建只给一条
   `Conflicting order` 警告），同权重的规则谁赢就看运气
 - 两个页面都用的类要放 `components/` 的样式里：留在某一页的 `index.css`，另一页用了不报错，只是没样式（选项面板就这样裸过）
-- 导航栏是自定义的，状态栏高度走 `platform/insets`。深色模式只有 H5 有，小程序还没开 `darkmode`
+- 导航栏是自定义的，状态栏高度走 `platform/insets`。页面样式跟随深浅色，已在微信开发者工具 320 宽深色和 H5 验证。小程序未启用 `darkmode`，原生状态栏和页签栏的真机配色仍需核对。
 
 ## 体积：语言包按端裁剪
 

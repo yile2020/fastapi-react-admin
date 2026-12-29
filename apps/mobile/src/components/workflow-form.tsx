@@ -1,3 +1,5 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { useIsFocused } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
@@ -9,7 +11,6 @@ import {
   ChevronRightIcon,
   PaperclipIcon,
   PlusIcon,
-  SearchIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react-native'
@@ -19,10 +20,11 @@ import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-
 
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { Input } from '@/components/ui/input'
+import { CheckRow, SearchField } from '@/components/ui/grouped'
+import { Input, Textarea } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { Overlay, ReadonlyValue, UserPicker } from '@/components/workflow'
+import { ReadonlyField, UserPicker } from '@/components/workflow'
 import { uploadGate } from '@/lib/workflow-upload'
 import { formatBytes } from '@/lib/attachments'
 import {
@@ -108,13 +110,13 @@ export function WorkflowForm({
   if (shown.length === 0) return null
 
   return (
-    <View className="bg-card mx-4 rounded-2xl px-4 py-1" testID="wf-form">
+    <View className="bg-card mx-ui-lg rounded-ui-card px-ui-lg py-ui-xs" testID="wf-form">
       {shown.map((f, i) => {
         const border = i > 0 ? 'border-border border-t' : ''
         if (f.type === 'description') {
           return (
-            <View key={f.id} className={`py-3 ${border}`}>
-              <Text className={f.widget === 'section' ? 'text-primary text-base font-semibold' : 'text-muted-foreground text-[13px] leading-5'}>
+            <View key={f.id} className={`py-ui-md ${border}`}>
+              <Text className={f.widget === 'section' ? 'text-primary-text text-ui-body font-semibold' : 'text-muted-foreground text-ui-secondary leading-5'}>
                 {f.widget === 'section' ? f.label : f.content || f.label}
               </Text>
             </View>
@@ -123,25 +125,25 @@ export function WorkflowForm({
         const editable = canEdit(f)
         const error = errors?.[f.id] ?? (editable && formValueProblem(f, value[f.id], t))
         return (
-          <View key={f.id} onLayout={e => onPosition?.(f.id, e.nativeEvent.layout.y)} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
-            <View className="flex-row items-center gap-1">
-              <Text className="text-muted-foreground text-[13px]">{f.label}</Text>
-              {editable && f.required ? <Text className="text-destructive text-[13px]">*</Text> : null}
-              {f.calc ? <Text className="text-muted-foreground/70 ml-auto text-xs">{t('自动计算')}</Text> : null}
+          <View key={f.id} onLayout={e => onPosition?.(f.id, e.nativeEvent.layout.y)} className={`gap-ui-sm py-ui-md ${border}`} testID={`wf-field-${f.id}`}>
+            <View className="flex-row items-center gap-ui-xs">
+              <Text className="text-muted-foreground text-ui-secondary">{f.label}</Text>
+              {editable && f.required ? <Text className="text-action-red text-ui-secondary">*</Text> : null}
+              {f.calc ? <Text className="text-muted-foreground ml-auto text-ui-caption">{t('自动计算')}</Text> : null}
             </View>
             {f.calc ? (
-              <Text className="text-[15px]">{isEmpty(ruled.data[f.id]) ? '—' : String(ruled.data[f.id])}</Text>
+              <Text className="text-ui-body">{isEmpty(ruled.data[f.id]) ? '—' : String(ruled.data[f.id])}</Text>
             ) : f.type === 'relation' ? (
               f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={editable ? (v) => set(f.id, v) : undefined} />
                 : <Text>{t('记录来源不可用')}</Text>
             ) : editable ? (
               <FieldInput {...uploads} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} />
             ) : (
-              <ReadonlyValue field={f} value={value[f.id]} files={files ?? {}} />
+              <ReadonlyField field={f} value={value[f.id]} files={files ?? {}} />
             )}
-            {editable && f.helpText && <Text className="text-muted-foreground text-xs">{f.helpText}</Text>}
+            {editable && f.helpText && <Text className="text-muted-foreground text-ui-caption">{f.helpText}</Text>}
             {error ? (
-              <Text className="text-destructive text-xs" testID={`wf-error-${f.id}`}>
+              <Text className="text-action-red text-ui-caption" testID={`wf-error-${f.id}`}>
                 {error}
               </Text>
             ) : null}
@@ -186,25 +188,22 @@ function FieldInput({
     case 'time':
       return <Input testID={`wf-input-${f.id}`} keyboardType={f.type === 'phone' ? 'phone-pad' : 'default'}
         maxLength={f.type === 'phone' ? 16 : 5} value={String(value ?? '')}
-        placeholder={placeholder || (f.type === 'time' ? 'HH:mm' : undefined)} onChangeText={onChange} />
+        placeholder={placeholder || (f.type === 'time' ? 'HH:mm' : undefined)} onChange={onChange} />
     case 'text':
       return (
         <Input
           value={(value as string) ?? ''}
           placeholder={placeholder}
-          onChangeText={onChange}
+          onChange={onChange}
           testID={`wf-input-${f.id}`}
         />
       )
     case 'textarea':
       return (
-        <Input
+        <Textarea
           value={(value as string) ?? ''}
           placeholder={placeholder}
-          onChangeText={onChange}
-          multiline
-          textAlignVertical="top"
-          className="h-24 py-2"
+          onChange={onChange}
           testID={`wf-input-${f.id}`}
         />
       )
@@ -217,7 +216,7 @@ function FieldInput({
           value={(value as string) ?? ''}
           placeholder={placeholder ?? '0.00'}
           keyboardType="decimal-pad"
-          onChangeText={(s) => onChange(s.replace(/[^\d.-]/g, ''))}
+          onChange={(s) => onChange(s.replace(/[^\d.-]/g, ''))}
           testID={`wf-input-${f.id}`}
         />
       )
@@ -270,7 +269,7 @@ function NumberInput({
       value={text}
       placeholder={placeholder}
       keyboardType="numeric"
-      onChangeText={(s) => {
+      onChange={(s) => {
         const clean = s.replace(/[^\d.-]/g, '')
         setText(clean)
         onChange(parseNum(clean))
@@ -304,9 +303,9 @@ function PickerBox({
     <Pressable
       onPress={onPress}
       testID={testID}
-      className="border-input bg-background dark:bg-input/30 active:bg-muted min-h-10 flex-row items-center gap-2 rounded-md border px-3 py-2"
+      className="border-input bg-background active:bg-muted min-h-ui-input flex-row items-center gap-ui-sm rounded-ui-small border px-ui-md py-ui-sm"
     >
-      <Text className={`flex-1 text-base leading-5 ${text ? '' : 'text-muted-foreground/50'}`}>{text || placeholder}</Text>
+      <Text className={`flex-1 text-ui-body leading-5 ${text ? '' : 'text-muted-foreground'}`}>{text || placeholder}</Text>
       <Icon as={icon} className="text-muted-foreground size-4" />
     </Pressable>
   )
@@ -321,14 +320,9 @@ function OptionField({ field: f, value, onChange }: { field: FormField; value: u
   const options = f.options ?? []
   const picked = multiple ? ((value as string[]) ?? []) : isEmpty(value) ? [] : [value as string]
   if (f.widget === 'radio') return (
-    <View className="flex-row flex-wrap gap-2">
-      {options.map((o) => (
-        <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: value === o.value }}
-          onPress={() => onChange(value === o.value ? null : o.value)}
-          className={`rounded-md border px-3 py-2 ${value === o.value ? 'border-primary bg-primary/10' : 'border-input'}`}>
-          <Text>{o.label}</Text>
-        </Pressable>
-      ))}
+    <View>
+      {options.map(o => <CheckRow key={o.value} title={o.label} checked={value === o.value}
+        onPress={() => onChange(value === o.value ? null : o.value)} />)}
     </View>
   )
   const label = picked.map((v) => options.find((o) => o.value === v)?.label ?? v).join('、')
@@ -377,22 +371,22 @@ function OptionSheet({
   const { t } = useTranslation()
   const [picked, setPicked] = React.useState(() => new Set(initial))
   return (
-    <Overlay open onClose={onClose} variant="bottom" testID="wf-options">
-      <View className="mb-3 flex-row items-center">
-        <Text className="flex-1 text-base font-semibold">{title}</Text>
+    <Sheet open onClose={onClose} variant="bottom" testID="wf-options">
+      <View className="mb-ui-md flex-row items-center gap-ui-sm">
+        <Text className="flex-1 text-ui-body font-semibold">{title}</Text>
         {multiple ? (
           // 保持原选项的顺序，不按点的先后
           <Button size="sm" onPress={() => onDone(options.filter((o) => picked.has(o.value)).map((o) => o.value))}>
-            <Text>{t('确定')}</Text>
+            {t('确定')}
           </Button>
         ) : null}
+        <SheetClose onClose={onClose} />
       </View>
-      <ScrollView style={{ maxHeight: 360 }}>
-        {options.map((o, i) => {
+      <ScrollView className="shrink" keyboardShouldPersistTaps="handled">
+        {options.map(o => {
           const on = picked.has(o.value)
           return (
-            <Pressable
-              key={o.value}
+            <CheckRow key={o.value} title={o.label} checked={on} multiple={multiple}
               testID={`wf-option-${o.value}`}
               onPress={() => {
                 if (!multiple) return onDone([o.value])
@@ -403,15 +397,11 @@ function OptionSheet({
                   return next
                 })
               }}
-              className={`active:bg-muted flex-row items-center py-3.5 ${i > 0 ? 'border-border border-t' : ''}`}
-            >
-              <Text className={`flex-1 text-[15px] ${on ? 'text-primary font-medium' : ''}`}>{o.label}</Text>
-              {on ? <Icon as={CheckIcon} className="text-primary size-5" /> : null}
-            </Pressable>
+            />
           )
         })}
       </ScrollView>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -512,26 +502,26 @@ function Calendar({
 
   const [a, b] = sel
   return (
-    <Overlay open onClose={onClose} variant="bottom" testID="wf-calendar">
-      <View className="mb-2 flex-row items-center">
-        <Pressable onPress={() => shift(-1)} hitSlop={10} className="p-1" accessibilityLabel={t('上个月')}>
+    <Sheet open onClose={onClose} variant="bottom" testID="wf-calendar">
+      <View className="mb-ui-sm flex-row items-center">
+        <Pressable onPress={() => shift(-1)} hitSlop={10} className="p-ui-xs" accessibilityLabel={t('上个月')}>
           <Icon as={ChevronLeftIcon} className="text-foreground size-5" />
         </Pressable>
-        <Text className="flex-1 text-center text-base font-semibold">{t('{{y}} 年 {{m}} 月', { y: ym.y, m: ym.m + 1 })}</Text>
-        <Pressable onPress={() => shift(1)} hitSlop={10} className="p-1" accessibilityLabel={t('下个月')}>
+        <Text className="flex-1 text-center text-ui-body font-semibold">{t('{{y}} 年 {{m}} 月', { y: ym.y, m: ym.m + 1 })}</Text>
+        <Pressable onPress={() => shift(1)} hitSlop={10} className="p-ui-xs" accessibilityLabel={t('下个月')}>
           <Icon as={ChevronRightIcon} className="text-foreground size-5" />
         </Pressable>
       </View>
       <View className="flex-row">
         {[t('周一'), t('周二'), t('周三'), t('周四'), t('周五'), t('周六'), t('周日')].map((w) => (
-          <Text key={w} className="text-muted-foreground flex-1 py-1 text-center text-xs">
+          <Text key={w} className="text-muted-foreground flex-1 py-ui-xs text-center text-ui-caption">
             {w}
           </Text>
         ))}
       </View>
       <View className="flex-row flex-wrap">
         {cells.map((d, i) => {
-          if (!d) return <View key={i} style={{ width: `${100 / 7}%` }} className="h-11" />
+          if (!d) return <View key={i} style={{ width: `${100 / 7}%` }} className="min-h-ui-touch" />
           const edge = d === a || d === b
           const inside = !!a && !!b && d > a && d < b
           return (
@@ -539,12 +529,12 @@ function Calendar({
               key={d}
               onPress={() => tap(d)}
               style={{ width: `${100 / 7}%` }}
-              className={`h-11 items-center justify-center ${inside ? 'bg-primary/10' : ''}`}
+              className={`min-h-ui-touch items-center justify-center ${inside ? 'bg-primary-soft' : ''}`}
               testID={`wf-day-${d}`}
             >
-              <View className={`size-9 items-center justify-center rounded-full ${edge ? 'bg-primary' : ''}`}>
+              <View className={`size-9 items-center justify-center rounded-ui-round ${edge ? 'bg-primary' : ''}`}>
                 <Text
-                  className={`text-[15px] ${edge ? 'text-primary-foreground font-semibold' : d === today ? 'text-primary font-semibold' : ''}`}
+                  className={`text-ui-body ${edge ? 'text-primary-foreground font-semibold' : d === today ? 'text-primary-text font-semibold' : ''}`}
                 >
                   {Number(d.slice(8))}
                 </Text>
@@ -553,12 +543,12 @@ function Calendar({
           )
         })}
       </View>
-      <View className="mt-3 flex-row items-center gap-2">
-        <Button variant="ghost" size="sm" onPress={onClear}>
-          <Text>{t('清空')}</Text>
+      <View className="mt-ui-md flex-row items-center gap-ui-sm">
+        <Button variant="secondary" size="sm" onPress={onClear}>
+          {t('清空')}
         </Button>
         {mode === 'range' ? (
-          <Text className="text-muted-foreground flex-1 text-center text-xs">
+          <Text className="text-muted-foreground flex-1 text-center text-ui-caption">
             {a && b ? `${a} ~ ${b}` : a ? t('再点一下结束日期') : t('先点开始日期')}
           </Text>
         ) : (
@@ -566,11 +556,11 @@ function Calendar({
         )}
         {mode === 'range' ? (
           <Button size="sm" disabled={!a || !b} onPress={() => onDone([a!, b!])} testID="wf-calendar-done">
-            <Text>{t('确定')}</Text>
+            {t('确定')}
           </Button>
         ) : null}
       </View>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -676,28 +666,18 @@ function DeptPicker({
   }, [q.data, keyword])
 
   return (
-    <Overlay open onClose={onClose} variant="full" testID="wf-dept-picker">
+    <Sheet open onClose={onClose} variant="full" testID="wf-dept-picker">
       <View className="flex-1">
-        <View className="flex-row items-center gap-3 px-4 py-3">
-          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('取消')}>
-            <Icon as={XIcon} className="text-foreground size-5" />
-          </Pressable>
-          <Text className="flex-1 text-base font-semibold">{t('选择部门')}</Text>
+        <View className="flex-row items-center gap-ui-md px-ui-lg py-ui-md">
+          <Text className="flex-1 text-ui-body font-semibold">{t('选择部门')}</Text>
+          <SheetClose onClose={onClose} />
         </View>
-        <View className="bg-card mx-4 flex-row items-center gap-2 rounded-xl px-3">
-          <Icon as={SearchIcon} className="text-muted-foreground size-4" />
-          <Input
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder={t('搜索部门')}
-            className="h-11 flex-1 border-0 bg-transparent px-0 shadow-none"
-          />
-        </View>
+        <SearchField className="mx-ui-lg" value={keyword} onChange={setKeyword} placeholder={t('搜索部门')} />
         {q.error && !q.data ? (
-          <View className="items-center gap-2 pt-10">
-            <Text className="text-destructive text-sm">{q.error.message}</Text>
-            <Button variant="outline" size="sm" onPress={() => void q.refetch()}>
-              <Text>{t('重试')}</Text>
+          <View className="items-center gap-ui-sm pt-10">
+            <Text className="text-action-red text-ui-secondary">{q.error.message}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void q.refetch()}>
+              {t('重试')}
             </Button>
           </View>
         ) : q.isPending ? (
@@ -707,23 +687,23 @@ function DeptPicker({
             data={rows}
             keyExtractor={(d) => d.id}
             keyboardShouldPersistTaps="handled"
-            contentContainerClassName="px-4 pt-3 pb-10"
-            ListEmptyComponent={<Text className="text-muted-foreground pt-10 text-center text-sm">{t('没有匹配的部门')}</Text>}
+            contentContainerClassName="px-ui-lg pt-ui-md pb-10"
+            ListEmptyComponent={<Text className="text-muted-foreground pt-10 text-center text-ui-secondary">{t('没有匹配的部门')}</Text>}
             renderItem={({ item, index }) => (
               <Pressable
                 onPress={() => onDone(item.id)}
                 testID={`wf-dept-${item.id}`}
-                style={{ paddingLeft: 16 + item.depth * 18 }}
-                className={`bg-card active:bg-muted flex-row items-center gap-3 py-3 pr-4 ${index === 0 ? 'rounded-t-xl' : 'border-border border-t'} ${index === rows.length - 1 ? 'rounded-b-xl' : ''}`}
+                style={{ paddingLeft: mobileTokens.space.lg * (1 + item.depth) }}
+                className={`bg-card active:bg-muted flex-row items-center gap-ui-md py-ui-md pr-ui-lg ${index === 0 ? 'rounded-t-ui-card' : 'border-border border-t'} ${index === rows.length - 1 ? 'rounded-b-ui-card' : ''}`}
               >
-                <Text className={`flex-1 text-[15px] ${item.id === current ? 'text-primary font-medium' : ''}`}>{item.name}</Text>
-                {item.id === current ? <Icon as={CheckIcon} className="text-primary size-5" /> : null}
+                <Text className={`flex-1 text-ui-body ${item.id === current ? 'text-primary-text font-medium' : ''}`}>{item.name}</Text>
+                {item.id === current ? <Icon as={CheckIcon} className="text-primary-text size-5" /> : null}
               </Pressable>
             )}
           />
         )}
       </View>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -743,11 +723,11 @@ function TableInput({
   const { t } = useTranslation()
   const cols = f.columns ?? []
   return (
-    <View className="gap-2">
+    <View className="gap-ui-sm">
       {value.map((row, i) => (
-        <View key={i} className="bg-muted/50 gap-2 rounded-xl px-3 py-2.5">
+        <View key={i} className="bg-muted/50 gap-ui-sm rounded-ui-card px-ui-md py-ui-md">
           <View className="flex-row items-center">
-            <Text className="text-muted-foreground flex-1 text-xs">{t('第 {{n}} 行', { n: i + 1 })}</Text>
+            <Text className="text-muted-foreground flex-1 text-ui-caption">{t('第 {{n}} 行', { n: i + 1 })}</Text>
             <Pressable
               hitSlop={10}
               accessibilityLabel={t('删除这一行')}
@@ -758,10 +738,10 @@ function TableInput({
             </Pressable>
           </View>
           {cols.map((c) => (
-            <View key={c.id} className="gap-1">
-              <View className="flex-row gap-1">
-                <Text className="text-muted-foreground text-xs">{c.label}</Text>
-                {c.required ? <Text className="text-destructive text-xs">*</Text> : null}
+            <View key={c.id} className="gap-ui-xs">
+              <View className="flex-row gap-ui-xs">
+                <Text className="text-muted-foreground text-ui-caption">{c.label}</Text>
+                {c.required ? <Text className="text-action-red text-ui-caption">*</Text> : null}
               </View>
               <FieldInput {...uploads}
                 field={{ ...c, id: `${f.id}-${i}-${c.id}` }}
@@ -772,7 +752,7 @@ function TableInput({
           ))}
         </View>
       ))}
-      <Button variant="outline" size="sm" className="self-start" onPress={() => onChange([...value, {}])} testID={`wf-row-add-${f.id}`}>
+      <Button variant="secondary" size="sm" className="self-start" onPress={() => onChange([...value, {}])} testID={`wf-row-add-${f.id}`}>
         <Icon as={PlusIcon} className="size-4" />
         <Text>{t('添加一行')}</Text>
       </Button>
@@ -853,7 +833,7 @@ function AttachmentInput({
   }
 
   return (
-    <View className="gap-1.5" testID={`wf-files-${id}`}>
+    <View className="gap-ui-sm" testID={`wf-files-${id}`}>
       {ids.map((fid) => {
         const i = unknown.indexOf(fid)
         const d = i >= 0 ? details[i] : undefined
@@ -861,12 +841,12 @@ function AttachmentInput({
           uploaded[fid]?.name ?? files?.[fid]?.name ?? d?.data?.original_name ?? (d?.isError ? t('（文件信息没取到）') : '…')
         const size = uploaded[fid]?.size ?? d?.data?.size
         return (
-          <View key={fid} className="bg-muted/50 flex-row items-center gap-2 rounded-lg px-3 py-2">
+          <View key={fid} className="bg-muted/50 flex-row items-center gap-ui-sm rounded-ui-small px-ui-md py-ui-sm">
             <Icon as={PaperclipIcon} className="text-muted-foreground size-4" />
-            <Text className="flex-1 text-[14px]" numberOfLines={1}>
+            <Text className="flex-1 text-ui-body" numberOfLines={1}>
               {name}
             </Text>
-            {size !== undefined ? <Text className="text-muted-foreground text-xs">{formatBytes(size)}</Text> : null}
+            {size !== undefined ? <Text className="text-muted-foreground text-ui-caption">{formatBytes(size)}</Text> : null}
             <Pressable
               hitSlop={10}
               disabled={busy}
@@ -878,21 +858,20 @@ function AttachmentInput({
           </View>
         )
       })}
-      <Button
-        variant="outline"
+      <Button busy={busy}
+        variant="secondary"
         size="sm"
         className="self-start"
         disabled={busy}
         onPress={() => void pick()}
         testID={`wf-files-add-${id}`}
       >
-        {busy ? <ActivityIndicator size="small" /> : <Icon as={PlusIcon} className="size-4" />}
-        <Text>{busy ? t('上传中…') : image ? t('选择图片') : t('添加附件')}</Text>
+        {image ? t('选择图片') : t('添加附件')}
       </Button>
       {image && (
-        <Button variant="outline" size="sm" className="self-start" disabled={busy}
+        <Button variant="secondary" size="sm" className="self-start" disabled={busy}
           onPress={() => void pick(true)} testID={`wf-album-${id}`}>
-          <Text>{t('从相册选择')}</Text>
+          {t('从相册选择')}
         </Button>
       )}
     </View>

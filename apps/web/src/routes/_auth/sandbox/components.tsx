@@ -8,6 +8,7 @@ import { requireAuth } from "@admin/platform/auth/guards"
  * 露不露出来由参数配置的 DEV 组决定（见 pages/dev-sandbox/api.ts）。
  */
 const searchSchema = z.object({
+  platform: z.enum(["pc", "app", "h5"]).optional().catch(undefined),
   /** 当前组件 */
   c: z.string().optional(),
   /** 搜索词 */

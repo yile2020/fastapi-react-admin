@@ -6,12 +6,12 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
+import { ActionBar, Button, Skeleton, StateBlock } from '@/components/mobile'
 import { Attachments } from '@/components/attachments'
 import { GroupHeader } from '@/components/grouped'
 import { NoticeMeta } from '@/components/notice'
 import { RichText } from '@/components/rich-text'
 import { Screen } from '@/components/screen'
-import { Btn, Empty, ErrorBlock, Skeletons } from '@/components/ui'
 import { errorText } from '@/lib/api'
 import { toast } from '@/lib/nav'
 import { publishedAt, useMarkRead, useNotice, useNoticeFiles } from '@/lib/notices'
@@ -45,17 +45,17 @@ function Notice() {
   }, [n, mutate])
 
   if (!n) {
-    if (!q.isError) return <Skeletons n={2} />
+    if (!q.isError) return <Skeleton lines={2} />
     // 后端对撤回 / 过期 / 删除一律 404，重试多少次都一样，不给重试按钮
     if (q.error instanceof ApiError && q.error.httpStatus === 404)
       return (
-        <Empty
+        <StateBlock kind='empty'
           icon='megaphone-off'
           title={t('这条公告已撤回或已过期')}
-          hint={t('发布方已经把它收回，或者它过了有效期，正文和附件都看不到了。')}
+          message={t('发布方已经把它收回，或者它过了有效期，正文和附件都看不到了。')}
         />
       )
-    return <ErrorBlock title={t('公告拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
+    return <StateBlock kind='error' title={t('公告拉取失败')} message={q.error.message} onRetry={() => void q.refetch()} />
   }
 
   const needsAck = n.require_ack && !n.read && n.notification_id != null
@@ -82,30 +82,28 @@ function Notice() {
                 <Attachments files={files.data} />
               </View>
             ) : files.isError ? (
-              <ErrorBlock title={t('附件加载失败')} message={files.error.message} onRetry={() => void files.refetch()} />
+              <StateBlock kind='error' title={t('附件加载失败')} message={files.error.message} onRetry={() => void files.refetch()} />
             ) : (
-              <Skeletons n={1} />
+              <Skeleton lines={1} />
             )}
           </>
         )}
       </View>
       {needsAck && (
-        <View className='bottom-bar'>
-          <View className='column bottom-bar-body'>
-            <Btn
-              id='notice-ack'
-              busy={mark.isPending}
-              onClick={() =>
-                mutate(n.notification_id!, {
-                  onSuccess: () => toast(t('已确认阅读')),
-                  onError: (e) => toast(`${t('没能标为已读')}：${errorText(e)}`),
-                })
-              }
-            >
-              {t('我已阅读')}
-            </Btn>
-          </View>
-        </View>
+        <ActionBar>
+          <Button
+            id='notice-ack'
+            busy={mark.isPending}
+            onClick={() =>
+              mutate(n.notification_id!, {
+                onSuccess: () => toast(t('已确认阅读')),
+                onError: (e) => toast(`${t('没能标为已读')}：${errorText(e)}`),
+              })
+            }
+          >
+            {t('我已阅读')}
+          </Button>
+        </ActionBar>
       )}
     </>
   )

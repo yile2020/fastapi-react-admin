@@ -4,6 +4,8 @@
   "private": true,
   "description": "微信小程序 + 微信 H5（issue #447）：Taro + React 19，一套页面编两端",
   "scripts": {
+    "demo:h5": "MOBILE_DEMO=1 taro build --type h5",
+    "catalog:h5": "MOBILE_CATALOG=1 taro build --type h5",
     "dev:h5": "taro build --type h5 --watch",
     "dev:weapp": "taro build --type weapp --watch",
     "build:h5": "taro build --type h5",

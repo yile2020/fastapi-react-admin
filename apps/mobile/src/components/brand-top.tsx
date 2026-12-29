@@ -2,7 +2,8 @@ import { LinearGradient } from 'expo-linear-gradient'
 import * as React from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useCSSVariable } from 'uniwind'
+import { useUniwind } from 'uniwind'
+import { mobileTokens } from '@/styles/mobile-tokens'
 
 import { TenonMark } from '@/components/tenon-mark'
 import { Text } from '@/components/ui/text'
@@ -22,25 +23,18 @@ import { BRAND } from '@/lib/brand'
  */
 export function BrandTop({ children }: { children?: React.ReactNode }) {
   const insets = useSafeAreaInsets()
-  const bgVar = useCSSVariable('--color-background')
-  const bg = typeof bgVar === 'string' ? bgVar : '#f4f2fa'
-  const fgVar = useCSSVariable('--color-foreground')
-  const fg = typeof fgVar === 'string' ? fgVar : '#171523'
-  const primaryVar = useCSSVariable('--color-primary')
-  const primary = typeof primaryVar === 'string' ? primaryVar : '#4630db'
-
-  // 纯黑页面（深色）就不叠紫了，见上面那条
-  const dark = bg.toLowerCase() === '#000000' || bg.toLowerCase() === '#000'
-  const from = dark ? bg : '#e9e3ff'
+  const { theme } = useUniwind()
+  const { background, brandTint, brandMark } = theme === 'dark' ? mobileTokens.dark : mobileTokens.light
+  const { space } = mobileTokens
 
   return (
     <LinearGradient
-      colors={[from, bg]}
-      style={{ paddingTop: insets.top + 6, paddingBottom: 14, paddingHorizontal: 20, gap: 12 }}
+      colors={[brandTint, background]}
+      style={{ paddingTop: insets.top + space.sm, paddingBottom: space.md, paddingHorizontal: space.lg, gap: space.md }}
     >
-      <View className="flex-row items-center gap-2">
-        <TenonMark size={16} color={dark ? fg : primary} />
-        <Text className="text-muted-foreground font-mono text-[10.5px]">{BRAND.wordmark}</Text>
+      <View className="flex-row items-center gap-ui-sm">
+        <TenonMark size={space.lg} color={brandMark} />
+        <Text className="text-muted-foreground font-mono text-ui-caption">{BRAND.wordmark}</Text>
       </View>
       {children}
     </LinearGradient>

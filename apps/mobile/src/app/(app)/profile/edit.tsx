@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Group, Row } from '@/components/grouped'
+import { Group, Row } from '@/components/ui/grouped'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import { api } from '@/lib/api'
 import { pickAvatar, uploadAvatar } from '@/lib/avatar'
 import { parseFieldErrors, type FieldErrors } from '@/lib/field-errors'
@@ -103,11 +103,11 @@ export default function EditProfileScreen() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="bg-background flex-1">
-      <ScrollView contentContainerClassName="gap-4 py-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerClassName="gap-ui-lg py-ui-lg" keyboardShouldPersistTaps="handled">
         <Group>
-          <Row first className="gap-3.5 py-3">
-            <UserAvatar name={user.nickname || user.username} src={user.avatar} size={56} testID="edit-avatar-preview" />
-            <View className="flex-1 items-start gap-1">
+          <Row first className="gap-ui-md py-ui-md">
+            <Avatar name={user.nickname || user.username} src={user.avatar} size={56} testID="edit-avatar-preview" />
+            <View className="flex-1 items-start gap-ui-xs">
               {/*
                * 🔴 上传接口挂着 `sys:file:upload`，而且是 POST —— 还要过 `is_staff` 那道闸
                * （见 `lib/perm.ts`），所以用 `canWrite` 不是 `can`。没权限时**说出来**，
@@ -116,18 +116,17 @@ export default function EditProfileScreen() {
                * 「还在问」还是「问失败了」，后者不能停在一句永远转不完的「正在确认」。
                */}
               {perm.canWrite('sys:file:upload') ? (
-                <Button
-                  variant="outline"
+                <Button busy={uploading}
+                  variant="secondary"
                   size="sm"
                   disabled={uploading || saving}
                   onPress={() => void upload()}
                   testID="edit-avatar-pick"
                 >
-                  {uploading ? <ActivityIndicator size="small" /> : null}
-                  <Text>{uploading ? t('上传中…') : t('从相册选择')}</Text>
+                  {t('从相册选择')}
                 </Button>
               ) : (
-                <Text className="text-muted-foreground text-xs leading-5" testID="edit-avatar-no-perm">
+                <Text className="text-muted-foreground text-ui-caption leading-5" testID="edit-avatar-no-perm">
                   {perm.known
                     ? t('你没有上传文件的权限，只能在下面填图片地址')
                     : perm.error
@@ -141,25 +140,25 @@ export default function EditProfileScreen() {
 
         <Group>
           <Row first>
-            <Text className="min-w-[70px] shrink-0 text-[15px]">{t('昵称')}</Text>
+            <Text className="min-w-[70px] shrink-0 text-ui-body">{t('昵称')}</Text>
             <Input
               value={nickname}
-              onChangeText={(v) => {
+              onChange={(v) => {
                 setNickname(v)
                 // 改了就把这一格的错误清掉 —— 留着的话用户改对了还红着，
                 // 会以为「改了也没用」
                 if (fieldErrors.nickname) setFieldErrors((p) => ({ ...p, nickname: '' }))
               }}
               testID="edit-nickname"
-              className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+              inline
             />
           </Row>
           <FieldError message={fieldErrors.nickname} testID="edit-nickname-error" />
           <Row>
-            <Text className="min-w-[70px] shrink-0 text-[15px]">{t('头像')}</Text>
+            <Text className="min-w-[70px] shrink-0 text-ui-body">{t('头像')}</Text>
             <Input
               value={avatar}
-              onChangeText={(v) => {
+              onChange={(v) => {
                 setAvatar(v)
                 if (fieldErrors.avatar) setFieldErrors((p) => ({ ...p, avatar: '' }))
               }}
@@ -168,31 +167,29 @@ export default function EditProfileScreen() {
               keyboardType="url"
               placeholder="https://"
               testID="edit-avatar"
-              className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+              inline
             />
           </Row>
           <FieldError message={fieldErrors.avatar} testID="edit-avatar-error" />
         </Group>
 
-        <Text className="text-muted-foreground px-5 text-xs leading-5">
+        <Text className="text-muted-foreground px-ui-lg text-ui-caption leading-5">
           {t('头像地址留空表示清除；也可以直接粘贴一个已有的图片地址。')}
         </Text>
 
         {error ? (
-          <Text className="text-destructive px-5 text-sm" testID="edit-error">
+          <Text className="text-action-red px-ui-lg text-ui-secondary" testID="edit-error">
             {error}
           </Text>
         ) : null}
 
-        <View className="px-4 pt-1">
-          <Button
+        <View className="px-ui-lg pt-ui-xs">
+          <Button busy={saving}
             disabled={!dirty || saving}
             onPress={() => void save()}
             testID="edit-save"
-            className="h-[50px] rounded-xl"
           >
-            {saving ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text className="text-base font-semibold">{saving ? t('保存中') : t('保存')}</Text>
+            {t('保存')}
           </Button>
         </View>
       </ScrollView>
@@ -209,7 +206,7 @@ export default function EditProfileScreen() {
 function FieldError({ message, testID }: { message?: string; testID?: string }) {
   if (!message) return null
   return (
-    <Text className="text-destructive px-5 pb-2 text-xs leading-4" testID={testID}>
+    <Text className="text-action-red px-ui-lg pb-ui-sm text-ui-caption leading-4" testID={testID}>
       {message}
     </Text>
   )
