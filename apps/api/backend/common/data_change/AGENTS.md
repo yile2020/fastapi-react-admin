@@ -94,8 +94,8 @@ PR 第一版合并前跑了一次独立评审，下面五条都是**读代码能
 统一包一层（`test_celery_tasks_record_their_changes_as_scheduled_tasks`）；操作日志详情的「这次改了什么」只取第一页 50 条，
 现在超出时给「还有 N 条」的链接，trace_id 是占位的 `-` 时不查。
 
-⚠️ 评审还提了一条**没改**的：trace_id 可以由客户端带 `X-Request-ID` 指定（`RequestIdPlugin(validate=True)` 接受任何合法 UUID），
-所以「这次改了什么」能被伪造成挂在别人的请求下。操作人照样记的是真的那个人，影响的只是关联关系 —— 这是 trace 机制本身的事，不在这里改。
+⚠️ 关闭 OTLP 时服务端生成 32 位请求 ID，忽略传入的 `X-Request-ID`（#580）。启用 OTLP 时沿用 span 的 trace_id，
+可能受上游 `traceparent` 影响。「这次改了什么」只用于关联，操作人仍以变更记录为准。
 
 ## 来源：流式响应要显式传操作人
 

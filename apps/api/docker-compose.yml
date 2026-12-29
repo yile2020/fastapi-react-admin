@@ -47,6 +47,8 @@ services:
     restart: always
     environment:
       - TZ=Asia/Shanghai
+      # 配套 fba_alloy，不能用环境变量强制开启而盖过挂载的 .env.server。
+      - GRAFANA_ALLOY_DEPLOYED=true
     # 如果你是 mysql 用户，应将 fba_postgres 修改为 fba_mysql
     depends_on:
       - fba_postgres

@@ -48,8 +48,9 @@
 
 1. **`ENVIRONMENT='prod'`** —— 它在 `backend/core/conf.py: check_env()` 里动三样：
    关掉 `/openapi`（连带 `/docs`、`/redoc` 一起失效，它们依赖 openapi schema）、
-   关掉 `/static` 静态挂载、**打开** `GRAFANA_METRICS_ENABLE`。
-   注意第三条方向和前两条相反 —— `/metrics` 会因此暴露出来，反代层记得挡住或加鉴权。
+   关掉 `/static` 静态挂载、默认打开 `/metrics`（可用 `GRAFANA_METRICS_ENABLE=false` 关闭）。
+   反代层记得挡住指标端点或加鉴权。普通生产默认不外发 OTLP，显式设置 `GRAFANA_OTLP_ENABLE=false`
+   可确保只保留本地日志和指标。启用外发时只使用可信的接收端和网络。
    ⚠️ 它**不**碰 Celery broker。上游 `check_env()` 里那行「prod 无条件切 rabbitmq」
    已经删掉了，broker 只认 `.env` 的 `CELERY_BROKER`
    （`backend/app/task/celery.py: get_broker_url`）—— 要用 rabbitmq 就自己写进 `.env`

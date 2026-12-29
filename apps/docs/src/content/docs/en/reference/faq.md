@@ -244,6 +244,12 @@ See [Astro build Node requirements](https://github.com/yile2020/fastapi-react-ad
 
 ## Deployment and operations
 
+### OTLP export failures
+
+`Failed to export` or `UNAVAILABLE` means the API is trying to export. If you have no collector, set `GRAFANA_OTLP_ENABLE=false` and restart the API. Otherwise check DNS, the gRPC port and proxy settings from the API network. A healthy API does not guarantee delivery.
+
+The SDK retries in the background with backoff. Retry warnings and final errors are limited separately by signal and status code. The first is logged immediately. The next occurrence after a minute includes a count of suppressed repeats. Final errors remain in local logs. After recovery, check logs and spans for a new request and confirm new metrics arrive. Batches that exhaust retries may be lost.
+
 ### Production config check fails
 
 **Symptom**: `ENVIRONMENT=prod，但有 N 项配置不合格，拒绝启动` (production config check failed)
