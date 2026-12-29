@@ -97,4 +97,4 @@ export { createIdempotentSender } from './idempotent'
 export { draftSnapshot, keepUntouchedMarks, pendingMarks, restoreMarks, syncMarks } from './ai-marks'
 export { createSerialQueue, persistDraft, type DraftIO, type Persisted } from './draft-save'
 
-export { activePatch, businessRequest, canRunAction, customPayload, type BusinessAction, type CustomRequest } from './workflow-business'
+export * from './workflow-business'

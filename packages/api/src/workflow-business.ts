@@ -15,7 +15,7 @@ type Access = {
   my_task_id: string | null
   business_actions?: BusinessAction[]
   field_perms: Record<string, string>
-  form_schema: FormSchema
+  form_schema: Pick<FormSchema, 'fields'> & { schemaVersion?: 1 }
   form_data: FormData
 }
 
@@ -35,21 +35,20 @@ export function businessRequest(
   id: string,
   opinion: string,
   patch: FormData,
-  t: (key: string) => string
-): CustomRequest | string {
+): { ok: true; body: CustomRequest } | { ok: false; reason: 'opinion' | 'gone' } | { ok: false; reason: 'missing'; missing: Record<string, string> } {
   const button = d.business_actions?.find((a) => a.id === id)
-  if (!task || task !== d.my_task_id || !button) return t('操作不可用')
+  if (!task || task !== d.my_task_id || !button || !isKnownAction(button)) return { ok: false, reason: 'gone' }
   const body: CustomRequest = { action: 'custom', task_id: task, action_id: button.id }
-  if (button.opinion === 'required' && !opinion.trim()) return t('请填写意见')
+  if (button.opinion === 'required' && !opinion.trim()) return { ok: false, reason: 'opinion' }
   if (button.opinion !== 'none' && opinion.trim()) body.opinion = opinion.trim()
   if (button.validate) {
     const form = activePatch(d, patch)
     const editable = new Set(Object.keys(d.field_perms).filter((k) => d.field_perms[k] === 'editable'))
-    const missing = Object.values(missingRequired(d.form_schema, { ...d.form_data, ...form }, editable))
-    if (missing.length) return [t('请填写必填项'), ...missing].join(' · ')
+    const missing = missingRequired(d.form_schema, { ...d.form_data, ...form }, editable)
+    if (Object.keys(missing).length) return { ok: false, reason: 'missing', missing }
     if (Object.keys(form).length) body.form = form
   }
-  return body
+  return { ok: true, body }
 }
 
 /** 只序列化协议白名单，不让来自其他操作的可选键随请求发出。 */
@@ -73,3 +72,34 @@ export function canRunAction(
   if (!detail.capabilities.some(c => c.action === action && c.enabled)) return false
   return action !== 'send_back' || detail.send_back_targets.some(x => x.node_id === target)
 }
+
+export const BUSINESS_TARGET_TEXT = {
+  next: '流转至下一步',
+  return: '退回重办',
+  reject: '驳回并结束',
+  cancel: '终止流程',
+} as const
+
+export function isKnownAction(b: BusinessAction) {
+  return ['primary', 'default', 'danger'].includes(b.style) &&
+    ['optional', 'required', 'none'].includes(b.opinion) &&
+    Object.prototype.hasOwnProperty.call(BUSINESS_TARGET_TEXT, b.target) &&
+    typeof b.validate === 'boolean'
+}
+
+export function splitActions(list: BusinessAction[]) {
+  const primary = list.find(b => b.style === 'primary') ?? list.find(b => b.style !== 'danger') ?? list[0]
+  return { primary, more: list.filter(b => b !== primary) }
+}
+
+export function settledBy(
+  d: { records: readonly { action: string; actor_id?: string | null; task_id: string | null; detail: { action_id?: string } | null }[] },
+  me: string | null,
+  task: string,
+  actionId: string,
+) {
+  return !!me && d.records.some(r => r.action === 'custom' && r.actor_id === me && r.task_id === task && r.detail?.action_id === actionId)
+}
+
+/** 审批通知没有 `source`，单号在 `link` 里（后端 `runtime_service.detail_link`）。认不出来就只标已读 */
+export const workflowIdOf = (link: string | null | undefined) => /^\/workflow\/inbox\?id=(\d+)$/.exec(link ?? '')?.[1] ?? null

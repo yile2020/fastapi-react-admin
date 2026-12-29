@@ -404,8 +404,13 @@ function ActionBar({
 
   async function submitCustom() {
     if (act.isPending || !button || !d.my_task_id) return
-    const body = businessRequest(d, d.my_task_id, button.id, opinion, patch, t)
-    if (typeof body === 'string') return setCustomError(body)
+    const result = businessRequest(d, d.my_task_id, button.id, opinion, patch)
+    if (!result.ok) {
+      return setCustomError(result.reason === 'missing'
+        ? [t('请填写必填项'), ...Object.values(result.missing)].join(' · ')
+        : result.reason === 'opinion' ? t('请填写意见') : t('操作不可用'))
+    }
+    const { body } = result
     try {
       await act.mutateAsync(body)
       toast.success(t('操作成功'))
