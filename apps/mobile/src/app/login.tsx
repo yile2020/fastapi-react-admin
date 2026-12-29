@@ -637,8 +637,8 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <View className="mt-auto flex-row items-center justify-between gap-ui-md px-ui-lg pt-ui-xl">
-            <Text numberOfLines={1} className="text-muted-foreground shrink font-mono text-ui-caption">
+          <View className="mt-auto items-center gap-ui-xs px-ui-lg pt-ui-xl">
+            <Text className="text-muted-foreground text-center font-mono text-ui-caption">
               {BRAND.stack.join(' · ')}
             </Text>
             <Text className="text-muted-foreground font-mono text-ui-caption">{BRAND.version}</Text>

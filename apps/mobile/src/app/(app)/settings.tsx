@@ -85,8 +85,8 @@ export default function SettingsScreen() {
         </Row>
         {UPDATE_SUPPORTED ? <UpdateRow /> : null}
         <Row>
-          <Text className="flex-1 text-ui-body">{t('技术栈')}</Text>
-          <Text className="text-muted-foreground shrink font-mono text-ui-caption" numberOfLines={1}>
+          <Text className="text-ui-body">{t('技术栈')}</Text>
+          <Text className="text-muted-foreground flex-1 text-right font-mono text-ui-caption">
             {BRAND.stack.join(' · ')}
           </Text>
         </Row>
