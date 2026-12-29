@@ -30,22 +30,6 @@ sidebar:
 
 迁移链的承诺实测过：2026-10-31 在 MySQL 8.4 上，用 v0.0.1 建的库一路升到当时的最新版，和模型比对结构差异为 0。
 
-## OTLP 外发
-
-**升级前检查 API 挂载的 `.env.server`。** 普通生产默认只保留本地日志、请求 ID 和 `/metrics`。新版全栈示例随附 Alloy，生产环境只配置过非空 `GRAFANA_OTLP_GRPC_ENDPOINT` 的部署也会继续外发。开发环境只填地址不会开启外发。
-
-| 原有配置 | 升级操作 |
-|---|---|
-| 自建接收端叫 `fba_alloy`，过去靠默认地址收数据 | 加 `GRAFANA_OTLP_ENABLE=true`，否则 API 启动会提示默认关闭 |
-| 维护自己的全栈 Compose 副本 | 同样显式开启，或同步新版 `fba_server` 的 `GRAFANA_ALLOY_DEPLOYED=true` |
-| `GRAFANA_METRICS_ENABLE=false` | 旧版生产会忽略它。现在它会关掉两项，仍要采集请设 `GRAFANA_OTLP_ENABLE=true`，还要抓取指标就删掉旧行 |
-| `GRAFANA_METRICS_ENABLE=`、`GRAFANA_OTLP_ENABLE=` 或 `GRAFANA_ALLOY_DEPLOYED=` 留空 | 按未设置处理，可删掉空行 |
-| `GRAFANA_METRICS_ENABLE=true`，只抓指标 | 旧开关仍会同时开启外发，另加 `GRAFANA_OTLP_ENABLE=false` |
-
-只改挂载的 `.env.server` 内容时，重启 API 即可。如果在全栈 Compose 的 `environment` 中补了标记，请运行 `docker compose up -d fba_server` 重建服务容器。`docker compose restart` 不会更新容器的环境变量。
-
-新开关优先于旧开关和接收端地址。关闭外发时，API 忽略传入的 `X-Request-ID`，生成 32 位 ID 并通过同名响应头返回，不再沿用上游 `traceparent`。未捕获异常产生的 500 响应没有该响应头，这类响应以响应体的 `trace_id` 为准。开启时按链路 ID 关联日志，在接收端核对一次新请求和下一批指标。详见[监控配置](/features/monitoring/#配置项)。
-
 ## 镜像部署升级
 
 ```bash
@@ -100,6 +84,28 @@ TAG=<旧> bash prod.sh up
 已经直接换了旧镜像、站点停了的：先 `TAG=<新> bash prod.sh pull && TAG=<新> bash prod.sh up` 起回新版，再按上面的步骤做。
 
 详细命令见[部署到服务器](/getting-started/deployment/)。
+
+## 升级到 1.7.0
+
+### OTLP 外发
+
+:::caution
+如果旧部署只靠默认地址 `fba_alloy:4317` 接收监控数据，**请在升级到 1.7.0 前手动在 API 挂载的 `.env.server` 中添加 `GRAFANA_OTLP_ENABLE=true`**。否则升级后 API 将停止向该地址发送日志、链路和指标。
+:::
+
+从 1.7.0 起，普通生产默认只保留本地日志、请求 ID 和 `/metrics`。新版全栈示例随附 Alloy，生产环境只配置过非空 `GRAFANA_OTLP_GRPC_ENDPOINT` 的部署也会继续外发。开发环境只填地址不会开启外发。
+
+| 原有配置 | 升级操作 |
+|---|---|
+| 自建接收端叫 `fba_alloy`，过去靠默认地址收数据 | 加 `GRAFANA_OTLP_ENABLE=true`，否则 API 启动会提示默认关闭 |
+| 维护自己的全栈 Compose 副本 | 同样显式开启，或同步新版 `fba_server` 的 `GRAFANA_ALLOY_DEPLOYED=true` |
+| `GRAFANA_METRICS_ENABLE=false` | 旧版生产会忽略它。现在它会关掉两项，仍要采集请设 `GRAFANA_OTLP_ENABLE=true`，还要抓取指标就删掉旧行 |
+| `GRAFANA_METRICS_ENABLE=`、`GRAFANA_OTLP_ENABLE=` 或 `GRAFANA_ALLOY_DEPLOYED=` 留空 | 按未设置处理，可删掉空行 |
+| `GRAFANA_METRICS_ENABLE=true`，只抓指标 | 旧开关仍会同时开启外发，另加 `GRAFANA_OTLP_ENABLE=false` |
+
+只改挂载的 `.env.server` 内容时，重启 API 即可。如果在全栈 Compose 的 `environment` 中补了标记，请运行 `docker compose up -d fba_server` 重建服务容器。`docker compose restart` 不会更新容器的环境变量。
+
+新开关优先于旧开关和接收端地址。关闭外发时，API 忽略传入的 `X-Request-ID`，生成 32 位 ID 并通过同名响应头返回，不再沿用上游 `traceparent`。未捕获异常产生的 500 响应没有该响应头，这类响应以响应体的 `trace_id` 为准。开启时按链路 ID 关联日志，在接收端核对一次新请求和下一批指标。详见[监控配置](/features/monitoring/#配置项)。
 
 ## 升级到 1.6.1
 
