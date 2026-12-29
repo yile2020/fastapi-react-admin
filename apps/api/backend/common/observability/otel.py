@@ -16,6 +16,7 @@ from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs._internal.export import BatchLogRecordProcessor
+from opentelemetry.sdk._shared_internal import DuplicateFilter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -133,6 +134,16 @@ def init_logging(resource: Resource) -> None:
     )
 
 
+def configure_export_logging() -> None:
+    # SDK 按模板去重，会把不同信号、状态码的首条失败一起吞掉。只替换这个 logger 上的去重器。
+    logger = logging.getLogger('opentelemetry.exporter.otlp.proto.grpc.exporter')
+    for existing in logger.filters.copy():
+        if isinstance(existing, DuplicateFilter):
+            logger.removeFilter(existing)
+    if not any(isinstance(f, ExportFailureFilter) for f in logger.filters):
+        logger.addFilter(ExportFailureFilter())
+
+
 def init_otel(app: FastAPI) -> None:
     """
     初始化 OpenTelemetry
@@ -140,7 +151,7 @@ def init_otel(app: FastAPI) -> None:
     :param app: FastAPI 应用实例
     :return:
     """
-    logging.getLogger('opentelemetry.exporter.otlp.proto.grpc.exporter').addFilter(ExportFailureFilter())
+    configure_export_logging()
     resource = init_resource(settings.GRAFANA_PROMETHEUS_APP_NAME)
     init_tracer(resource)
     init_metrics(resource)

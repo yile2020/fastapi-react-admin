@@ -99,7 +99,7 @@ resp = requests.get(url, headers=sign_headers('GET', url, b'', access_key=AK, se
 ## 2. 响应与错误
 
 响应信封：`{"code": 200, "msg": "请求成功", "data": {...}, "trace_id": "..."}`。HTTP 状态码和 `code` 一致。
-报问题时请带上响应体里的 `trace_id`。关闭 OTLP 外发时，响应头 `X-Request-ID` 也会返回该值。
+报问题时请带上响应体里的 `trace_id`。关闭 OTLP 外发时，响应头 `X-Request-ID` 通常也会返回该值。未捕获异常产生的 500 响应没有该响应头，这类响应以响应体的 `trace_id` 为准。
 
 | HTTP | 原因 | 怎么处理 |
 |---|---|---|

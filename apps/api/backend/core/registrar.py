@@ -175,6 +175,9 @@ async def register_init(app: FastAPI) -> AsyncGenerator[None, None]:
     :param app: FastAPI 应用实例
     :return:
     """
+    # Alembic 导入入口加载模型时临时关闭外发，只有 API 真正启动时才报告配置。
+    _log_otlp_config()
+
     # 🔴 prod **不建表**，生产环境唯一合法的建表途径是 alembic —— 见 _verify_production_database 的说明。
     # 开发环境只在库里还没有 alembic_version 时 create_all（见 dev_schema_action）
     if settings.ENVIRONMENT == 'prod':
@@ -573,6 +576,10 @@ def register_metrics(app: FastAPI) -> None:
     if settings.GRAFANA_OTLP_ENABLE:
         init_otel(app)
         init_plugin_otel_hooks(app)
+
+
+def _log_otlp_config() -> None:
+    if settings.GRAFANA_OTLP_ENABLE:
         log.info('OTLP 日志、链路和指标外发已启用，接收端由 GRAFANA_OTLP_GRPC_ENDPOINT 指定。')
     elif settings.ENVIRONMENT == 'prod' and settings.GRAFANA_OTLP_ENABLE is None:
         log.warning(

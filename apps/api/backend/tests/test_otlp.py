@@ -68,6 +68,20 @@ def test_otlp_priority_and_registration(monkeypatch, environment, metrics, expor
     assert expected_endpoint == config.GRAFANA_OTLP_GRPC_ENDPOINT
 
 
+@pytest.mark.parametrize('value', ['', '  '])
+def test_blank_otlp_switches_are_unset(monkeypatch, value):
+    monkeypatch.setenv('ENVIRONMENT', 'prod')
+    monkeypatch.setenv('GRAFANA_OTLP_ENABLE', value)
+    monkeypatch.setenv('GRAFANA_ALLOY_DEPLOYED', value)
+    monkeypatch.delenv('GRAFANA_METRICS_ENABLE', raising=False)
+    monkeypatch.delenv('GRAFANA_OTLP_GRPC_ENDPOINT', raising=False)
+    config = Settings(_env_file=ENV_EXAMPLE_FILE_PATH)
+    assert config.GRAFANA_OTLP_ENABLE is None
+    assert config.GRAFANA_ALLOY_DEPLOYED is False
+    monkeypatch.setenv('GRAFANA_OTLP_GRPC_ENDPOINT', 'collector:4317')
+    assert Settings(_env_file=ENV_EXAMPLE_FILE_PATH).GRAFANA_OTLP_ENABLE is True
+
+
 def test_alloy_compose_respects_mounted_env(monkeypatch, tmp_path):
     compose = yaml.safe_load((BASE_PATH.parent / 'docker-compose.yml').read_text(encoding='utf-8'))
     monkeypatch.setenv('ENVIRONMENT', 'prod')
@@ -140,25 +154,72 @@ def test_export_failures_keep_first_and_summarize_repeats(monkeypatch):
     assert '省略 1 条' in summary.getMessage()
 
 
-def test_alembic_loads_models_without_starting_exporters(monkeypatch):
+def test_grpc_logger_keeps_each_failure_and_counts_repeats(monkeypatch, caplog):
+    logger = logging.getLogger('opentelemetry.exporter.otlp.proto.grpc.exporter')
+    # 保留 SDK 注册的过滤器，验证整条日志路径。测试结束时恢复原列表。
+    monkeypatch.setattr(logger, 'filters', logger.filters.copy())
+    clock = Mock()
+    monkeypatch.setattr(otel, 'time', clock)
+    clock.monotonic.return_value = 100
+    otel.configure_export_logging()
+    failures = [
+        ('logs', grpc.StatusCode.UNAUTHENTICATED),
+        ('traces', grpc.StatusCode.PERMISSION_DENIED),
+        ('metrics', grpc.StatusCode.UNIMPLEMENTED),
+    ]
+
+    def emit(signal, code):
+        logger.error('Failed to export %s to %s, error code: %s, error details: %s', signal, 'collector', code, 'test')
+
+    for signal, code in failures:
+        emit(signal, code)
+    assert [record.args[::2] for record in caplog.records] == failures
+    otel.configure_export_logging()
+    assert sum(isinstance(f, otel.ExportFailureFilter) for f in logger.filters) == 1
+    caplog.clear()
+    for count, (signal, code) in enumerate(failures, 1):
+        for _ in range(count):
+            emit(signal, code)
+    assert not caplog.records
+    clock.monotonic.return_value += 60
+    for signal, code in failures:
+        emit(signal, code)
+    assert len(caplog.records) == 3
+    for count, message in enumerate(caplog.messages, 1):
+        assert f'省略 {count} 条' in message
+
+
+@pytest.mark.parametrize('environment', ['dev', 'prod'])
+def test_alembic_loads_models_without_starting_exporters(monkeypatch, environment):
     # Alembic 首次加载入口的行为只能在还没导入 backend.main 的新进程里验证。
     monkeypatch.setenv('GRAFANA_OTLP_ENABLE', 'true')
+    monkeypatch.setenv('GRAFANA_METRICS_ENABLE', 'false')
     script = """
 from alembic import command
 from alembic.config import Config
 from backend.core import registrar
 from backend.core.conf import settings
 from backend.common.model import MappedBase
+import sys
 
 def unexpected_export(app):
     raise AssertionError('Alembic started OTLP')
 
 registrar.init_otel = unexpected_export
+settings.ENVIRONMENT = sys.argv[1]
 command.stamp(Config('alembic.ini'), 'head', sql=True)
 assert 'sys_user' in MappedBase.metadata.tables
 assert settings.GRAFANA_OTLP_ENABLE is True
 """
-    subprocess.run([sys.executable, '-c', script], cwd=BASE_PATH, check=True, timeout=45)
+    result = subprocess.run(
+        [sys.executable, '-c', script, environment],
+        cwd=BASE_PATH,
+        check=True,
+        timeout=45,
+        capture_output=True,
+        text=True,
+    )
+    assert '已关闭 /metrics 和 OTLP' not in result.stdout + result.stderr
 
 
 def test_all_exporters_reach_configured_receiver(monkeypatch):

@@ -897,7 +897,12 @@ class Settings(BaseSettings):
     def check_env(cls, values: Any) -> Any:
         """检查环境变量"""
         # 旧版 prod 覆盖了空的开关；空地址也不能作为启用外发的依据。
-        for key in ('GRAFANA_METRICS_ENABLE', 'GRAFANA_OTLP_GRPC_ENDPOINT'):
+        for key in (
+            'GRAFANA_METRICS_ENABLE',
+            'GRAFANA_OTLP_ENABLE',
+            'GRAFANA_ALLOY_DEPLOYED',
+            'GRAFANA_OTLP_GRPC_ENDPOINT',
+        ):
             if isinstance(values.get(key), str) and not values[key].strip():
                 del values[key]
 

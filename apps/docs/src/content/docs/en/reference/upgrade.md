@@ -39,10 +39,12 @@ The migration promise was tested: on 2026-10-31, a MySQL 8.4 database created by
 | Your own receiver named `fba_alloy` used the default address | Set `GRAFANA_OTLP_ENABLE=true`. Otherwise the API warns at startup that export is off by default. |
 | You maintain a copy of the full-stack Compose file | Explicitly enable export or copy `GRAFANA_ALLOY_DEPLOYED=true` from the updated `fba_server` service. |
 | `GRAFANA_METRICS_ENABLE=false` | Production used to ignore this setting. It now disables both features. Set `GRAFANA_OTLP_ENABLE=true` to keep exporting and remove the old line if you also scrape metrics. |
-| Empty `GRAFANA_METRICS_ENABLE=` | Treated as unset. You can remove the line. |
+| Empty `GRAFANA_METRICS_ENABLE=`, `GRAFANA_OTLP_ENABLE=` or `GRAFANA_ALLOY_DEPLOYED=` | Treated as unset. You can remove the line. |
 | `GRAFANA_METRICS_ENABLE=true` for scraping only | The legacy switch still enables export too. Add `GRAFANA_OTLP_ENABLE=false`. |
 
-Restart the API after editing. The new switch takes precedence over the legacy switch and endpoint. With export off, the API ignores incoming `X-Request-ID` and `traceparent` values and returns a new 32-character ID in `X-Request-ID`. With export on, verify a new log and span share a trace ID at the receiver and check the next metrics batch. See [monitoring settings](/en/features/monitoring/#settings).
+If you only edited the mounted `.env.server`, restart the API. If you added the marker to `environment` in the full-stack Compose file, run `docker compose up -d fba_server` to recreate the container. `docker compose restart` keeps the existing container environment.
+
+The new switch takes precedence over the legacy switch and endpoint. With export off, the API ignores incoming `X-Request-ID` and `traceparent` values and returns a new 32-character ID in `X-Request-ID`. A 500 response caused by an unhandled exception lacks this header. Use the `trace_id` in the response body in that case. With export on, verify a new log and span share a trace ID at the receiver and check the next metrics batch. See [monitoring settings](/en/features/monitoring/#settings).
 
 ## Upgrading image deployments
 
