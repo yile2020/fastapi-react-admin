@@ -223,6 +223,13 @@ pnpm dev                                                # 打开 http://127.0.0.
 
 [MIT](./LICENSE)
 
+## 服务器赞助商（排名不分先后）
+
+| 赞助商 | 赞助内容 |
+| --- | --- |
+| [华纳云](https://www.hncloud.com) | 演示站接入服务器由华纳云赞助 |
+| [野草云](https://www.yecaoyun.com) | 本项目演示站服务器由野草云赞助 |
+
 ## 致谢
 
 感谢 [fastapi-best-architecture](https://github.com/fastapi-practices/fastapi_best_architecture) 的作者和贡献者 🙏
