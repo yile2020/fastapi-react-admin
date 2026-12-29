@@ -1,3 +1,4 @@
+import { Sheet } from '@/components/ui/sheet'
 import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
@@ -8,7 +9,7 @@ import * as React from 'react'
 import { ActivityIndicator, Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { GroupHeader } from '@/components/grouped'
+import { GroupHeader } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -16,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { FormFields, Overlay, StatusBadge, Track, UserPicker } from '@/components/workflow'
+import { FormFields, StatusBadge, Progress, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { useSession } from '@/lib/session'
@@ -134,7 +135,7 @@ function Loader({ id, me }: { id: string; me: string | null }) {
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('审批单打不开')}</AlertTitle>
         <AlertDescription>{problem.message}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} className="mt-2 self-start">
+        <Button variant="secondary" size="sm" onPress={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} className="mt-2 self-start">
           <Text>{t('重试')}</Text>
         </Button>
       </Alert>
@@ -413,7 +414,7 @@ function Detail({
 
         <GroupHeader>{t('审批进度')}</GroupHeader>
         {/* 被退回给我改：选审批人就在上面，预告要叫我去选；其他人看到的是陈述句（#257 第 3 条） */}
-        <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
+        <Progress items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </ScrollView>
 
       {showBar ? (
@@ -424,7 +425,7 @@ function Detail({
         >
           {more.length > 0 || group.more.length > 0 ? (
             <Button
-              variant="outline"
+              variant="secondary"
               className="h-12 rounded-xl px-4"
               onPress={() => {
                 Keyboard.dismiss()
@@ -438,7 +439,7 @@ function Detail({
           ) : null}
           {group.primary && (
             <Button className="h-14 flex-1 rounded-xl" testID={`wf-custom-${group.primary.id}`}
-              variant={group.primary.style === 'danger' ? 'destructive' : 'default'}
+              variant={group.primary.style === 'danger' ? 'danger' : 'primary'}
               disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploads.uploading > 0)}
               onPress={() => choose(group.primary)}>
               <Text numberOfLines={2} className="shrink text-center font-semibold">{group.primary.name}</Text>
@@ -447,7 +448,7 @@ function Detail({
           {primary.map((c) => (
             <Button
               key={c.action}
-              variant={c.action === 'approve' ? 'default' : 'outline'}
+              variant={c.action === 'approve' ? 'primary' : 'secondary'}
               disabled={!verified || !c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
               className="h-12 flex-1 rounded-xl"
               onPress={() => {
@@ -480,7 +481,7 @@ function Detail({
 
       </>}
       {selection && (
-        <Overlay open onClose={() => select(null)} busy={act.isPending} variant="bottom" testID="wf-business-sheet">
+        <Sheet open onClose={() => select(null)} busy={act.isPending} variant="bottom" testID="wf-business-sheet">
           <ScrollView style={{ maxHeight: 440 }} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 pb-2">
             {button && <>
               <Text className="text-lg font-semibold">{button.name}</Text>
@@ -495,13 +496,13 @@ function Detail({
               </Field>}
             </>}
             {!!reason && <Text className="text-destructive" testID="wf-action-error">{reason}</Text>}
-            {button && <Button variant={danger ? 'destructive' : 'default'} testID="wf-action-submit"
+            {button && <Button variant={danger ? 'danger' : 'primary'} testID="wf-action-submit"
               disabled={!ready || act.isPending} onPress={() => void submitBusiness()}>
               {act.isPending && <ActivityIndicator size="small" color="#fff" />}
               <Text>{t('确认')}</Text>
             </Button>}
           </ScrollView>
-        </Overlay>
+        </Sheet>
       )}
       <MoreSheet
         buttons={group.more}
@@ -618,7 +619,7 @@ function MoreSheet({
 }) {
   const { t } = useTranslation()
   return (
-    <Overlay open={open} onClose={onClose} variant="bottom" testID="wf-more">
+    <Sheet open={open} onClose={onClose} variant="bottom" testID="wf-more">
       <Text className="pb-2 text-base font-semibold">{t('更多操作')}</Text>
       <ScrollView className="bg-background rounded-2xl" style={{ maxHeight: 440 }}>
         {buttons.map(b => {
@@ -648,7 +649,7 @@ function MoreSheet({
           </Pressable>
         ))}
       </ScrollView>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -765,9 +766,9 @@ function ActionSheet({
   }
 
   if (stale) return (
-    <Overlay open onClose={onClose} variant="bottom">
+    <Sheet open onClose={onClose} variant="bottom">
       <Text className="text-destructive">{error || t('任务已变化，请重新查看。')}</Text>
-    </Overlay>
+    </Sheet>
   )
 
   const opinionLabel =
@@ -781,7 +782,7 @@ function ActionSheet({
 
   return (
     <>
-      <Overlay open onClose={onClose} busy={act.isPending} variant="bottom" testID="wf-action-sheet">
+      <Sheet open onClose={onClose} busy={act.isPending} variant="bottom" testID="wf-action-sheet">
         <View className="gap-4">
           <View className="gap-1">
             <Text className="text-lg font-semibold">
@@ -891,7 +892,7 @@ function ActionSheet({
 
           <Button
             disabled={!ok || act.isPending}
-            variant={action === 'reject' || action === 'terminate' || action === 'withdraw' ? 'destructive' : 'default'}
+            variant={action === 'reject' || action === 'terminate' || action === 'withdraw' ? 'danger' : 'primary'}
             onPress={() => void submit()}
             className="h-12 rounded-xl"
             testID="wf-action-submit"
@@ -902,7 +903,7 @@ function ActionSheet({
             </Text>
           </Button>
         </View>
-      </Overlay>
+      </Sheet>
       {need.users && picking ? (
         <UserPicker
           open

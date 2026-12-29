@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { Pressable, View } from 'react-native'
 
-import { Chevron } from '@/components/grouped'
+import { Chevron } from '@/components/ui/grouped'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'

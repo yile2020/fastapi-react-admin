@@ -26,7 +26,7 @@ export default function NotFoundScreen() {
           {t('链接可能已经失效，或者这一版还没有这个页面。')}
         </Text>
         <Link href="/" asChild>
-          <Button variant="outline" size="sm" className="mt-1">
+          <Button variant="secondary" size="sm" className="mt-1">
             <Text>{t('回到首页')}</Text>
           </Button>
         </Link>

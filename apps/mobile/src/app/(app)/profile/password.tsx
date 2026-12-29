@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Group, Row } from '@/components/grouped'
+import { Group, Row } from '@/components/ui/grouped'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
@@ -62,7 +62,7 @@ export default function ChangePasswordScreen() {
         <Text className="text-muted-foreground text-sm leading-6">
           {t('服务端已经作废了当前会话，这是后端的既定行为，不是出错。请用新密码重新登录。')}
         </Text>
-        <Button size="lg" onPress={() => void logout()} testID="password-relogin">
+        <Button onPress={() => void logout()} testID="password-relogin">
           <Text>{t('去重新登录')}</Text>
         </Button>
       </View>

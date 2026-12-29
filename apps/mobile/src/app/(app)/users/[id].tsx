@@ -10,13 +10,13 @@ import { formatDateTime } from '@admin/i18n'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Group, GroupHeader, Row } from '@/components/grouped'
+import { ConfirmSheet } from '@/components/ui/sheet'
+import { Group, GroupHeader, Row } from '@/components/ui/grouped'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import { usePerm } from '@/lib/perm'
 import { useSession } from '@/lib/session'
 import { useDeleteUser, useUser } from '@/lib/users'
@@ -101,7 +101,7 @@ export default function UserDetailScreen() {
   return (
     <ScrollView className="bg-background flex-1" contentContainerClassName="pb-10">
       <View className="flex-row items-center gap-3.5 px-5 pt-4 pb-1">
-        <UserAvatar name={name} src={user.avatar} size={56} />
+        <Avatar name={name} src={user.avatar} size={56} />
         <View className="flex-1 gap-1">
           <View className="flex-row items-center gap-2">
             <Text className="shrink text-lg font-semibold" numberOfLines={1} testID="user-detail-name">
@@ -144,7 +144,7 @@ export default function UserDetailScreen() {
       {canDelete ? (
         <View className="px-4 pt-5">
           <Button
-            variant="destructive"
+            variant="reject"
             onPress={() => setConfirming(true)}
             testID="user-delete"
             className="h-[50px] rounded-xl"
@@ -160,14 +160,13 @@ export default function UserDetailScreen() {
         </Text>
       ) : null}
 
-      <ConfirmDialog
+      <ConfirmSheet tone="danger"
         open={confirming}
-        onOpenChange={setConfirming}
+        onClose={() => setConfirming(false)}
         busy={del.isPending}
         title={t('删除用户')}
-        description={t('「{{name}}」及其角色关联会被一起删除，且无法恢复。', { name })}
-        confirmLabel={t('删除')}
-        cancelLabel={t('取消')}
+        hint={t('「{{name}}」及其角色关联会被一起删除，且无法恢复。', { name })}
+        confirmText={t('删除')}
         onConfirm={onConfirmDelete}
         testID="user-delete-confirm"
       />
@@ -207,7 +206,7 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('用户拉取失败')}</AlertTitle>
         <AlertDescription>{error instanceof Error ? error.message : String(error)}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={onRetry} className="mt-2 self-start">
+        <Button variant="secondary" size="sm" onPress={onRetry} className="mt-2 self-start">
           <Text>{t('重试')}</Text>
         </Button>
       </Alert>

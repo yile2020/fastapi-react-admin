@@ -189,7 +189,7 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('公告拉取失败')}</AlertTitle>
         <AlertDescription>{error instanceof Error ? error.message : String(error)}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={onRetry} className="mt-2 self-start">
+        <Button variant="secondary" size="sm" onPress={onRetry} className="mt-2 self-start">
           <Text>{t('重试')}</Text>
         </Button>
       </Alert>

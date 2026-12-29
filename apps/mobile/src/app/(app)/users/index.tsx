@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
 
-import { Chevron, ListItem, SearchField } from '@/components/grouped'
+import { Chevron, ListItem, SearchField } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import type { UserListItem } from '@/lib/contract'
 import { useDebounced } from '@/lib/debounce'
 import { useUsers, type UserFilter } from '@/lib/users'
@@ -124,7 +124,7 @@ export default function UsersScreen() {
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('用户拉取失败')}</AlertTitle>
             <AlertDescription>{firstPageError}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>
@@ -216,7 +216,7 @@ function ListFooter({
     return (
       <View className="items-center gap-2 pt-4">
         <Text className="text-destructive text-xs">{t('加载更多失败')}</Text>
-        <Button variant="outline" size="sm" onPress={onRetry}>
+        <Button variant="secondary" size="sm" onPress={onRetry}>
           <Text>{t('重试')}</Text>
         </Button>
       </View>
@@ -262,7 +262,7 @@ function UserRow({
     // 行的形状（圆角 / 分隔线 / 按下态）全在 `ListItem` 里；`active:` 只在 Pressable 上生效，它就是一个 Pressable
     // 分隔线内缩 = 左内边距 16 + 头像 40 + 间距 12
     <ListItem index={index} count={count} inset={68} onPress={onPress} testID={`user-row-${user.id}`}>
-      <UserAvatar name={name} src={user.avatar} size={40} />
+      <Avatar name={name} src={user.avatar} size={40} />
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-2">
           <Text className="shrink text-[15px] font-medium" numberOfLines={1}>

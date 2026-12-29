@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, Sc
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { BrandTop } from '@/components/brand-top'
-import { Chevron, Group, PressRow, Row } from '@/components/grouped'
+import { Chevron, Group, PressRow, Row } from '@/components/ui/grouped'
 import { PublicNotices } from '@/components/public-notices'
 import { ServerForm } from '@/components/server-form'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -386,7 +386,7 @@ export default function LoginScreen() {
       </Alert>
       {/* 连不上的常见原因就是地址本身不对 / 那台服务器下线了：入口直接放在错误旁边（#406） */}
       <Button
-        variant="outline"
+        variant="secondary"
         disabled={serverLocked}
         onPress={() => setEditingServer(true)}
         testID="login-change-server"
@@ -504,7 +504,7 @@ export default function LoginScreen() {
                         className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
                       />
                       <Button
-                        variant="outline"
+                        variant="secondary"
                         size="sm"
                         disabled={!canSendSms}
                         onPress={() => void sendSms()}
@@ -734,7 +734,7 @@ function CaptchaRow({
           <Text variant="small" className="text-destructive">
             {state.rateLimited ? t('验证码请求太频繁，稍等一下再试') : state.msg}
           </Text>
-          <Button variant="outline" size="sm" onPress={onRetry} className="self-start">
+          <Button variant="secondary" size="sm" onPress={onRetry} className="self-start">
             <Text>{t('重试')}</Text>
           </Button>
         </View>
@@ -798,7 +798,7 @@ function MfaStep({
             {t('管理员要求这个账号开启二次验证。请先在电脑上用网页登录一次，按提示用认证器扫码绑定；之后在这里输入认证器上的动态码即可登录。')}
           </AlertDescription>
         </Alert>
-        <Button variant="outline" onPress={onBack} className="h-[50px] rounded-xl">
+        <Button variant="secondary" onPress={onBack} className="h-[50px] rounded-xl">
           <Text>{t('返回')}</Text>
         </Button>
       </View>

@@ -15,7 +15,7 @@ import * as React from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
 import { BrandTop } from '@/components/brand-top'
-import { Chevron, Group, GroupHeader, PressRow, Row, RowIcon } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow, Row, RowIcon } from '@/components/ui/grouped'
 import { NoticeRow } from '@/components/notice'
 import { NoticeBanner } from '@/components/notice-banner'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -142,7 +142,7 @@ export default function HomeScreen() {
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('公告拉取失败')}</AlertTitle>
             <AlertDescription>{feed.error instanceof Error ? feed.error.message : String(feed.error)}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void feed.refetch()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void feed.refetch()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>
@@ -238,7 +238,7 @@ export default function HomeScreen() {
                   <Alert variant="destructive" icon={TriangleAlertIcon}>
                     <AlertTitle>{t('审批单拉取失败')}</AlertTitle>
                     <AlertDescription>{todo.error.message}</AlertDescription>
-                    <Button variant="outline" size="sm" onPress={() => void todo.refetch()} className="mt-2 self-start">
+                    <Button variant="secondary" size="sm" onPress={() => void todo.refetch()} className="mt-2 self-start">
                       <Text>{t('重试')}</Text>
                     </Button>
                   </Alert>

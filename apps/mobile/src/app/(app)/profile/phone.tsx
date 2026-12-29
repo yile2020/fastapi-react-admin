@@ -4,10 +4,10 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } f
 
 import { isPhoneNumber, SMS_RESEND_SECONDS } from '@admin/api'
 
-import { DangerRow, Group, GroupHeader, Row } from '@/components/grouped'
+import { DangerRow, Group, GroupHeader, Row } from '@/components/ui/grouped'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ConfirmSheet } from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
@@ -215,7 +215,7 @@ export default function PhoneScreen() {
               className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
             />
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               disabled={!canSend}
               onPress={() => void sendCode()}
@@ -278,14 +278,12 @@ export default function PhoneScreen() {
         ) : null}
       </ScrollView>
 
-      <ConfirmDialog
+      <ConfirmSheet tone="danger"
         open={confirmingUnbind}
-        onOpenChange={setConfirmingUnbind}
+        onClose={() => setConfirmingUnbind(false)}
         title={t('解绑当前手机号')}
-        description={t('解绑后不能再用手机验证码登录，之后可以重新绑定。')}
-        confirmLabel={t('解绑')}
-        cancelLabel={t('取消')}
-        variant="destructive"
+        hint={t('解绑后不能再用手机验证码登录，之后可以重新绑定。')}
+        confirmText={t('解绑')}
         onConfirm={() => void unbind()}
         testID="phone-unbind-dialog"
       />

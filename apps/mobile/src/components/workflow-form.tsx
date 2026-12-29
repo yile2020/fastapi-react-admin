@@ -1,3 +1,4 @@
+import { Sheet } from '@/components/ui/sheet'
 import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
 import {
@@ -21,7 +22,7 @@ import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { Overlay, ReadonlyValue, UserPicker } from '@/components/workflow'
+import { ReadonlyField, UserPicker } from '@/components/workflow'
 import { uploadGate } from '@/lib/workflow-upload'
 import { formatBytes } from '@/lib/attachments'
 import {
@@ -128,7 +129,7 @@ export function WorkflowForm({
             ) : editable ? (
               <FieldInput {...uploads} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} />
             ) : (
-              <ReadonlyValue field={f} value={value[f.id]} files={files ?? {}} />
+              <ReadonlyField field={f} value={value[f.id]} files={files ?? {}} />
             )}
             {editable && f.helpText && <Text className="text-muted-foreground text-xs">{f.helpText}</Text>}
             {error ? (
@@ -368,7 +369,7 @@ function OptionSheet({
   const { t } = useTranslation()
   const [picked, setPicked] = React.useState(() => new Set(initial))
   return (
-    <Overlay open onClose={onClose} variant="bottom" testID="wf-options">
+    <Sheet open onClose={onClose} variant="bottom" testID="wf-options">
       <View className="mb-3 flex-row items-center">
         <Text className="flex-1 text-base font-semibold">{title}</Text>
         {multiple ? (
@@ -402,7 +403,7 @@ function OptionSheet({
           )
         })}
       </ScrollView>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -503,7 +504,7 @@ function Calendar({
 
   const [a, b] = sel
   return (
-    <Overlay open onClose={onClose} variant="bottom" testID="wf-calendar">
+    <Sheet open onClose={onClose} variant="bottom" testID="wf-calendar">
       <View className="mb-2 flex-row items-center">
         <Pressable onPress={() => shift(-1)} hitSlop={10} className="p-1" accessibilityLabel={t('上个月')}>
           <Icon as={ChevronLeftIcon} className="text-foreground size-5" />
@@ -545,7 +546,7 @@ function Calendar({
         })}
       </View>
       <View className="mt-3 flex-row items-center gap-2">
-        <Button variant="ghost" size="sm" onPress={onClear}>
+        <Button variant="secondary" size="sm" onPress={onClear}>
           <Text>{t('清空')}</Text>
         </Button>
         {mode === 'range' ? (
@@ -561,7 +562,7 @@ function Calendar({
           </Button>
         ) : null}
       </View>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -667,7 +668,7 @@ function DeptPicker({
   }, [q.data, keyword])
 
   return (
-    <Overlay open onClose={onClose} variant="full" testID="wf-dept-picker">
+    <Sheet open onClose={onClose} variant="full" testID="wf-dept-picker">
       <View className="flex-1">
         <View className="flex-row items-center gap-3 px-4 py-3">
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('取消')}>
@@ -687,7 +688,7 @@ function DeptPicker({
         {q.error && !q.data ? (
           <View className="items-center gap-2 pt-10">
             <Text className="text-destructive text-sm">{q.error.message}</Text>
-            <Button variant="outline" size="sm" onPress={() => void q.refetch()}>
+            <Button variant="secondary" size="sm" onPress={() => void q.refetch()}>
               <Text>{t('重试')}</Text>
             </Button>
           </View>
@@ -714,7 +715,7 @@ function DeptPicker({
           />
         )}
       </View>
-    </Overlay>
+    </Sheet>
   )
 }
 
@@ -763,7 +764,7 @@ function TableInput({
           ))}
         </View>
       ))}
-      <Button variant="outline" size="sm" className="self-start" onPress={() => onChange([...value, {}])} testID={`wf-row-add-${f.id}`}>
+      <Button variant="secondary" size="sm" className="self-start" onPress={() => onChange([...value, {}])} testID={`wf-row-add-${f.id}`}>
         <Icon as={PlusIcon} className="size-4" />
         <Text>{t('添加一行')}</Text>
       </Button>
@@ -867,7 +868,7 @@ function AttachmentInput({
         )
       })}
       <Button
-        variant="outline"
+        variant="secondary"
         size="sm"
         className="self-start"
         disabled={busy}
@@ -878,7 +879,7 @@ function AttachmentInput({
         <Text>{busy ? t('上传中…') : image ? t('选择图片') : t('添加附件')}</Text>
       </Button>
       {image && (
-        <Button variant="outline" size="sm" className="self-start" disabled={busy}
+        <Button variant="secondary" size="sm" className="self-start" disabled={busy}
           onPress={() => void pick(true)} testID={`wf-album-${id}`}>
           <Text>{t('从相册选择')}</Text>
         </Button>

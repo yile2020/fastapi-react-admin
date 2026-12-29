@@ -3,7 +3,7 @@ import { TriangleAlertIcon, XIcon } from 'lucide-react-native'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 
-import { Group, GroupHeader, PressRow, Row } from '@/components/grouped'
+import { Group, GroupHeader, PressRow, Row } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'

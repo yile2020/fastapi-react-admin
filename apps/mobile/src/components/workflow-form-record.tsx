@@ -1,3 +1,4 @@
+import { Sheet } from '@/components/ui/sheet'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,7 +7,6 @@ import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import { Overlay } from '@/components/workflow'
 import { api } from '@/lib/api'
 
 function useRecords(query: { ids: string } | { keyword: string }, enabled: boolean, readOnly = false) {
@@ -48,29 +48,29 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
           <Text className={onChange ? 'text-primary' : ''}>{label}</Text>
         </Pressable>
         {picked.isError && (
-          <Button size="sm" variant="outline" onPress={() => void picked.refetch()}>
+          <Button size="sm" variant="secondary" onPress={() => void picked.refetch()}>
             <Text>{t('重试')}</Text>
           </Button>
         )}
         {!!id && onChange && (
-          <Button size="sm" variant="ghost" onPress={() => onChange(null)}>
+          <Button size="sm" variant="secondary" onPress={() => onChange(null)}>
             <Text>{t('清空')}</Text>
           </Button>
         )}
       </View>
       {open && (
-        <Overlay open variant="full" onClose={() => setOpen(false)}>
+        <Sheet open variant="full" onClose={() => setOpen(false)}>
           <View className="flex-1 gap-3 p-4">
             <View className="flex-row items-center gap-3">
               <Input className="flex-1" value={keyword} onChangeText={setKeyword} placeholder={t('搜索本人已通过的申请')} />
-              <Button variant="ghost" onPress={() => setOpen(false)}>
+              <Button variant="secondary" onPress={() => setOpen(false)}>
                 <Text>{t('取消')}</Text>
               </Button>
             </View>
             {search.isPending || search.isFetching ? (
               <ActivityIndicator />
             ) : search.isError ? (
-              <Button variant="outline" onPress={() => void search.refetch()}>
+              <Button variant="secondary" onPress={() => void search.refetch()}>
                 <Text>
                   {t('关联记录读取失败')} · {t('重试')}
                 </Text>
@@ -94,7 +94,7 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
               </ScrollView>
             )}
           </View>
-        </Overlay>
+        </Sheet>
       )}
     </View>
   )

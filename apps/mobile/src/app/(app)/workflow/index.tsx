@@ -1,20 +1,18 @@
+import { ApprovalCard } from '@/components/approval-card'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { FileCheckIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
 
-import { HeaderAction, ListItem } from '@/components/grouped'
+import { HeaderAction } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
-import { relativeTime } from '@/lib/datetime'
-import { StatusBadge } from '@/components/workflow'
-import { useInbox, useWorkflowCounts, type InboxTab, type InstanceRow } from '@/lib/workflow'
+import { useInbox, useWorkflowCounts, type InboxTab } from '@/lib/workflow'
 
 /**
  * 审批收件箱（#224 2a）：待办 · 已办 · 我发起的 · 抄送我的。
@@ -88,7 +86,7 @@ export default function WorkflowInboxScreen() {
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('审批单拉取失败')}</AlertTitle>
             <AlertDescription>{firstPageError}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>
@@ -119,7 +117,7 @@ export default function WorkflowInboxScreen() {
               <Text className="text-muted-foreground text-sm">{t(TABS.find((x) => x.value === tab)!.empty)}</Text>
               {/* 空态给下一步：「我发起的」空着时最自然的动作就是发起一张 */}
               {tab === 'initiated' ? (
-                <Button variant="outline" size="sm" className="mt-2" onPress={() => router.push('/workflow/start')}>
+                <Button variant="secondary" size="sm" className="mt-2" onPress={() => router.push('/workflow/start')}>
                   <Text>{t('发起审批')}</Text>
                 </Button>
               ) : null}
@@ -129,7 +127,7 @@ export default function WorkflowInboxScreen() {
             nextPageError ? (
               <View className="items-center gap-2 pt-4">
                 <Text className="text-destructive text-xs">{t('加载更多失败')}</Text>
-                <Button variant="outline" size="sm" onPress={() => void q.fetchNextPage()}>
+                <Button variant="secondary" size="sm" onPress={() => void q.fetchNextPage()}>
                   <Text>{t('重试')}</Text>
                 </Button>
               </View>
@@ -140,7 +138,7 @@ export default function WorkflowInboxScreen() {
             ) : null
           }
           renderItem={({ item, index }) => (
-            <InboxRow
+            <ApprovalCard
               index={index}
               count={items.length}
               row={item}
@@ -153,55 +151,5 @@ export default function WorkflowInboxScreen() {
         />
       )}
     </View>
-  )
-}
-
-function InboxRow({
-  row,
-  tab,
-  index,
-  count,
-  onPress,
-}: {
-  row: InstanceRow
-  tab: InboxTab
-  index: number
-  count: number
-  onPress: () => void
-}) {
-  const { t } = useTranslation()
-  // 每个 tab 关心的时间不同：待办看「什么时候到我这」，已办看「我什么时候处理的」，抄送看「什么时候抄给我」
-  const at =
-    tab === 'todo' ? row.arrived_time : tab === 'done' ? row.handled_time : tab === 'cc' ? row.cc_time : row.created_time
-  const unreadCc = tab === 'cc' && !row.read_time
-
-  return (
-    // 形状 / 分隔线 / 按下态在 `ListItem` 里；行内是纵向三段，所以把它默认的横排换成竖排
-    <ListItem index={index} count={count} onPress={onPress} testID={`wf-row-${row.id}`} className="flex-col items-stretch gap-1.5">
-      <View className="flex-row items-center gap-2">
-        {unreadCc ? <View className="bg-primary size-2 rounded-full" /> : null}
-        <Text className="flex-1 text-[15px] font-medium" numberOfLines={1}>
-          {row.title}
-        </Text>
-        {row.urgent ? (
-          <Badge variant="destructive">
-            <Text>{t('加急')}</Text>
-          </Badge>
-        ) : null}
-        {/* 待办都是「审批中」，挂个徽标是噪音；其余三个 tab 才显示状态 */}
-        {tab !== 'todo' ? <StatusBadge status={row.status} /> : null}
-      </View>
-      {row.summary ? (
-        <Text className="text-muted-foreground text-[13px] leading-5" numberOfLines={2}>
-          {row.summary}
-        </Text>
-      ) : null}
-      <View className="flex-row items-center gap-1">
-        <Text className="text-muted-foreground/80 flex-1 text-xs" numberOfLines={1}>
-          {[row.initiator_name, row.definition_name, tab === 'todo' ? row.node_name : null].filter(Boolean).join(' · ')}
-        </Text>
-        {at ? <Text className="text-muted-foreground/80 text-xs">{relativeTime(at)}</Text> : null}
-      </View>
-    </ListItem>
   )
 }

@@ -11,12 +11,14 @@ import * as React from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
 import { BrandTop } from '@/components/brand-top'
-import { Chevron, DangerRow, Group, GroupHeader, PressRow, RowIcon } from '@/components/grouped'
+import { Chevron, DangerRow, Group, GroupHeader, PressRow, RowIcon } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ConfirmSheet } from '@/components/ui/sheet'
 import { Text } from '@/components/ui/text'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import { useSession } from '@/lib/session'
+
+const DevCatalog = __DEV__ ? React.lazy(() => import('@/dev/component-catalog')) : null
 
 export default function ProfileScreen() {
   const { t } = useTranslation()
@@ -27,7 +29,7 @@ export default function ProfileScreen() {
   /*
    * 🔴 退出登录**要确认**。这一行原来是 `onPress={() => void logout()}` ——
    * 点到就走，而它在个人中心最底部、正是拇指划到底时容易蹭到的位置。
-   * 移动端在 `ui/confirm-dialog.tsx` 之前**没有任何确认框**，所以这类
+   * 移动端在 `ui/sheet.tsx` 之前**没有任何确认框**，所以这类
    * 破坏性动作一律是「点了就发生」。
    */
   const [confirmingLogout, setConfirmingLogout] = React.useState(false)
@@ -54,7 +56,7 @@ export default function ProfileScreen() {
     >
       <BrandTop>
         <Pressable onPress={() => router.push('/profile/info')} testID="profile-header" className="flex-row items-center gap-3.5 pt-1">
-          <UserAvatar name={user.nickname || user.username} src={user.avatar} size={56} testID="profile-avatar" />
+          <Avatar name={user.nickname || user.username} src={user.avatar} size={56} testID="profile-avatar" />
           <View className="flex-1 gap-0.5">
             <Text className="text-lg font-semibold" testID="profile-nickname">
               {user.nickname || user.username}
@@ -118,13 +120,13 @@ export default function ProfileScreen() {
         </Group>
       </View>
 
-      <ConfirmDialog
+      {DevCatalog && <React.Suspense fallback={null}><DevCatalog /></React.Suspense>}
+      <ConfirmSheet tone="danger"
         open={confirmingLogout}
-        onOpenChange={setConfirmingLogout}
+        onClose={() => setConfirmingLogout(false)}
         title={t('退出登录')}
-        description={t('下次进来要重新输入账号密码。')}
-        confirmLabel={t('退出')}
-        cancelLabel={t('取消')}
+        hint={t('下次进来要重新输入账号密码。')}
+        confirmText={t('退出')}
         onConfirm={() => {
           setConfirmingLogout(false)
           void logout()

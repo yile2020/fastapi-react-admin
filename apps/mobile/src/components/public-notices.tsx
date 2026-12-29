@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
 
-import { Group, GroupHeader } from '@/components/grouped'
+import { Group, GroupHeader } from '@/components/ui/grouped'
 import { NoticeLevelBadge, PinnedMark } from '@/components/notice'
 import { Text } from '@/components/ui/text'
 import type { NoticePublicItem } from '@/lib/contract'

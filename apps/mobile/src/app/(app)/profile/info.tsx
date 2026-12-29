@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Stack, useRouter } from 'expo-router'
 import { ScrollView, View } from 'react-native'
 
-import { Group, GroupHeader, HeaderAction, Row } from '@/components/grouped'
+import { Group, GroupHeader, HeaderAction, Row } from '@/components/ui/grouped'
 import { Text } from '@/components/ui/text'
 import { useSession } from '@/lib/session'
 

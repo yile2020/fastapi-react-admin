@@ -24,14 +24,14 @@ import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable,
 import { useQueryClient } from '@tanstack/react-query'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { Chevron, Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { Tile, Track, UserPicker } from '@/components/workflow'
+import { Tile, Progress, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { useDebounced } from '@/lib/debounce'
 import { useSession } from '@/lib/session'
@@ -83,7 +83,7 @@ export default function StartScreen() {
             <AlertTitle>{t('表单拉取失败')}</AlertTitle>
             <AlertDescription>{error.message}</AlertDescription>
             <Button
-              variant="outline"
+              variant="secondary"
               size="sm"
               onPress={() => void (sf.error ? sf.refetch() : old.refetch())}
               className="mt-2 self-start"
@@ -385,7 +385,7 @@ function Filler({
             <Alert variant="destructive" icon={TriangleAlertIcon}>
               <AlertTitle>{t('流程试算失败')}</AlertTitle>
               <AlertDescription>{preview.error.message}</AlertDescription>
-              <Button variant="outline" size="sm" onPress={() => void preview.refetch()} className="mt-2 self-start">
+              <Button variant="secondary" size="sm" onPress={() => void preview.refetch()} className="mt-2 self-start">
                 <Text>{t('重试')}</Text>
               </Button>
             </Alert>
@@ -395,7 +395,7 @@ function Filler({
             <Skeleton className="h-32 rounded-2xl" />
           </View>
         ) : (
-          <Track items={track} />
+          <Progress items={track} />
         )}
         <Text className="text-muted-foreground px-8 pt-2 text-xs">{t('按你当前填写的内容推算，改了条件相关的字段会跟着变')}</Text>
       </ScrollView>

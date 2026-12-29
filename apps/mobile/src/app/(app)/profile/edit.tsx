@@ -4,11 +4,11 @@ import * as React from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Group, Row } from '@/components/grouped'
+import { Group, Row } from '@/components/ui/grouped'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import { api } from '@/lib/api'
 import { pickAvatar, uploadAvatar } from '@/lib/avatar'
 import { parseFieldErrors, type FieldErrors } from '@/lib/field-errors'
@@ -106,7 +106,7 @@ export default function EditProfileScreen() {
       <ScrollView contentContainerClassName="gap-4 py-4" keyboardShouldPersistTaps="handled">
         <Group>
           <Row first className="gap-3.5 py-3">
-            <UserAvatar name={user.nickname || user.username} src={user.avatar} size={56} testID="edit-avatar-preview" />
+            <Avatar name={user.nickname || user.username} src={user.avatar} size={56} testID="edit-avatar-preview" />
             <View className="flex-1 items-start gap-1">
               {/*
                * 🔴 上传接口挂着 `sys:file:upload`，而且是 POST —— 还要过 `is_staff` 那道闸
@@ -117,7 +117,7 @@ export default function EditProfileScreen() {
                */}
               {perm.canWrite('sys:file:upload') ? (
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   disabled={uploading || saving}
                   onPress={() => void upload()}

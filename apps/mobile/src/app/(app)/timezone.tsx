@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, ScrollView, View } from 'react-native'
 
-import { Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'

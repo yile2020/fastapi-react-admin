@@ -8,8 +8,8 @@ import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Chevron, Group, HeaderAction, ListItem } from '@/components/grouped'
+import { ConfirmSheet } from '@/components/ui/sheet'
+import { Chevron, Group, HeaderAction, ListItem } from '@/components/ui/grouped'
 import { AttachmentCount } from '@/components/notice'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -217,7 +217,7 @@ export default function NotificationsScreen() {
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('通知拉取失败')}</AlertTitle>
             <AlertDescription>{firstPageError}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void list.refetch()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void list.refetch()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>
@@ -262,7 +262,7 @@ export default function NotificationsScreen() {
               {nextPageError ? (
                 <View className="items-center gap-2">
                   <Text className="text-destructive text-xs">{t('加载更多失败')}</Text>
-                  <Button variant="outline" size="sm" onPress={() => void list.fetchNextPage()}>
+                  <Button variant="secondary" size="sm" onPress={() => void list.fetchNextPage()}>
                     <Text>{t('重试')}</Text>
                   </Button>
                 </View>
@@ -290,15 +290,12 @@ export default function NotificationsScreen() {
         />
       )}
 
-      <ConfirmDialog
+      <ConfirmSheet tone="danger"
         open={deleting !== null}
-        onOpenChange={(o) => {
-          if (!o) setDeleting(null)
-        }}
+        onClose={() => setDeleting(null)}
         title={t('删除通知')}
-        description={deleting ? t('确定删除「{{title}}」吗？此操作不可撤销。', { title: deleting.title }) : undefined}
-        confirmLabel={t('删除')}
-        cancelLabel={t('取消')}
+        hint={deleting ? t('确定删除「{{title}}」吗？此操作不可撤销。', { title: deleting.title }) : undefined}
+        confirmText={t('删除')}
         busy={del.isPending}
         onConfirm={() => deleting && del.mutate(deleting)}
         testID="notification-delete-confirm"

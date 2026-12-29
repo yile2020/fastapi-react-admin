@@ -17,7 +17,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { BrandTop } from '@/components/brand-top'
 import { Button } from '@/components/ui/button'
-import { GroupHeader } from '@/components/grouped'
+import { GroupHeader } from '@/components/ui/grouped'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
@@ -131,7 +131,7 @@ export default function AppsScreen() {
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('权限没问上')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void onRefresh()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void onRefresh()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>

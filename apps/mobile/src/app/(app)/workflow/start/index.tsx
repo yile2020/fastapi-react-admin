@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 
-import { Chevron, Group, GroupHeader, PressRow } from '@/components/grouped'
+import { Chevron, Group, GroupHeader, PressRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -51,7 +51,7 @@ export default function StartListScreen() {
         <Alert variant="destructive" icon={TriangleAlertIcon}>
           <AlertTitle>{t('流程列表拉取失败')}</AlertTitle>
           <AlertDescription>{q.error.message}</AlertDescription>
-          <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
+          <Button variant="secondary" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
             <Text>{t('重试')}</Text>
           </Button>
         </Alert>

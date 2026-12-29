@@ -13,7 +13,7 @@ function Separator({
       orientation={orientation}
       className={cn(
         'bg-border shrink-0',
-        orientation === 'horizontal' ? 'h-[1px] w-full' : 'h-full w-[1px]',
+        orientation === 'horizontal' ? 'h-hairline' : 'h-full w-hairline',
         className
       )}
       {...props}

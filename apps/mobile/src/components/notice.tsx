@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 
 import { AttachmentList } from '@/components/attachment-list'
-import { GroupHeader } from '@/components/grouped'
+import { GroupHeader } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -130,7 +130,7 @@ export function NoticeAttachments({ noticeId, count }: { noticeId: string; count
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('附件加载失败')}</AlertTitle>
             <AlertDescription>{files.error instanceof Error ? files.error.message : String(files.error)}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void files.refetch()} className="mt-2 self-start">
+            <Button variant="secondary" size="sm" onPress={() => void files.refetch()} className="mt-2 self-start">
               <Text>{t('重试')}</Text>
             </Button>
           </Alert>
