@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { Group, PressRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
+import { SummaryLines } from '@/components/workflow'
 import { Badge, Btn, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
 import { relativeTime } from '@/lib/format'
 import { go } from '@/lib/nav'
@@ -72,10 +73,11 @@ function Inbox() {
                       {/* 待办都是「审批中」，挂徽标是噪音 */}
                       {tab !== 'todo' && <Badge tone={STATUS_TONE[r.status]}>{t(STATUS_TEXT[r.status])}</Badge>}
                     </View>
-                    {r.summary && <View className='item-body clamp-2'>{r.summary}</View>}
+                    <SummaryLines row={r} />
                     <View className='item-foot'>
-                      <Text className='item-meta ellipsis'>
-                        {[r.initiator_name, r.definition_name, tab === 'todo' && r.node_name].filter(Boolean).join(' · ')}
+                      {/* 标题多半就是「谁的什么申请」，标题里有的不再说一遍 */}
+                      <Text className={tab === 'todo' ? 'item-meta item-step ellipsis' : 'item-meta ellipsis'}>
+                        {tab === 'todo' ? r.node_name : [r.initiator_name, r.definition_name].filter((x) => x && !r.title.includes(x)).join(' · ')}
                       </Text>
                       {at && <Text className='item-time'>{relativeTime(at)}</Text>}
                     </View>
@@ -85,7 +87,7 @@ function Inbox() {
             })}
           </Group>
         )}
-        {items && <ListFooter q={q} />}
+        {!!items?.length && <ListFooter q={q} />}
       </View>
       <View className='bottom-bar'>
         <View className='column bottom-bar-body'>

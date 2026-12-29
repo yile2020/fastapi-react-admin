@@ -12,7 +12,7 @@ import { decimalInput } from '@/platform/decimal'
 import { pickFiles } from '@/platform/files'
 
 import { Btn, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
-import { FieldBody, type Files, useFieldText, UserPicker } from './workflow'
+import { FieldBody, type Files, FormSection, ReadonlyLine, useFieldText, UserPicker } from './workflow'
 import { RecordField } from './workflow-form-record'
 
 /** 总是指向最新的值，给异步回调读。回调自己改了值也要顺手写回去 */
@@ -65,14 +65,20 @@ export function WorkflowForm({
   if (shown.length === 0) return null
   return (
     <View id='wf-form' className='card'>
-      {shown.map((f) => (
+      {shown.map((f) => f.type === 'description' ? (
+        f.widget === 'section' ? <FormSection key={f.id} id={f.id}>{f.label}</FormSection> : <View key={f.id} className='form-text'>{f.content ?? f.label}</View>
+      ) : !canEdit(f) && f.type !== 'relation' && !errors?.[f.id] ? (
+        <ReadonlyLine key={f.id} field={f} label={f.calc && <>{f.label}<View className='field-auto'>{t('自动计算')}</View></>}>
+          {isEmpty(ruled.data[f.id]) ? <View className='field-text'>—</View> : <FieldBody field={f} value={ruled.data[f.id]} text={text} files={files} />}
+        </ReadonlyLine>
+      ) : (
         <View key={f.id} id={`field-${f.id}`} className='field'>
-          <View className={f.widget === 'section' ? 'field-label form-section' : 'field-label'}>
-            {f.type === 'description' && f.widget !== 'section' ? (f.content ?? f.label) : f.label}
+          <View className='field-label'>
+            {f.label}
             {canEdit(f) && f.required && <Text className='danger-text'> *</Text>}
             {f.calc && <Text> · {t('自动计算')}</Text>}
           </View>
-          {f.type === 'description' ? null : f.type === 'relation' ? (
+          {f.type === 'relation' ? (
             f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={canEdit(f) ? (v) => set(f.id, v) : undefined} />
               : <View className='field-error'>{t('记录来源不可用')}</View>
           ) : canEdit(f) ? (
@@ -504,7 +510,7 @@ function TableInput({ id, field: f, value, onChange, ...rest }: InputProps) {
           </View>
           {(f.columns ?? []).map((c) => (
             <View key={c.id} className='table-cell'>
-              <View className={f.widget === 'section' ? 'field-label form-section' : 'field-label'}>
+              <View className='field-label'>
                 {c.label}
                 {c.required && <Text className='danger-text'> *</Text>}
               </View>

@@ -47,7 +47,7 @@ export function Btn({
 }>) {
   const off = disabled || busy
   return (
-    <Button id={id} className={cx('btn', `btn-${variant}`, off && 'btn-disabled')} disabled={off} onClick={() => !off && onClick()}>
+    <Button id={id} className={cx('btn', `btn-${variant}`, busy ? 'btn-busy' : disabled && 'btn-disabled')} disabled={off} onClick={() => !off && onClick()}>
       {busy && <Spinner />}
       {children}
     </Button>
@@ -131,7 +131,12 @@ export function Sheet({ title, hint, busy, onClose, children }: PropsWithChildre
   return (
     <View className='sheet-mask' catchMove onClick={() => !busy && onClose()}>
       <View id='sheet' className='sheet column' onClick={(e) => e.stopPropagation()}>
-        <View className='sheet-title'>{title}</View>
+        <View className='sheet-head'>
+          <View className='sheet-title'>{title}</View>
+          <View id='sheet-close' className={busy ? 'sheet-close muted' : 'sheet-close'} hoverClass='pressed' onClick={() => !busy && onClose()}>
+            <Icon name='x' />
+          </View>
+        </View>
         {hint && <View className='sheet-hint'>{hint}</View>}
         {children}
       </View>
@@ -158,6 +163,7 @@ export function ListFooter({
         <Spinner />
       </View>
     )
-  if (!q.hasNextPage && (q.data?.pages.length ?? 0) > 1) return <View className='list-footer'>{t('没有更多了')}</View>
+  // 只有一页也说一声：单据少的时候下面是空的，不说会以为还在加载
+  if (!q.hasNextPage) return <View className='list-footer'>{t('没有更多了')}</View>
   return null
 }

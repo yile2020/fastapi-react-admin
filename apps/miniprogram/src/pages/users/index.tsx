@@ -105,7 +105,7 @@ function Users() {
           </Group>
         </>
       )}
-      {items && <ListFooter q={q} />}
+      {!!items?.length && <ListFooter q={q} />}
     </View>
   )
 }

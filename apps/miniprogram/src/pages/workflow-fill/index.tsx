@@ -287,12 +287,12 @@ function Filler({
 
       <View className='bottom-bar'>
         <View className='column bottom-bar-body fill-bar'>
-          <View className='fill-line'>
-            <View id='fill-urgent' className='fill-urgent' onClick={() => setUrgent(!urgent)}>
+          <View className='fill-side'>
+            <View id='fill-urgent' className='fill-urgent hit' onClick={() => setUrgent(!urgent)}>
               <View className={urgent ? 'check-box check-box-on' : 'check-box'}>{urgent && <Icon name='check' />}</View>
               <Text>{t('加急')}</Text>
             </View>
-            <Text className={draft.status === 'error' ? 'item-time danger-text' : 'item-time'}>{status}</Text>
+            {status && <View className={draft.status === 'error' ? 'fill-draft danger-text' : 'fill-draft'}>{status}</View>}
           </View>
           <Btn id='fill-submit' busy={busy} disabled={uploading > 0} onClick={() => void submit()}>
             {uploading > 0 ? t('上传中…') : t('提交')}

@@ -4,7 +4,7 @@
 }
 .tiles {
   display: flex;
-  margin: 0 32px;
+  margin: 0 var(--page-x);
   padding: 28px 0;
   border-radius: 38px;
   background: var(--card);
@@ -34,24 +34,33 @@
   font-size: 24px;
 }
 .gap-top {
-  margin-top: 24px;
+  margin-top: var(--gap);
 }
-.banner {
+/* 不叫 `.banner`：审批页有个同名的，它的灰字会串过来 */
+.alert {
   display: flex;
   align-items: center;
-  margin: 0 32px 16px;
-  padding: 20px 16px 20px 32px;
+  margin: 0 var(--page-x) var(--gap);
+  padding: 20px var(--card-x);
   border-radius: 38px;
   background: var(--card);
   font-size: 30px;
 }
-.banner-text {
+.alert-text {
   flex: 1;
   margin: 0 20px;
   min-width: 0;
 }
-.banner-close {
-  padding: 16px;
+.alert-close {
+  position: relative;
+}
+.alert-close::after {
+  position: absolute;
+  top: -28px;
+  right: -32px;
+  bottom: -28px;
+  left: -28px;
+  content: '';
 }
 .strong {
   font-weight: 600;
