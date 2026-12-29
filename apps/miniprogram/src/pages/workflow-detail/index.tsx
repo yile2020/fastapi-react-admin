@@ -3,7 +3,7 @@ import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { createContext, useContext, type PropsWithChildren, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type ActionDraft, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, beginReassignment, reassignmentExpired, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { ActionBar, Banner, Button, ConfirmActions, ConfirmSheet, Sheet, Skeleton, StateBlock, Tag, Textarea } from '@/components/mobile'
@@ -214,7 +214,10 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
     if (selection) select({ ...selection, expired: true })
   } else {
     if (buttons.length !== previous.length) setPrevious(buttons)
-    const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
+    const retained = Object.entries(ordinary).filter(([a, draft]) =>
+      d.capabilities.some(c => c.action === a && c.enabled) &&
+      !(a === 'reassign' && verified && reassignmentExpired(draft, d.tasks)),
+    )
     if (retained.length !== Object.keys(ordinary).length) {
       setTaskChanged(true)
       setOrdinary(Object.fromEntries(retained))
@@ -251,6 +254,13 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
     setErrors(errors)
     if (hasHidden) toast(t('有未显示的表单项校验失败，请刷新后重试。'))
     if (first) Taro.nextTick(() => void Taro.pageScrollTo({ selector: '#field-' + first.id, duration: 200, offsetTop: -96 }))
+  }
+
+  function openAction(action: Action) {
+    if (action === 'reassign') {
+      setOrdinary(prev => ({ ...prev, reassign: beginReassignment(prev.reassign, d.tasks) }))
+    }
+    setOpen(action)
   }
 
   function choose(b: BusinessAction) {
@@ -440,7 +450,7 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
           )}
         </Sheet>
       )}
-      {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
+      {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={openAction} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
           draft={ordinary[open] ?? {}} update={v => setOrdinary(prev => ({ ...prev, [open]: { ...prev[open], ...v } }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => leave(d.my_task_id)} />}
       {dirty && <LeaveGuard />}
@@ -550,14 +560,13 @@ function ActionSheet({
   const [expired, setExpired] = useState(false)
   const [picking, setPicking] = useState(false)
   const defaultNode = d.send_back_targets[d.send_back_targets.length - 1]?.node_id
-  const defaultTask = pending.length === 1 ? pending[0].id : undefined
-  const { opinion = '', users = [], node = defaultNode, task = defaultTask, resume = false, sign = 'before' } = draft
+  const { opinion = '', users = [], node = defaultNode, task = draft.initialTask ?? undefined, resume = false, sign = 'before' } = draft
   const setNode = (value: string) => update({ node: value === defaultNode ? undefined : value })
-  const setTask = (value: string) => update({ task: value === defaultTask ? undefined : value })
+  const setTask = (value: string) => update({ task: value === draft.initialTask ? undefined : value })
   const [error, setError] = useState<string | null>(null)
 
   const agrees = action === 'approve' || (action === 'add_sign' && sign === 'after')
-  const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  const stale = expired || (need.task && draft.initialTask === undefined) || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
   if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
@@ -578,7 +587,7 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
-      update({ opinion: '', users: [], node: undefined, task: undefined, resume: false, sign: 'before' })
+      update({ opinion: '', users: [], node: undefined, initialTask: undefined, task: undefined, resume: false, sign: 'before' })
       toast(resubmit ? t('已重新提交') : t(DONE_TEXT[action]))
       if (LEAVE_AFTER.includes(action)) onLeave()
       onClose()

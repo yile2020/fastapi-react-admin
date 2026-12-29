@@ -1,7 +1,7 @@
 import { ActionBar } from '@/components/ui/action-bar'
 import { Banner } from '@/components/ui/feedback'
 import { ConfirmSheet, Sheet, SheetClose } from '@/components/ui/sheet'
-import { type ActionDraft, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, beginReassignment, reassignmentExpired, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { usePreventRemove } from 'expo-router/react-navigation'
@@ -285,7 +285,10 @@ function Detail({
     setPicking(null)
   } else {
     if (buttons.length !== previous.length) setPrevious(buttons)
-    const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
+    const retained = Object.entries(ordinary).filter(([a, draft]) =>
+      d.capabilities.some(c => c.action === a && c.enabled) &&
+      !(a === 'reassign' && verified && reassignmentExpired(draft, d.tasks)),
+    )
     if (retained.length !== Object.keys(ordinary).length) {
       setTaskChanged(true)
       setOrdinary(Object.fromEntries(retained))
@@ -315,6 +318,13 @@ function Detail({
     setErrors(errors)
     if (hasHidden) toast.error(t('有未显示的表单项校验失败，请刷新后重试。'))
     if (first) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, (positions.current[first.id] ?? 0) + formTop.current - 12) }))
+  }
+
+  function openAction(action: Action) {
+    if (action === 'reassign') {
+      setOrdinary(prev => ({ ...prev, reassign: beginReassignment(prev.reassign, d.tasks) }))
+    }
+    setSheet(action)
   }
 
   function choose(b: BusinessAction) {
@@ -534,7 +544,7 @@ function Detail({
         open={sheet === 'more'}
         caps={more}
         onClose={() => setSheet(null)}
-        onPick={(a) => setSheet(a)}
+        onPick={openAction}
       />
       {sheet && sheet !== 'more' ? (
         <ActionSheet
@@ -719,13 +729,12 @@ function ActionSheet({
   const [expired, setExpired] = useState(false)
   const [picking, setPicking] = useState(false)
   const defaultNode = d.send_back_targets.at(-1)?.node_id
-  const defaultTask = pendingTasks.length === 1 ? pendingTasks[0].id : undefined
-  const { opinion = '', users = [], node = defaultNode, task = defaultTask, resume = false, sign = 'before' } = draft
+  const { opinion = '', users = [], node = defaultNode, task = draft.initialTask ?? undefined, resume = false, sign = 'before' } = draft
   const setNode = (value: string) => update({ node: value === defaultNode ? undefined : value })
-  const setTask = (value: string) => update({ task: value === defaultTask ? undefined : value })
+  const setTask = (value: string) => update({ task: value === draft.initialTask ? undefined : value })
   const [error, setError] = React.useState<string | null>(null)
 
-  const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  const stale = expired || (need.task && draft.initialTask === undefined) || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
   if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
@@ -773,7 +782,7 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
-      update({ opinion: '', users: [], node: undefined, task: undefined, resume: false, sign: 'before' })
+      update({ opinion: '', users: [], node: undefined, initialTask: undefined, task: undefined, resume: false, sign: 'before' })
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {

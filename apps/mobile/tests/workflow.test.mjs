@@ -207,6 +207,28 @@ test('四栏查询携带关键词，空词与首页共用缓存，抄送已读�
 
 const edits = load('../../../packages/api/src/workflow-edits.ts', { './workflow-form': form })
 
+test('管理员改派锁定原待办，默认任务不算编辑，刷新不能把选人转给另一张待办', () => {
+  const { beginReassignment, reassignmentExpired, hasWorkflowChanges } = edits
+  const a = { id: '9007199254740993001', status: 'pending' }
+  const b = { id: '9007199254740993002', status: 'pending' }
+  const done = { ...a, status: 'approved' }
+  const draft = beginReassignment(undefined, [a])
+  assert.equal(draft.initialTask, a.id)
+  assert.equal(hasWorkflowChanges({}, 0, {}, { reassign: draft }, {}, {}), false)
+  const users = [{ id: '7', name: '员工甲' }]
+  const selected = { ...draft, users }
+  assert.equal(beginReassignment(selected, [b, a]), selected)
+  assert.equal(reassignmentExpired(selected, [b, a]), false)
+  assert.equal(reassignmentExpired(selected, [done, b]), true)
+  const multi = { ...beginReassignment(undefined, [a, b]), users }
+  assert.equal(reassignmentExpired(multi, [b]), true)
+  assert.equal(reassignmentExpired({ ...multi, task: a.id }, [b]), true)
+  assert.equal(reassignmentExpired({ ...multi, task: b.id }, [b]), false)
+  const fresh = beginReassignment(undefined, [done, b])
+  assert.equal(fresh.initialTask, b.id)
+  assert.equal(fresh.users, undefined)
+})
+
 test('同任务重查和目录变化保留备注，明确失权再恢复后必须重填，只提交新备注', () => {
   const { lostWorkflowEditRights, approvalChanges, hasWorkflowChanges } = edits
   const schema = { fields: [{ id: 'note', type: 'text', label: '备注', required: true }, { id: 'ref', type: 'relation' }] }

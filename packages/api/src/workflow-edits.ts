@@ -22,14 +22,32 @@ export function approvalChanges(
   return { missing, changes }
 }
 
-/** 每个普通操作各自保留一份，仅存与默认值不同的选项。 */
+/** 每个普通操作各自保留一份。改派的默认任务是绑定信息，不计作修改。 */
 export type ActionDraft = {
   opinion?: string
   users?: { id: string; name: string }[]
   node?: string
+  initialTask?: string | null
   task?: string
   resume?: boolean
   sign?: 'before' | 'after'
+}
+
+type Task = { id: string; status: string }
+
+/** 管理员可以没有自己的任务。首次打开改派时记住唯一待办，多条时等用户明确选择。 */
+export function beginReassignment(draft: ActionDraft | undefined, tasks: Task[]): ActionDraft {
+  if (draft?.initialTask !== undefined) return draft
+  const pending = tasks.filter(x => x.status === 'pending')
+  return { initialTask: pending.length === 1 ? pending[0].id : null }
+}
+
+export function reassignmentExpired(draft: ActionDraft, tasks: Task[]) {
+  if (draft.initialTask === undefined) return false
+  const target = draft.task ?? draft.initialTask
+  const pending = tasks.filter(x => x.status === 'pending')
+  // 还没选任务时，即使只剩一个也不能把已选的人自动交给它。
+  return target === null ? pending.length <= 1 : !pending.some(x => x.id === target)
 }
 
 export function hasWorkflowChanges(

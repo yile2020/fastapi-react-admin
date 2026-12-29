@@ -197,6 +197,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
     has: (id) => Boolean(find(id)),
     node: id => JSON.stringify(find(id)),
     retry: () => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'link' && n.cn?.some(c => c.v === '重试')).sid, 'tap'),
+    tapChoice: label => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'choice' && n.cn?.[0]?.cn?.[0]?.cn?.[0]?.v === label).sid, 'tap'),
     bottom: () => stack.at(-1).onReachBottom?.(),
     classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
@@ -1449,4 +1450,50 @@ for (const code of [403, 409, 503]) test('连续办理：失败 ' + code + ' 留
   assert.equal(mp.route(), 'pages/workflow-detail/index')
   assert.equal(api.acts.length, 1)
   assert.ok(!api.calls.some(c => c.route.endsWith('/instances/101')))
+})
+
+for (const explicit of [false, true]) test('管理员改派：' + (explicit ? '选中的待办消失' : '唯一待办被替换') + '后清除旧选人，重新选择才能提交', async () => {
+  const { api, mp } = await inboxCase()
+  let tasks = explicit ? ['700', '701'] : ['700']
+  const handle = api.handle
+  api.handle = req => {
+    const result = handle(req)
+    if (req.method !== 'GET' || !req.path.endsWith('/instances/100')) return result
+    const body = JSON.parse(result.text)
+    const d = body.data
+    d.my_task_id = null
+    d.capabilities = [{ action: 'reassign', enabled: true }]
+    d.instance.title = '当前待办' + tasks.join('-')
+    d.tasks = tasks.map(id => ({ ...d.tasks[0], id, assignee_name: '办理人' + id }))
+    return { ...result, text: JSON.stringify(body) }
+  }
+  await mp.tap('wf-100')
+  const open = async () => { await mp.tap('wf-more'); await mp.tap('more-reassign'); await until('改给', () => mp.has('wf-users')) }
+  const pick = async () => { await mp.tap('wf-users'); await mp.tap('pick-' + api.ids.user); await mp.see('李四') }
+  await open()
+  assert.ok(!mp.alerts.at(-1), '默认任务不是用户修改')
+  if (explicit) mp.tapChoice('办理人700')
+  await pick()
+  await until('已选人', () => mp.alerts.at(-1) === '还有内容没提交')
+  if (!explicit) {
+    await mp.tap('wf-return')
+    await until('关闭改派面板', () => !mp.has('sheet'))
+  }
+  mp.hide()
+  await until('后台暂停办理', () => JSON.stringify(mp.page().tree.root).includes('skeleton'))
+  tasks = ['701']
+  mp.show()
+  await mp.see('当前待办701')
+  assert.match(mp.text(), /任务已变化，请重新查看。/)
+  await until('旧选人已清除', () => mp.alerts.at(-1) === null)
+  assert.doesNotMatch(mp.text(), /李四/)
+  if (mp.has('sheet')) await mp.tap('sheet-mask')
+  await open()
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  assert.equal(api.acts.length, 0)
+  await pick()
+  await mp.tap('wf-submit')
+  await until('只改派新任务', () => api.acts.length === 1)
+  assert.equal(api.acts[0].task_id, '701')
+  assert.deepEqual(api.acts[0].target_user_ids, [api.ids.user])
 })
