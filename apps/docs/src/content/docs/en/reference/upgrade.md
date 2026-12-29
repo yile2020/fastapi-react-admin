@@ -101,6 +101,14 @@ If you already switched to the old image and the site is down: bring the new ver
 
 All commands are in [Deployment](/en/getting-started/deployment/).
 
+## Upgrading to 1.6.1
+
+Upgrading from 1.6.0 involves **no database migration and no configuration change**. Just switch images with `bash prod.sh pull` and `bash prod.sh up`, then verify as [above](#upgrading-image-deployments).
+
+This release only changes the interface. Page spacing, card gaps and corner radii are consistent, adjacent elements line up, and long pages keep their bottom margin when scrolled to the end. The gaps between cards and between filters and tables follow the **Page padding** setting: 8 px by default, 16 px at most. If your fork has its own pages, check their layout after merging and run `pnpm arch:check`: the default `Card` padding went from 24 px to 16 px, and the check now has rules for the page shell, gaps and corner radii.
+
+To go back to 1.6.0, set `TAG` to `sha-1e2dfdaa80efce8f27f6f26c95bf2a6073cb2010` on both `pull` and `up`. No database downgrade is needed. Desktop and Android clients that have already updated do not roll back with the server.
+
 ## Upgrading to 1.6.0
 
 Upgrading from 1.5.0 runs **one database migration**. Review workflow drafts first, upgrade the server and web app together, then update installed clients. Update your bookmarks to the new [documentation site](https://docs-fra.qihanglabs.com/en/).

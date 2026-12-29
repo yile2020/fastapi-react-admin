@@ -101,6 +101,14 @@ TAG=<旧> bash prod.sh up
 
 详细命令见[部署到服务器](/getting-started/deployment/)。
 
+## 升级到 1.6.1
+
+从 1.6.0 升级**没有数据库迁移，也不用改配置**，换镜像就行：`bash prod.sh pull`、`bash prod.sh up`，再用[上面的办法](#镜像部署升级)验收。
+
+这一版只调整界面。页面留白、卡片间距和圆角统一了，相邻元素对齐了，长页面滚到底也保留底边距。卡片之间、查询区到表格的间距跟随「页面边距」设置，默认 8 px，最大 16 px。fork 里有自己页面的，合并后看一下版面并跑 `pnpm arch:check`：`Card` 默认内边距从 24 px 改为 16 px，检查脚本也多了页面外壳、间距和圆角规则。
+
+退回 1.6.0：`pull` 和 `up` 两步都把 `TAG` 设为 `sha-1e2dfdaa80efce8f27f6f26c95bf2a6073cb2010`，不用降级数据库。已经更新的桌面端和 Android 客户端不会跟着退回。
+
 ## 升级到 1.6.0
 
 从 1.5.0 升级有 **1 条数据库迁移**。先检查流程草稿，再升级服务端和 Web，最后更新客户端。项目文档已迁至 [docs-fra.qihanglabs.com](https://docs-fra.qihanglabs.com/)，请更新书签。
