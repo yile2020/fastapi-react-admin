@@ -222,6 +222,7 @@ Bug reports, documentation improvements and code contributions are welcome. Brow
 | Sponsor | What they sponsor |
 | --- | --- |
 | [华纳云](https://www.hncloud.com) | The demo site server is sponsored by 华纳云 |
+| [野草云](https://www.yecaoyun.com) | This project's demo site server is sponsored by 野草云 |
 
 ## Acknowledgements
 

@@ -219,6 +219,7 @@ Bir dizüstü bilgisayarda (WSL2) ölçülmüştür, bir üretim sunucusu kıyas
 | Sponsor | Sponsorluk kapsamı |
 | --- | --- |
 | [华纳云](https://www.hncloud.com) | Demo sitesinin sunucusu 华纳云 sponsorluğunda sağlanmaktadır |
+| [野草云](https://www.yecaoyun.com) | Bu projenin demo sitesinin sunucusu 野草云 sponsorluğunda sağlanmaktadır |
 
 ## Teşekkürler
 
