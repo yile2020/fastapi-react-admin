@@ -79,7 +79,7 @@ function Loader() {
       onRetry={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} />
   ) : null
   if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeleton lines={3} />
-  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
+  return <Detail key={`${me?.id}:${id}`} d={d} visible={visible} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
     retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)} failure={failure}
     context={{ me: me ? String(me.id) : null, refresh, deny }} />
 }
@@ -115,7 +115,7 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
+function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; visible: boolean; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
@@ -152,12 +152,13 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   // 微信的 page-container 会先消费一次返回。等面板卸载并写入视图后再退详情页。
   const { run } = useRouter().params
-  const [leaving, setLeaving] = useState<{ task: string | null } | null>(null)
+  const [leaving, setLeaving] = useState<{ task: string | null; waitForSheet: boolean } | null>(null)
+  if (leaving && !visible) setLeaving(null)
   useEffect(() => {
     if (!leaving) return
     let cancelled = false
     const page = Taro.getCurrentPages().at(-1)
-    async function leave(task: string | null) {
+    async function advance(task: string | null) {
       const result = await todoRun.advance(run, context.me, i.id, task).catch(() => ({ kind: 'error' } as const))
       if (cancelled || !alive.current || Taro.getCurrentPages().at(-1) !== page || result.kind === 'stopped') return
       if (result.kind === 'next') {
@@ -170,7 +171,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       if (result.kind === 'error') toast(t('无法获取下一张待办，请刷新列表'))
       goBack()
     }
-    const timer = setTimeout(() => void leave(leaving.task), process.env.TARO_ENV === 'h5' ? 0 : 250)
+    const timer = setTimeout(() => void advance(leaving.task), leaving.waitForSheet && process.env.TARO_ENV === 'weapp' ? 250 : 0)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [leaving, run, context.me, i.id, t])
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, ActionDraft>>>({})
@@ -215,8 +216,15 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef({ d, generation, merged, showForm })
-  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm } })
+  const sheetOpen = !!(open || selection)
+  const latest = useRef({ d, generation, merged, showForm, sheetOpen, visible })
+  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm, sheetOpen, visible } })
+  function leave(task: string | null) {
+    if (!latest.current.visible) return // 刷新期间已打开其他页面，不能把它退掉。
+    // 详情先于待办列表刷新时，用户可能已经关掉「操作不可用」面板。
+    // 此时不会再触发关闭的 effect，不能把返回动作留到下次开关面板。
+    setLeaving({ task, waitForSheet: latest.current.sheetOpen })
+  }
   function change(v: FormData, id: string) {
     const now = latest.current.d
     if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
@@ -272,7 +280,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     try {
       await act.mutateAsync(result.body)
       if (!alive.current) return
-      setLeaving({ task: selection.task })
+      leave(selection.task)
       select(null)
       toast(t('操作成功'))
     } catch (error) {
@@ -429,7 +437,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
-          draft={ordinary[open] ?? {}} update={v => setOrdinary(prev => ({ ...prev, [open]: { ...prev[open], ...v } }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => setLeaving({ task: d.my_task_id })} />}
+          draft={ordinary[open] ?? {}} update={v => setOrdinary(prev => ({ ...prev, [open]: { ...prev[open], ...v } }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => leave(d.my_task_id)} />}
       {dirty && <LeaveGuard />}
     </>
   )

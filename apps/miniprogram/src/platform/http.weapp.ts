@@ -2,14 +2,15 @@ import Taro from '@tarojs/taro'
 
 import { type ApiClientConfig, UploadAbortedError } from '@admin/api'
 
+import { errorText } from '@/lib/error-text'
+
 import { cookieFor, storeCookies } from './cookie-jar'
 import { Request, Response } from './web-globals'
 
 /** 微信的失败对象是 `{ errMsg }`，不是 `Error` —— 原样抛出去界面上就是 `[object Object]` */
 function toError(err: unknown): Error {
   if (err instanceof Error) return err
-  const msg = (err as { errMsg?: unknown } | null)?.errMsg
-  return new Error(typeof msg === 'string' ? msg : String(err))
+  return new Error(errorText(err))
 }
 
 /** `Set-Cookie`：`res.cookies` 是拆好的数组；老基础库只有响应头，多条会并成一个字符串 */

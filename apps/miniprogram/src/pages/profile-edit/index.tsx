@@ -7,6 +7,7 @@ import { FieldRow, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { Spinner } from '@/components/ui'
 import { absoluteUrl, api, errorText } from '@/lib/api'
+import { isPickCancelled } from '@/lib/error-text'
 import { goBack, toast } from '@/lib/nav'
 import { usePerm } from '@/lib/perm'
 import { type CurrentUser, reloadMe, useMe } from '@/lib/session'
@@ -29,7 +30,10 @@ function Edit({ me }: { me: CurrentUser }) {
 
   /** 选图即上传、上传即生效，和网页端、移动端一样 */
   const changeAvatar = async () => {
-    const picked = await pickImage().catch(() => null) // 取消选择也走 reject，不算错误
+    const picked = await pickImage().catch((err) => {
+      if (!isPickCancelled(err)) toast(errorText(err))
+      return null
+    })
     if (!picked) return
     setBusy('avatar')
     try {

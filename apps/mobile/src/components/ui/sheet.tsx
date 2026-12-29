@@ -119,7 +119,8 @@ export function Sheet({
             />
             <View
               className="bg-card shrink rounded-t-ui-sheet px-ui-lg pt-ui-lg"
-              style={{ paddingBottom: Math.max(insets.bottom, mobileTokens.space.lg) }}
+              // shrink 从当前可用高度里扣掉顶部安全区，保留整屏遮罩和底部键盘避让。
+              style={{ marginTop: insets.top, paddingBottom: Math.max(insets.bottom, mobileTokens.space.lg) }}
             >
               {title || hint || footer ? (
                 <ScrollView

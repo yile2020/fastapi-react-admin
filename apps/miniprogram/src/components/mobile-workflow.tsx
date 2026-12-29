@@ -30,7 +30,9 @@ export function ApprovalCard({ row, tab, onClick, disabled }: {
   const { t } = useTranslation()
   const times = { todo: row.arrived_time, done: row.handled_time, cc: row.cc_time, initiated: row.created_time }
   const time = times[tab]
-  const info = [row.initiator_name, row.definition_name].filter((name) => name && !row.title.includes(name))
+  const info = tab === 'todo'
+    ? [row.initiator_name, row.definition_name, row.node_name].filter(Boolean)
+    : [row.initiator_name, row.definition_name].filter((name) => name && !row.title.includes(name))
   return (
     <PressRow id={'wf-' + row.id} onClick={onClick} disabled={disabled}>
       <View className='item'>
@@ -44,7 +46,7 @@ export function ApprovalCard({ row, tab, onClick, disabled }: {
         {row.summary && <View className='item-body clamp-2'>{row.summary}</View>}
         <View className='item-foot'>
           <Text className={tab === 'todo' ? 'item-meta item-step ellipsis' : 'item-meta ellipsis'}>
-            {tab === 'todo' ? row.node_name : info.join(' · ')}
+            {info.join(' · ')}
           </Text>
           {time && <Text className='item-time'>{relativeTime(time)}</Text>}
         </View>

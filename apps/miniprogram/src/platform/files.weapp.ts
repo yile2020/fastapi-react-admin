@@ -3,6 +3,8 @@ import Taro from '@tarojs/taro'
 import type { UploadBody } from '@admin/api'
 import { t } from '@admin/i18n'
 
+import { isPickCancelled } from '@/lib/error-text'
+
 import type { PickedFile } from './files'
 
 export async function pickImage(): Promise<UploadBody> {
@@ -29,13 +31,14 @@ const fromAlbum = async (): Promise<Local[]> =>
  * 先拷成原来的名字再传，审批人看到的才是「报价单.pdf」
  */
 export async function pickFiles(): Promise<PickedFile[]> {
-  const from = await Taro.showActionSheet({ itemList: [t('从聊天记录选文件'), t('拍照或从相册选')] }).catch(() => null)
-  if (!from) return []
-  const picked = await (from.tapIndex === 0 ? fromChat() : fromAlbum()).catch((err: { errMsg?: string }) => {
-    // 取消也走失败回调，不算错误；没授权之类的要说出来
-    if (/cancel/.test(err.errMsg ?? '')) return []
-    throw new Error(err.errMsg)
-  })
+  let picked: Local[]
+  try {
+    const from = await Taro.showActionSheet({ itemList: [t('从聊天记录选文件'), t('拍照或从相册选')] })
+    picked = await (from.tapIndex === 0 ? fromChat() : fromAlbum())
+  } catch (err) {
+    if (isPickCancelled(err)) return []
+    throw err
+  }
   return picked.map(({ path, name }) => ({
     name,
     upload: async (send) => {
@@ -58,6 +61,10 @@ export async function openFile(data: ArrayBuffer, name: string): Promise<void> {
   const ext = /\.[A-Za-z0-9]+$/.exec(name)?.[0] ?? ''
   const filePath = `${Taro.env.USER_DATA_PATH}/open${ext}`
   Taro.getFileSystemManager().writeFileSync(filePath, data)
-  if (IMAGE.test(name)) await Taro.previewImage({ urls: [filePath] })
-  else await Taro.openDocument({ filePath, showMenu: true })
+  try {
+    if (IMAGE.test(name)) await Taro.previewImage({ urls: [filePath] })
+    else await Taro.openDocument({ filePath, showMenu: true })
+  } catch {
+    throw new Error(t('微信无法打开此文件，请在电脑端查看'))
+  }
 }
