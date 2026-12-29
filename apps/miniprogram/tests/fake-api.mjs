@@ -14,10 +14,11 @@ export function createFakeApi() {
   const calls = []
 
   const issue = (username = user.username) => {
-    const id = username === 'admin' ? '2048601263834267648' : '2048601263834267649'
-    user = { ...user, username, id }
+    // 保留原管理员的用户 ID（审批记录按它确认操作）和令牌中的雪花 ID。
+    const admin = username === 'admin'
+    user = { ...user, username, id: admin ? '1' : '2' }
     n += 1
-    token = `e30.${claims(n, user.id)}.sig`
+    token = `e30.${claims(n, admin ? '2048601263834267648' : '2048601263834267649')}.sig`
     refresh = `sid.secret${n}`
     const expires = new Date(Date.now() + 3_600_000).toUTCString()
     return {

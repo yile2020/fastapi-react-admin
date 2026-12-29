@@ -315,6 +315,8 @@ async function login(mp, username = 'admin') {
   mp.fire('password', 'input', { value: 'right' })
   await mp.tap('login')
   await mp.at('index')
+  // 路由切换时首页请求还没发完。等它加载完再模拟冷启动，避免两个实例同时续期。
+  await mp.see('停机通知')
 }
 
 // 断言只比较布尔结果，失败时不打印凭证和请求头。
