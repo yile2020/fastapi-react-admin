@@ -21,7 +21,7 @@ import {
   type FormField,
   type InstanceStatus,
 } from '@/lib/workflow'
-import type { TrackItem, TrackState, Tone } from '@admin/api'
+import { directoryOptions, type TrackItem, type TrackState, type Tone } from '@admin/api'
 
 /* ────────────────────────── 状态徽标 ────────────────────────── */
 
@@ -296,20 +296,27 @@ export function UserPicker({
   open: boolean
   multiple: boolean
   exclude?: string[]
-  initial?: string[]
+  initial?: (string | { id: string; name: string })[]
   title: string
   onClose: () => void
   onDone: (users: { id: string; name: string }[]) => void
 }) {
   const { t } = useTranslation()
   const [keyword, setKeyword] = React.useState('')
-  const debounced = useDebounced(keyword, 300)
+  const debounced = useDebounced(keyword.trim(), 300)
+  const changing = keyword.trim() !== debounced
   const q = useDirectoryUsers(debounced)
   // ⚠️ 调用方只在打开时挂载它（`{picking ? <UserPicker … /> : null}`），每次打开都是新的一份状态 ——
   // 不在 effect 里按 `open` 重置（那是 setState-in-effect，多渲染一轮）
-  const [picked, setPicked] = React.useState<Map<string, string>>(() => new Map(initial.map((id) => [id, id])))
-
-  const users = (q.data ?? []).filter((u) => !exclude.includes(u.id))
+  const [picked, setPicked] = React.useState<Map<string, string>>(() =>
+    new Map(initial.map((u) => typeof u === 'string' ? [u, u] : [u.id, u.name]))
+  )
+  const { users, skipPage } = directoryOptions(q.data?.pages, exclude)
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = q
+  const canLoad = open && !changing && hasNextPage && !isFetching && !isFetchNextPageError
+  React.useEffect(() => {
+    if (skipPage && canLoad) void fetchNextPage({ cancelRefetch: false })
+  }, [skipPage, canLoad, fetchNextPage, q.data])
 
   function toggle(id: string, name: string) {
     if (!multiple) {
@@ -350,9 +357,9 @@ export function UserPicker({
             testID="wf-picker-search"
             className="flex-1"
           />
-          {q.isFetching ? <ActivityIndicator size="small" /> : null}
+          {changing || q.isFetching ? <ActivityIndicator size="small" /> : null}
         </View>
-        {q.error && !q.data ? (
+        {changing ? null : q.error && !q.data ? (
           <View className="items-center gap-ui-sm pt-10">
             <Text className="text-action-red text-ui-secondary">{q.error.message}</Text>
             <Button variant="secondary" size="sm" onPress={() => void q.refetch()}>
@@ -361,12 +368,22 @@ export function UserPicker({
           </View>
         ) : (
           <FlatList
+            key={debounced}
             data={users}
+            onEndReachedThreshold={0.3}
+            onEndReached={() => {
+              if (canLoad) void fetchNextPage({ cancelRefetch: false })
+            }}
+            ListFooterComponent={isFetchNextPageError ? (
+              <Button variant="secondary" size="sm" onPress={() => void fetchNextPage({ cancelRefetch: false })} testID="wf-picker-retry">
+                <Text>{t('加载更多失败')} · {t('重试')}</Text>
+              </Button>
+            ) : null}
             keyExtractor={(u) => u.id}
             keyboardShouldPersistTaps="handled"
             contentContainerClassName="px-ui-lg pt-ui-md pb-10"
             ListEmptyComponent={
-              q.isPending ? null : (
+              q.isPending || hasNextPage ? null : (
                 <Text className="text-muted-foreground pt-10 text-center text-ui-secondary">{t('没有匹配的人')}</Text>
               )
             }

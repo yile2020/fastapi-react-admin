@@ -906,7 +906,9 @@ async def mark_cc_read(db: AsyncSession, pk: int, user_id: int) -> None:
 # ── 通讯录（选人 / 选部门）──────────────────────────────────────────────────
 
 
-async def directory_users(db: AsyncSession, *, keyword: str | None, ids: list[int] | None) -> list[dict[str, Any]]:
+async def directory_users(
+    db: AsyncSession, *, keyword: str | None, ids: list[int] | None, after_id: int | None = None
+) -> list[dict[str, Any]]:
     """选人控件用的最小通讯录：只给 ID / 昵称 / 用户名 / 部门名。
 
     审批里的选人（转交、抄送、发起人自选审批人、表单里的人员字段）是**所有登录用户**都要用的，
@@ -920,8 +922,11 @@ async def directory_users(db: AsyncSession, *, keyword: str | None, ids: list[in
     )
     if ids:
         stmt = stmt.where(User.id.in_(ids[:100]))
-    elif keyword:
-        stmt = stmt.where(or_(User.nickname.like(f'%{keyword}%'), User.username.like(f'%{keyword}%')))
+    else:
+        if keyword:
+            stmt = stmt.where(or_(User.nickname.like(f'%{keyword}%'), User.username.like(f'%{keyword}%')))
+        if after_id is not None:
+            stmt = stmt.where(User.id > after_id)
     rows = (await db.execute(stmt.order_by(User.id).limit(100 if ids else 20))).all()
     return [{'id': r[0], 'nickname': r[1], 'username': r[2], 'dept_name': r[3]} for r in rows]
 

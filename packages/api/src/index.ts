@@ -98,4 +98,5 @@ export { draftSnapshot, keepUntouchedMarks, pendingMarks, restoreMarks, syncMark
 export { createSerialQueue, persistDraft, type DraftIO, type Persisted } from './draft-save'
 
 export * from './workflow-business'
+export * from './workflow-directory'
 export * from './workflow-send'

@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { IconCheck, IconSearch, IconSelector, IconX } from '@tabler/icons-react'
 
+import { directoryOptions } from '@admin/api'
 import { Button } from '@admin/ui/components/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@admin/ui/components/input-group'
 import { Popover, PopoverContent, PopoverTrigger } from '@admin/ui/components/popover'
@@ -14,7 +15,9 @@ export type PickUser = { id: string; nickname: string; username: string; dept_na
 /** 数据从哪来由调用方给：审批走通讯录接口，部门负责人走 `/sys/users` —— 两边的权限不一样 */
 export type UserSource = {
   key: readonly unknown[]
-  search: (keyword: string | undefined) => Promise<PickUser[]>
+  search: (keyword: string | undefined, afterId?: string) => Promise<PickUser[]>
+  /** 只有审批通讯录按 ID 续取。公告、部门仍只查一次。 */
+  nextId?: (page: PickUser[], pages: PickUser[][]) => string | undefined
   /** 按 ID 回查姓名。不给就只能显示调用方给的 `labels` 或 ID */
   byIds?: (ids: string[]) => Promise<PickUser[]>
 }
@@ -59,19 +62,30 @@ export function UserSelect({
     enabled: value.length > 0 && !!source.byIds,
     staleTime: 60_000,
   })
-  const search = useQuery({
+  const search = useInfiniteQuery({
     queryKey: [...source.key, 'search', committed],
-    queryFn: () => source.search(committed || undefined),
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) => source.search(committed || undefined, pageParam),
+    getNextPageParam: source.nextId ?? (() => undefined),
     enabled: open,
     staleTime: 60_000,
   })
+  const { users, skipPage } = React.useMemo(() => source.nextId
+    ? directoryOptions(search.data?.pages, exclude)
+    : { users: search.data?.pages[0] ?? [], skipPage: false }, [search.data, source, exclude])
+  const { fetchNextPage, hasNextPage, isFetching, isFetchNextPageError } = search
+  React.useEffect(() => {
+    if (open && skipPage && hasNextPage && !isFetching && !isFetchNextPageError) {
+      void fetchNextPage({ cancelRefetch: false })
+    }
+  }, [open, skipPage, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
 
   const nameOf = React.useMemo(() => {
     const m = new Map<string, PickUser>()
     for (const [id, nickname] of Object.entries(labels ?? {})) m.set(id, { id, nickname, username: '' })
-    for (const u of [...(picked.data ?? []), ...(search.data ?? [])]) m.set(u.id, u)
+    for (const u of [...(picked.data ?? []), ...users]) m.set(u.id, u)
     return m
-  }, [picked.data, search.data, labels])
+  }, [picked.data, users, labels])
 
   const toggle = (id: string) => {
     if (multiple) onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id])
@@ -138,17 +152,17 @@ export function UserSelect({
             data-testid={`${testId}-search`}
           />
         </InputGroup>
-        <div className="mt-2 max-h-64 overflow-y-auto">
+        <div key={source.nextId ? committed : ''} className="mt-2 max-h-64 overflow-y-auto">
           {search.isPending ? (
             <div className="flex flex-col gap-1">
               {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
             </div>
-          ) : search.error ? (
+          ) : search.error && !isFetchNextPageError ? (
             <p className="py-6 text-center text-sm text-destructive">{t('加载失败，请重试')}</p>
-          ) : (search.data ?? []).length === 0 ? (
+          ) : users.length === 0 && !hasNextPage ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t('没有匹配的用户')}</p>
           ) : (
-            (search.data ?? []).map((u) => {
+            users.map((u) => {
               const off = exclude?.includes(u.id)
               const on = value.includes(u.id)
               return (
@@ -171,6 +185,19 @@ export function UserSelect({
                 </button>
               )
             })
+          )}
+          {hasNextPage && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              disabled={isFetching}
+              onClick={() => void fetchNextPage({ cancelRefetch: false })}
+              data-testid={`${testId}-more`}
+            >
+              {isFetchNextPageError ? `${t('加载更多失败')} · ${t('重试')}` : isFetching ? t('加载中…') : t('加载更多')}
+            </Button>
           )}
         </div>
       </PopoverContent>

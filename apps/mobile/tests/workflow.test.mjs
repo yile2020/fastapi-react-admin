@@ -45,6 +45,96 @@ test('选择文件占用页面上传入口，重挂不能再选，取消或失�
   assert.deepEqual(counts, [1, 0, 1, 0])
 })
 
+test('审批选人：排除整页自动续取，按字符串游标翻页去重，满页取空结束，换词从头查', async () => {
+  const directory = load('../../../packages/api/src/workflow-directory.ts')
+  const users = Array.from({ length: 25 }, (_, i) => ({ id: '20496291082452336' + String(i).padStart(2, '0'), nickname: '张伟' }))
+  const calls = []
+  const { useDirectoryUsers } = load('../src/lib/workflow.ts', {
+    '@admin/api': directory, react: {}, '@/lib/query': {},
+    '@/lib/api': { api: { GET: async (_, { params: { query } }) => {
+      calls.push([query.keyword, query.after_id])
+      if (query.keyword !== '张伟') return []
+      return query.after_id ? users.slice(19) : users.slice(0, 20)
+    } } },
+    '@tanstack/react-query': { useInfiniteQuery: options => options },
+  })
+  const q = useDirectoryUsers('张伟')
+  const first = await q.queryFn({ pageParam: q.initialPageParam })
+  const cursor = q.getNextPageParam(first, [first])
+  assert.equal(cursor, users[19].id)
+  const excluded = first.map(u => u.id)
+  assert.equal(directory.directoryOptions([first], excluded).skipPage, true)
+  const second = await q.queryFn({ pageParam: cursor })
+  const pages = [first, second]
+  const visible = directory.directoryOptions(pages, excluded)
+  assert.equal(visible.skipPage, false)
+  assert.equal(visible.users[0].id, users[20].id)
+  assert.equal(visible.users.at(-1).id, users[24].id)
+  assert.equal(directory.directoryOptions(pages).users.length, 25)
+  assert.equal(q.getNextPageParam(second, pages), undefined)
+  assert.equal(q.getNextPageParam([], [first, []]), undefined)
+  assert.equal(q.getNextPageParam(first, [first, first]), undefined)
+  const changed = useDirectoryUsers('其他')
+  assert.notDeepEqual(changed.queryKey, q.queryKey)
+  assert.equal(changed.placeholderData, undefined)
+  await changed.queryFn({ pageParam: changed.initialPageParam })
+  assert.deepEqual(calls, [['张伟', undefined], ['张伟', users[19].id], ['其他', undefined]])
+})
+
+test('选人面板：整页不可选自动加载，触底失败留住列表，重试选中第 25 人再换词多选', () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: String(i + 1), nickname: '张伟' + (i + 1) }))
+  const first = rows.slice(0, 20)
+  let list, picked, keyword = '', result, requests = 0
+  const buttons = new Map()
+  const q = { data: { pages: [first] }, hasNextPage: true, fetchNextPage: () => requests++ }
+  const jsx = (_, props) => {
+    if (props.renderItem) list = props
+    if (props.testID) buttons.set(props.testID, props.onPress)
+  }
+  const { UserPicker } = load('../src/components/workflow.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: {
+      useEffect: fn => fn(),
+      useState: init => typeof init === 'string' ? [keyword] : [picked ??= init(), fn => { picked = fn(picked) }],
+    },
+    'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    'react-native': {}, 'lucide-react-native': {}, './ui/sheet': {}, './ui/tag': {}, './ui/grouped': {},
+    '@/components/attachment-list': {}, '@/components/ui/button': {}, '@/components/ui/icon': {}, '@/components/ui/text': {},
+    '@/lib/debounce': { useDebounced: value => value }, '@/lib/workflow': { useDirectoryUsers: () => q },
+    '@admin/api': load('../../../packages/api/src/workflow-directory.ts'), '@admin/i18n': {},
+  })
+  const render = (exclude = []) => {
+    UserPicker({ open: true, multiple: true, exclude, onDone: users => { result = users } })
+    list.data.forEach((item, index) => list.renderItem({ item, index }))
+  }
+  render(first.map(u => u.id))
+  assert.equal(requests, 1)
+  assert.equal(list.ListEmptyComponent, null)
+  render()
+  buttons.get('wf-picker-user-1')()
+  list.onEndReached()
+  assert.equal(requests, 2)
+  q.isFetchNextPageError = true
+  render()
+  assert.equal(list.data.length, 20)
+  list.onEndReached()
+  assert.equal(requests, 2)
+  buttons.get('wf-picker-retry')()
+  assert.equal(requests, 3)
+  q.isFetchNextPageError = q.hasNextPage = false
+  q.data = { pages: [first, rows.slice(20)] }
+  render()
+  buttons.get('wf-picker-user-25')()
+  keyword = '其他'
+  q.data = { pages: [[{ id: '26', nickname: '其他人' }]] }
+  render()
+  assert.equal(list.data.length, 1)
+  buttons.get('wf-picker-user-26')()
+  render()
+  buttons.get('wf-picker-done')()
+  assert.deepEqual(Array.from(result, u => u.name), ['张伟1', '张伟25', '其他人'])
+})
+
 test('详情重验首次收到 404 就交给页面清除编辑，网络故障仍按默认规则重试', () => {
   class ApiError extends Error {}
   const { useInstance } = load('../src/lib/workflow.ts', {

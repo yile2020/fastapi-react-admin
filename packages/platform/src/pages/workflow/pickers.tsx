@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 
+import { nextDirectoryId } from '@admin/api'
 import { Combobox } from '@admin/ui/components/combobox'
 
 import { api } from '../../api-client/client'
@@ -14,8 +15,13 @@ import { directoryDeptsQuery, workflowKeys, type DirectoryUser } from './api'
  */
 const DIRECTORY: UserSource = {
   key: [...workflowKeys.all, 'directory', 'users'],
-  search: (keyword) =>
-    api.GET<DirectoryUser[]>(`/api/v1/sys/workflow/directory/users${keyword ? `?keyword=${encodeURIComponent(keyword)}` : ''}`),
+  nextId: nextDirectoryId,
+  search: (keyword, afterId) => {
+    const params = new URLSearchParams()
+    if (keyword) params.set('keyword', keyword)
+    if (afterId) params.set('after_id', afterId)
+    return api.GET<DirectoryUser[]>(`/api/v1/sys/workflow/directory/users${params.size ? `?${params}` : ''}`)
+  },
   byIds: (ids) => api.GET<DirectoryUser[]>(`/api/v1/sys/workflow/directory/users?ids=${ids.join(',')}`),
 }
 
