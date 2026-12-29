@@ -1009,11 +1009,43 @@ for (const whole of [true, false]) {
   })
 }
 
-test("19 数据权限长列表窄屏无页面横滚，规则表独立滚动", async ({
-  authedPage: page,
-}) => {
-  test.slow()
-  await checkScrollbar(page)
+// 页面没有横向滚动不代表文字完整可见，祖先的 overflow-clip 也可能把它截断。
+async function checkScopeName(title: Locator, name: string) {
+  await expect(title).toHaveText(name)
+  const { lines, visibleChars } = await title.evaluate((el) => {
+    const bounds = el
+      .closest('[data-testid="scope-detail"]')!
+      .getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const rects = [...range.getClientRects()].map((line) => ({
+      left: line.left - bounds.left,
+      right: bounds.right - line.right,
+      top: line.top - bounds.top,
+      bottom: bounds.bottom - line.bottom,
+    }))
+    // 逐个检查字符中心仍命中标题，避免只检查容器宽度而漏掉截断或遮挡。
+    let visibleChars = 0
+    const text = el.firstChild!
+    for (let i = 0; i < text.textContent!.length; i++) {
+      range.setStart(text, i)
+      range.setEnd(text, i + 1)
+      const { x, y, width, height } = range.getBoundingClientRect()
+      if (el.contains(document.elementFromPoint(x + width / 2, y + height / 2)))
+        visibleChars++
+    }
+    return { lines: rects, visibleChars }
+  })
+  expect.soft(visibleChars).toBe(name.length)
+  expect(lines.length).toBeGreaterThan(0)
+  for (const line of lines) {
+    expect
+      .soft(Math.min(...Object.values(line)), JSON.stringify(line))
+      .toBeGreaterThanOrEqual(0)
+  }
+}
+
+async function checkDataPermission(page: Page, name: string, whole: boolean) {
   // 左栏自身最多 40svh。用多条规则让窄屏内容列也真正滚动。
   const rules = Array.from({ length: 12 }, (_, i) => ({
     id: String(i + 1),
@@ -1025,7 +1057,7 @@ test("19 数据权限长列表窄屏无页面横滚，规则表独立滚动", as
     operator: 0,
   }))
   await mock(page, "data-scopes", {
-    items: [{ id: "581", name: "演示范围", status: 1, created_time: time }],
+    items: [{ id: "581", name, status: 1, created_time: time }],
     total: 1,
     page: 1,
     size: 30,
@@ -1038,11 +1070,17 @@ test("19 数据权限长列表窄屏无页面横滚，规则表独立滚动", as
   const grid = body.getByTestId("rules-table").locator(table)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    const size = await page
-      .locator(shell)
-      .evaluate((box) => (box as HTMLElement).offsetWidth - box.clientWidth)
-    if (width === 390) expect(size).toBeGreaterThan(0)
-    const sample = await edges(page)
+    if (width === 390 && !whole) {
+      // 视口收窄后，等 ResizeObserver 按本页实际滚动条宽度补偿右侧。
+      const box = page.locator(shell)
+      const s = await box.evaluate(
+        (el) => (el as HTMLElement).offsetWidth - el.clientWidth
+      )
+      expect(s).toBeGreaterThan(0)
+      await expect(box).toHaveCSS("padding-right", Math.max(0, 8 - s) + "px")
+    }
+    const sample = await edges(page, 8, whole)
+    await checkScopeName(body.getByTestId("scope-detail-name"), name)
     if (width === 390) {
       expect(sample.extra).toBeGreaterThan(0)
       expect(
@@ -1066,4 +1104,24 @@ test("19 数据权限长列表窄屏无页面横滚，规则表独立滚动", as
     await page.keyboard.press("Escape")
     await expect(page.getByTestId("dr-name")).toBeHidden()
   }
-})
+}
+
+for (const whole of [false, true]) {
+  for (const name of ["演示范围", "A".repeat(64)]) {
+    test(`19 数据权限${name.length}字名称完整，规则表独立滚动（${whole ? "整页" : "内容区"}滚动）`, async ({
+      authedPage: page,
+    }) => {
+      test.slow()
+      await checkScrollbar(page)
+      if (whole) {
+        await page.goto("/profile?section=layout")
+        await page.getByTestId("pref-scroll-mode-page").click()
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-scroll-mode",
+          "page"
+        )
+      }
+      await checkDataPermission(page, name, whole)
+    })
+  }
+}
