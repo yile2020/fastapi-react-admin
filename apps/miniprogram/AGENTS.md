@@ -18,6 +18,23 @@ TARO_APP_API_BASE=https://api.example.com pnpm --filter @admin/miniprogram build
 
 接口地址**构建期定死**：小程序只能请求后台登记过的合法域名；H5 默认同源（refresh cookie 是 `SameSite=Lax`，要和后端同站部署）。
 
+## 微信正式构建与提审
+
+上面的 `build:weapp` 仍是调试包。正式构建在仓库根运行，下面两个值都是假的，请在本机环境里替换，别提交：
+
+```bash
+WEAPP_APPID=wx0000000000000000 TARO_APP_API_BASE=https://api.example.invalid \
+  pnpm --filter @admin/miniprogram release:weapp
+```
+
+AppID 用 `wx` 加 16 位十六进制字符，接口用完整 HTTPS 域名，可带路径，不带账号密码、查询串或片段。
+命令先清除旧正式包，再校验配置、编译、检查域名校验开关、接口地址、游客号、本机地址和主包大小（最多 2 MB）。
+🔴 **只认成功摘要里的 `apps/miniprogram/release/weapp`**。普通构建会匹配所有 `build:` 脚本，Turbo 还会恢复 `dist/**` 缓存，所以正式命令和目录都单独放。
+实测用示例值出包后换游客号重跑，退出码 1，旧正式目录已移除。仓库的 `project.config.json` 保留游客号。
+
+提审前由有权限的人在微信公众平台登记 request、uploadFile、downloadFile 三类合法域名，填写用户隐私保护指引。
+用微信开发者工具直接打开上述正式目录，核对 AppID、接口域名和版本后手动上传、提审。命令只检查本地产物，无法确认平台登记情况。
+
 ## 🔴 React 19 靠两份补丁撑着，升级 Taro 必须重新核对
 
 Taro 只支持 React 18（上游 NervJS/taro#16996 没有进展）。根目录 `patches/` 里两份 + `pnpm-workspace.yaml` 的一条 override，**三样同进同退**：
@@ -124,6 +141,7 @@ H5 在 Chromium 里用假数据看过浅色和深色。**没对真后端提交�
 | 文件 | 验什么 |
 |---|---|
 | `tests/h5.test.mjs` | jsdom 里打开 H5，登录表单真的渲染出来 |
+| `tests/release.test.mjs` | 正式构建配置、产物检查和失败清理 |
 | `tests/weapp.test.mjs` | 模拟的 `wx` 里走真实页面：登录 · 二次验证 · 续期 · 公告附件 · 审批（办理、发起）· 换头像 · 冷启动恢复 · 登出；沙箱里刻意不给 `fetch` / `atob` 这些 |
 
 - **模拟点击要逐级冒泡**：父级也绑了点击时，Taro 把子级的回调攒到父级收到事件才执行。只触发节点自己，弹层里的按钮点了没有任何反应
