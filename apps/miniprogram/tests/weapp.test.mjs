@@ -797,6 +797,8 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
       d.form_data.rows = [{ amt: '123.45' }, { amt: '6.78' }]
     }
     Object.assign(d.field_perms, { proof: 'editable', extra: 'editable', secret: 'hidden' })
+    if (state.proofReadonly) d.field_perms.proof = 'readonly'
+    if (state.daysReadonly) d.field_perms.days = 'readonly'
     if (state.readonly) d.field_perms.note = 'readonly'
     return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
   }
@@ -1571,4 +1573,49 @@ for (const explicit of [false, true]) test('管理员改派：' + (explicit ? '�
   await until('只改派新任务', () => api.acts.length === 1)
   assert.equal(api.acts[0].task_id, '701')
   assert.deepEqual(api.acts[0].target_user_ids, [api.ids.user])
+})
+
+test('同一任务仅天数改只读，保留备注和离开提醒，恢复后不带旧天数', async () => {
+  const { mp, state, input, hide } = await customCase()
+  input('days', '27')
+  input('note', '保留备注')
+  await until('编辑两个字段', () => mp.node('input-days').includes('27') && mp.node('input-note').includes('保留备注'))
+  await hide()
+  state.daysReadonly = true
+  mp.show()
+  await until('天数只读', () => mp.has('input-note') && !mp.has('input-days'))
+  assert.match(mp.node('input-note'), /保留备注/)
+  assert.equal(mp.alerts.at(-1), '还有内容没提交')
+  await hide()
+  state.daysReadonly = false
+  mp.show()
+  await until('天数恢复', () => mp.has('input-days'))
+  assert.doesNotMatch(mp.node('input-days'), /27/)
+  assert.match(mp.node('input-note'), /保留备注/)
+})
+
+test('只收回附件权限，恢复后不接收旧上传，其他字段改只读不打断上传', async () => {
+  for (const revokeProof of [true, false]) {
+    const { mp, api, state, hide, open } = await customCase()
+    state.upload = Promise.withResolvers()
+    await mp.tap('file-add-proof')
+    await until('附件上传中', () => api.uploads.length === 1 && mp.alerts.at(-1))
+    await hide()
+    state.proofReadonly = revokeProof
+    state.daysReadonly = !revokeProof
+    mp.show()
+    await mp.see('任务已变化，请重新查看。')
+    assert.equal(mp.alerts.at(-1), revokeProof ? null : '还有内容没提交')
+    await hide()
+    state.proofReadonly = state.daysReadonly = false
+    mp.show()
+    await until('恢复附件权限', () => mp.has('file-add-proof'))
+    state.upload.resolve()
+    await until('上传结束', () => !mp.classes('wf-custom-finish').includes('btn-disabled'))
+    assert.equal(mp.has('file-del-' + api.ids.upload), !revokeProof)
+    await open()
+    await mp.tap('wf-submit')
+    await mp.at('workflow')
+    assert.deepEqual(api.acts[0].form, revokeProof ? { note: '本次编辑' } : { note: '本次编辑', proof: [api.ids.upload] })
+  }
 })

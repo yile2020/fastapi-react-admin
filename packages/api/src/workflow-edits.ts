@@ -5,8 +5,12 @@ type EditRights = { editable: ReadonlySet<string>; editableHere: boolean }
 /** 只比较服务端确认过的详情。正在重查或请求失败时不更新权限基线。 */
 export function lostWorkflowEditRights(previous: EditRights, current: EditRights | null) {
   if (!current) return false
-  return (previous.editableHere && !current.editableHere) ||
-    [...previous.editable].some(id => !current.editable.has(id))
+  if (previous.editableHere && !current.editableHere) return 'task'
+  return [...previous.editable].some(id => !current.editable.has(id)) ? 'fields' : false
+}
+
+export function retainEditableFields<T>(values: Record<string, T>, editable: ReadonlySet<string>) {
+  return Object.fromEntries(Object.entries(values).filter(([id]) => editable.has(id)))
 }
 
 /** 同意和后加签共用。提交时只带当前仍可编辑且可见的修改。 */

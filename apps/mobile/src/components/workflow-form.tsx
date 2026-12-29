@@ -68,14 +68,15 @@ export function useUploads(generation = 0) {
   }, [focused, generation])
   const isCurrent = () => current.current === generation
   const [uploading, setUploading] = React.useState(0)
-  const [owner, setOwner] = React.useState(generation)
+  const [owner, setOwner] = React.useState({ generation, field: '' })
   const [gate] = React.useState(() => uploadGate(setUploading))
-  function onUploading(delta: 1 | -1) {
+  function onUploading(delta: 1 | -1, field: string) {
     if (!gate(delta)) return false
-    if (delta === 1) setOwner(generation)
+    if (delta === 1) setOwner({ generation, field })
     return true
   }
-  return { uploading, uploadingHere: owner === generation ? uploading : 0, onUploading, isCurrent }
+  const uploadingHere = owner.generation === generation ? uploading : 0
+  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent }
 }
 
 type UploadProps = ReturnType<typeof useUploads>
@@ -811,7 +812,7 @@ function AttachmentInput({
   }
 
   async function pick(album = false) {
-    if (!onUploading(1)) return
+    if (!onUploading(1, id)) return
     try {
       const assets = await choose(album)
       if (!isCurrent()) return
@@ -834,7 +835,7 @@ function AttachmentInput({
     } catch (e) {
       if (isCurrent()) toast.error(e instanceof Error ? e.message : t('上传失败，请稍后重试'))
     } finally {
-      onUploading(-1)
+      onUploading(-1, id)
     }
   }
 

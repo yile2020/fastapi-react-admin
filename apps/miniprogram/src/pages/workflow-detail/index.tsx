@@ -3,7 +3,7 @@ import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { createContext, useContext, type PropsWithChildren, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type ActionDraft, beginReassignment, reassignmentExpired, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, beginReassignment, reassignmentExpired, hasWorkflowChanges, lostWorkflowEditRights, retainEditableFields, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { ActionBar, Banner, Button, ConfirmActions, ConfirmSheet, Sheet, Skeleton, StateBlock, Tag, Textarea } from '@/components/mobile'
@@ -14,7 +14,7 @@ import { Chevron, Icon } from '@/components/ui'
 import { FormFields, PickNodes, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
-import { watchLeave } from '@/platform/leave'
+import { currentPageKey, watchLeave } from '@/platform/leave'
 import { errorText } from '@/lib/api'
 import { go, goBack, replace, toast } from '@/lib/nav'
 import { useMe } from '@/lib/session'
@@ -33,11 +33,6 @@ import {
 } from '@/lib/workflow'
 
 import './index.css'
-
-function currentPage() {
-  const pages = Taro.getCurrentPages()
-  return pages[pages.length - 1]
-}
 
 const BackHandler = createContext<((handler: () => void) => void) | null>(null)
 
@@ -162,10 +157,10 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
   useEffect(() => {
     if (!leaving) return
     let cancelled = false
-    const page = currentPage()
+    const page = currentPageKey()
     async function advance(task: string | null) {
       const result = await todoRun.advance(run, context.me, i.id, task).catch(() => ({ kind: 'error' } as const))
-      if (cancelled || !alive.current || currentPage() !== page || result.kind === 'stopped') return
+      if (cancelled || !alive.current || currentPageKey() !== page || result.kind === 'stopped') return
       if (result.kind === 'next') {
         const { id, run, step } = result
         replace('workflow-detail', { id, run, step })
@@ -201,7 +196,7 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
   const revoked = lostWorkflowEditRights(rights, confirmed)
   if (confirmed && (rights.editable !== editable || rights.editableHere !== editableHere)) setRights(confirmed)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
-  if (taskOf !== d.my_task_id || revoked || lost || (selection && !button && !selection.expired)) {
+  if (taskOf !== d.my_task_id || revoked === 'task' || lost || (selection && !button && !selection.expired)) {
     setTaskChanged(true)
     setTaskOf(d.my_task_id)
     setPrevious(buttons)
@@ -213,6 +208,13 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
     setPicks(lastPicks())
     if (selection) select({ ...selection, expired: true })
   } else {
+    if (revoked === 'fields') {
+      // 同一任务只收回部分字段时，意见、选人和其他可编辑字段仍然有效。
+      setTaskChanged(true)
+      if (uploads.uploadingField && !editable.has(uploads.uploadingField)) setGeneration(generation + 1)
+      setPatch(retainEditableFields(patch, editable))
+      setErrors(retainEditableFields(errors, editable))
+    }
     if (buttons.length !== previous.length) setPrevious(buttons)
     const retained = Object.entries(ordinary).filter(([a, draft]) =>
       d.capabilities.some(c => c.action === a && c.enabled) &&
@@ -475,9 +477,9 @@ function LeaveGuard() {
   useEffect(() => {
     if (!discard || !resume) return
     // 微信原生面板收起前会消费 navigateBack，离开本页后也不能误退上一页。
-    const page = currentPage()
+    const page = currentPageKey()
     const timer = setTimeout(() => {
-      if (currentPage() === page) resume()
+      if (currentPageKey() === page) resume()
     }, process.env.TARO_ENV === 'h5' ? 0 : 250)
     return () => clearTimeout(timer)
   }, [discard, resume])

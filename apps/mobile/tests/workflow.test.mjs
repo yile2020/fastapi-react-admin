@@ -347,8 +347,8 @@ test('同任务重查和目录变化保留备注，明确失权再恢复后必�
   assert.equal(lostWorkflowEditRights(allowed, { ...allowed, editable: new Set(['note']) }), false)
   assert.equal(patch.note, '旧备注')
   const readonly = { editableHere: true, editable: new Set() }
-  assert.ok(lostWorkflowEditRights(allowed, { ...allowed, editableHere: false }))
-  if (lostWorkflowEditRights(allowed, readonly)) patch = {}
+  assert.equal(lostWorkflowEditRights(allowed, { ...allowed, editableHere: false }), 'task')
+  if (lostWorkflowEditRights(allowed, readonly)) patch = edits.retainEditableFields(patch, readonly.editable)
   assert.equal(lostWorkflowEditRights(readonly, allowed), false)
   assert.equal(hasWorkflowChanges(patch, 0, {}, {}, {}, {}), false)
   assert.equal(patch.note, undefined)
@@ -377,4 +377,13 @@ test('离开确认按原值判断，表单改回、意见清空、选人还原�
   }
   assert.ok(!dirty({ actions: { approve: { opinion: '', sign: 'before', users: [], resume: false } }, opinions: { finish: '' }, picks: structuredClone(initial) }))
   assert.ok(!dirty({ patch: {}, opinions: {}, actions: {}, uploading: 0 }))
+})
+
+test('部分字段只读或移除只丢弃对应修改和错误', () => {
+  const editable = new Set(['note'])
+  assert.equal(edits.lostWorkflowEditRights(
+    { editableHere: true, editable: new Set(['note', 'days', 'ref']) }, { editableHere: true, editable },
+  ), 'fields')
+  assert.deepEqual({ ...edits.retainEditableFields({ note: '保留', days: 27, ref: '1' }, editable) }, { note: '保留' })
+  assert.deepEqual({ ...edits.retainEditableFields({ days: '无效', note: '必填' }, editable) }, { note: '必填' })
 })

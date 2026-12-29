@@ -16,3 +16,8 @@ export function watchLeave(message: string) {
     }
   }
 }
+
+export function currentPageKey() {
+  const pages = Taro.getCurrentPages()
+  return pages[pages.length - 1]
+}

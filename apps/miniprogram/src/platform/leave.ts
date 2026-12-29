@@ -11,3 +11,8 @@ export function watchLeave(_message: string, ask: (resume: () => void) => void) 
   })
   return unblock
 }
+
+// H5 的 getCurrentPages 每次都会复制页面对象。同一地址重新入栈也会得到新的 key。
+export function currentPageKey() {
+  return history.location.key
+}
