@@ -3,7 +3,7 @@ import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { type PropsWithChildren, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, type FormData, missingRequired, progressItems } from '@admin/api'
+import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { GroupHeader } from '@/components/grouped'
@@ -258,24 +258,39 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     return { ...body, selected: picks }
   }
 
+  // 标题多半就是「谁的什么申请」，标题里有的不再说一遍
+  const who = [i.initiator_name, i.definition_name].filter((x) => x && !i.title.includes(x)).join(' · ')
+  const hasFields = d.form_schema.fields.some((f) => f.type !== 'description' && d.field_perms[f.id] !== 'hidden' && !isEmpty(d.form_data[f.id]))
+
   return (
     <>
       {failure ?? <>
       <View className='column body'>
         <View className='card'>
-          <View className='wf-head'>
-            <Text id='wf-title' className='wf-title'>
-              {i.title}
-            </Text>
-            <Badge tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Badge>
+          <View id='wf-title' className='wf-title'>
+            {i.title}
           </View>
-          {d.business_status && <Meta label={t('业务状态')} value={d.business_status} />}
-          {i.summary && <View className='item-body'>{i.summary}</View>}
-          <Meta label={t('申请人')} value={i.initiator_name ?? '—'} />
-          <Meta label={t('流程')} value={i.definition_name ?? '—'} />
-          <Meta label={t('提交时间')} value={formatDateTime(i.created_time)} />
-          {i.finished_time && <Meta label={t('结束时间')} value={formatDateTime(i.finished_time)} />}
-          <Meta label={t('编号')} value={String(i.seq)} />
+          {/* 审批走到哪和业务办到哪是两件事：徽标只说审批，业务状态自带名字跟在后面 */}
+          <View className='wf-status'>
+            <Badge tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Badge>
+            {d.business_status && (
+              <Text className='wf-business'>
+                <Text className='muted'>{t('业务状态')} </Text>
+                {d.business_status}
+              </Text>
+            )}
+          </View>
+          {/* 摘要是申请内容前三项拼的，下面就有原文；只有一个字段都看不到时才画 */}
+          {i.summary && !hasFields && <View className='item-body'>{i.summary}</View>}
+          {who && <View className='wf-meta'>{who}</View>}
+          <View className='wf-meta'>
+            {t('提交于 {{at}}', { at: formatDateTime(i.created_time) })} · {t('编号')} {i.seq}
+          </View>
+          {i.finished_time && (
+            <View className='wf-meta'>
+              {t('结束时间')} {formatDateTime(i.finished_time)}
+            </View>
+          )}
         </View>
 
         {unsupported && <View className='banner wf-gap'>{t('请更新客户端或在网页端办理。')}</View>}
@@ -320,7 +335,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
         <View className='bottom-bar'>
           <View className='column bottom-bar-body wf-bar'>
             {(more.length > 0 || group.more.length > 0) && (
-              <View id='wf-more' className='wf-more' hoverClass='pressed' onClick={() => setOpen('more')}>
+              <View id='wf-more' className={!group.primary && primary.length === 0 && !canRestart ? 'wf-more wf-more-only' : 'wf-more'} hoverClass='pressed' onClick={() => setOpen('more')}>
                 <Icon name='ellipsis' className='fg' />
                 {!group.primary && primary.length === 0 && !canRestart && <Text>{t('更多操作')}</Text>}
               </View>
@@ -340,7 +355,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
                 disabled={!verified || !c.enabled || (c.action === 'approve' && uploading > 0)}
                 onClick={() => setOpen(c.action)}
               >
-                {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
+                {c.action !== 'approve' ? <Text className={c.enabled ? 'danger-text' : ''}>{t(ACTION_TEXT[c.action])}</Text> : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
               </Btn>
             ))}
             {canRestart && (
@@ -380,13 +395,6 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     </>
   )
 }
-
-const Meta = ({ label, value }: { label: string; value: string }) => (
-  <View className='wf-meta'>
-    <Text className='wf-meta-label'>{label}</Text>
-    <Text className='wf-meta-value'>{value}</Text>
-  </View>
-)
 
 /** 不能做的也画出来（灰的 + 服务端给的原因），不画的话不知道为什么没有 */
 function MoreSheet({ buttons, choose, uploading, verified, caps, onClose, onPick }: {

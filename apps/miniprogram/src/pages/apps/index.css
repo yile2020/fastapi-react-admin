@@ -1,7 +1,7 @@
 .apps {
   display: flex;
   flex-wrap: wrap;
-  margin: 0 32px;
+  margin: 0 var(--page-x);
   padding: 12px 8px;
   border-radius: 38px;
   background: var(--card);
@@ -74,5 +74,5 @@
   background: #e11d48;
 }
 .apps-gap {
-  margin-top: 32px;
+  margin-top: var(--gap);
 }

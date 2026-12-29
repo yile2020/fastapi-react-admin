@@ -10,7 +10,6 @@ import { FieldRow, Group, GroupNote } from '@/components/grouped'
 import { SessionPending } from '@/components/screen'
 import { Btn, Spinner } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
-import { BRAND } from '@/lib/brand'
 import { HOME } from '@/lib/nav'
 import { finishLogin, useSession } from '@/lib/session'
 
@@ -147,9 +146,8 @@ function LoginForm({ notice }: { notice: string | null }) {
 
   return (
     <>
-      <BrandTop>
-        <Text className='eyebrow mono'>{t('权限与数据的承重层')}</Text>
-        <Text className='big-title login-title'>{t('登录')}</Text>
+      <BrandTop hero>
+        <Text className='big-title'>{t('登录')}</Text>
       </BrandTop>
 
       <View className='column body'>
@@ -186,8 +184,10 @@ function LoginForm({ notice }: { notice: string | null }) {
                 {t('验证')}
               </Btn>
             </View>
-            <View className='login-back link' onClick={leaveMfa}>
-              {t('返回重新登录')}
+            <View className='login-back'>
+              <Text className='link' onClick={leaveMfa}>
+                {t('返回重新登录')}
+              </Text>
             </View>
           </>
         ) : (
@@ -198,7 +198,7 @@ function LoginForm({ notice }: { notice: string | null }) {
                 <Input
                   id='username'
                   className='input'
-                  placeholder='admin'
+                  placeholder={t('请输入用户名')}
                   placeholderClass='placeholder'
                   value={username}
                   onInput={(e) => setUsername(e.detail.value)}
@@ -209,7 +209,7 @@ function LoginForm({ notice }: { notice: string | null }) {
                   id='password'
                   className='input'
                   password
-                  placeholder='••••••'
+                  placeholder={t('请输入密码')}
                   placeholderClass='placeholder'
                   value={password}
                   onInput={(e) => setPassword(e.detail.value)}
@@ -231,8 +231,10 @@ function LoginForm({ notice }: { notice: string | null }) {
               )}
               {captcha.kind === 'ready' && (
                 <FieldRow label={t('验证码')}>
-                  <Input id='captcha' className='input' value={code} onInput={(e) => setCode(e.detail.value)} onConfirm={() => void submit()} />
-                  <Image className='captcha' src={captcha.image} onClick={() => void loadCaptcha()} />
+                  <Input id='captcha' className='input' placeholder={t('请输入验证码')} placeholderClass='placeholder' value={code} onInput={(e) => setCode(e.detail.value)} onConfirm={() => void submit()} />
+                  <View className='captcha-tap' onClick={() => void loadCaptcha()}>
+                    <Image className='captcha' src={captcha.image} />
+                  </View>
                 </FieldRow>
               )}
             </Group>
@@ -245,8 +247,6 @@ function LoginForm({ notice }: { notice: string | null }) {
           </>
         )}
       </View>
-
-      <View className='column login-footer mono'>{BRAND.stack.join(' · ')}</View>
     </>
   )
 }

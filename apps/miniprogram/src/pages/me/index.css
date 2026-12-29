@@ -16,5 +16,5 @@
   font-size: 24px;
 }
 .me-gap {
-  height: 32px;
+  height: var(--gap);
 }

@@ -20,6 +20,12 @@ body {
   --brand-tint: #e9e3ff;
   --brand-mark: #4630db;
 
+  /* 页面左边只有两条线：卡片外沿和页面大标题 `--page-x`，卡片里的字和分组标题再加一个 `--card-x` */
+  --page-x: 32px;
+  --card-x: 32px;
+  /* 卡片、横幅、骨架块、筛选条之间 */
+  --gap: 24px;
+
   background: var(--background);
   color: var(--foreground);
   font-size: 28px;
@@ -70,7 +76,7 @@ body {
 }
 .actions {
   display: flex;
-  padding: 32px 32px 0;
+  padding: 32px var(--page-x) 0;
 }
 .big-title {
   display: block;
@@ -98,13 +104,14 @@ body {
   position: sticky;
   z-index: 10;
   bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom);
   border-top: 1PX solid var(--border);
   background: var(--card);
 }
 .bottom-bar-body {
   display: flex;
-  padding: 20px 32px;
+  padding: 16px var(--page-x);
+  /* 有安全区时只让安全区，不再叠一份自己的边距；不认 `max()` 的老内核用上一行 */
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 /* H5 的页签栏和确认弹窗是 Taro 自己画的，配色写死在元素上；小程序的是微信原生的，样式管不到 */
 @media (prefers-color-scheme: dark) {

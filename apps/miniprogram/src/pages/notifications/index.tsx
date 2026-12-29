@@ -9,7 +9,7 @@ import { FileCount } from '@/components/notice'
 import { Screen } from '@/components/screen'
 import { Badge, Chevron, Dot, Empty, ErrorBlock, ListFooter, Segmented, Skeletons } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
-import { relativeTime } from '@/lib/format'
+import { relativeTime, summaryPairs } from '@/lib/format'
 import { confirmDialog, go, toast } from '@/lib/nav'
 import { keys, NOTIFICATION_CATEGORY, noticeIdOf, type Notification, useMarkRead, useUnread } from '@/lib/notices'
 import { workflowIdOf } from '@admin/api'
@@ -17,6 +17,12 @@ import { nextPageParam, uniqueItems } from '@/lib/paging'
 import { useRefresh } from '@/lib/refresh'
 
 import './index.css'
+
+/** 审批通知的正文就是那行「字段：值；字段：值」。这里只要认得出是哪张单，留值、去掉字段名 */
+const summaryText = (n: Notification) => {
+  const pairs = workflowIdOf(n.link) ? summaryPairs(n.content) : []
+  return pairs.length > 1 ? pairs.map((p) => p.value).join(' · ') : n.content
+}
 
 export default function NotificationsPage() {
   const { t } = useTranslation()
@@ -88,16 +94,16 @@ function Notifications() {
 
   return (
     <View className='column body'>
-      <Segmented
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: 'all', label: t('全部') },
-          { value: 'unread', label: total > 0 ? t('未读 {{n}}', { n: total }) : t('未读') },
-        ]}
-      />
-      {items && items.length > 0 && (
-        <View className='mark-all'>
+      <View className='n-bar'>
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: t('全部') },
+            { value: 'unread', label: total > 0 ? t('未读 {{n}}', { n: total }) : t('未读') },
+          ]}
+        />
+        {items && items.length > 0 && (
           <Text
             id='mark-all'
             className={markable && !markAll.isPending ? 'link' : 'link off'}
@@ -105,8 +111,8 @@ function Notifications() {
           >
             {t('全部已读')}
           </Text>
-        </View>
-      )}
+        )}
+      </View>
       {!items ? (
         list.isError ? (
           <ErrorBlock title={t('通知拉取失败')} message={list.error.message} onRetry={() => void list.refetch()} />
@@ -133,14 +139,14 @@ function Notifications() {
                   <Text className='item-time'>{relativeTime(n.created_time)}</Text>
                 </View>
                 <View className={n.read_time ? 'n-title' : 'n-title strong'}>{n.title}</View>
-                <View className='item-body clamp-2'>{n.content}</View>
+                <View className='item-body clamp-2'>{summaryText(n)}</View>
               </View>
               {(noticeIdOf(n.source) || workflowIdOf(n.link)) && <Chevron />}
             </PressRow>
           ))}
         </Group>
       )}
-      {items && <ListFooter q={list} />}
+      {!!items?.length && <ListFooter q={list} />}
       {items?.some((n) => n.deletable) && <GroupNote>{t('长按发给你个人的通知可以删除')}</GroupNote>}
     </View>
   )

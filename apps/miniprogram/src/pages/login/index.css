@@ -1,15 +1,6 @@
-.eyebrow {
-  display: block;
-  color: var(--primary);
-  font-size: 20px;
-  letter-spacing: 4.8px;
-}
-.login-title {
-  margin-top: 12px;
-}
 .login-notice {
-  margin: 0 32px 24px;
-  padding: 24px 32px;
+  margin: 0 var(--page-x) var(--gap);
+  padding: 24px var(--card-x);
   border-radius: 38px;
   background: var(--card);
   color: var(--muted-foreground);
@@ -17,16 +8,18 @@
   line-height: 1.5;
 }
 .login-back {
-  padding: 32px 40px;
+  display: flex;
+  justify-content: center;
+  padding: 48px var(--page-x) 0;
 }
-.login-footer {
-  padding: 0 40px calc(40px + env(safe-area-inset-bottom));
-  color: var(--muted-foreground);
-  font-size: 19px;
+/* 点图换一张。图比行高小，点按范围补到整行，行不变高 */
+.captcha-tap {
+  flex-shrink: 0;
+  margin: -20px 0;
+  padding: 10px 0 10px 16px;
 }
 .captcha {
-  flex-shrink: 0;
-  margin-left: 16px;
+  display: block;
   width: 184px;
   height: 68px;
   border-radius: 10px;

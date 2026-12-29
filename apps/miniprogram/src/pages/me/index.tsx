@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BrandTop } from '@/components/brand-top'
-import { DangerRow, Group, GroupHeader, LinkRow } from '@/components/grouped'
+import { DangerRow, Group, LinkRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { useTabBar } from '@/components/tab-bar'
 import { Avatar, Chevron } from '@/components/ui'
@@ -66,12 +66,8 @@ function Me() {
         </View>
       </BrandTop>
       <View className='column body'>
-        <GroupHeader>{t('安全')}</GroupHeader>
         <Group>
           <LinkRow id='me-password' icon='key-round' label={t('修改密码')} onClick={() => go('password')} />
-        </Group>
-        <View className='me-gap' />
-        <Group>
           <LinkRow id='me-settings' icon='settings' label={t('设置')} onClick={() => go('settings')} />
         </Group>
         <View className='me-gap' />
