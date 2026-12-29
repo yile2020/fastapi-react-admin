@@ -151,7 +151,13 @@ test("上游没有标签或不可访问时不放行", (t) => {
 // 本地模拟单文件 PR。只解析当前 frontmatter 的双引号列表，不模拟线上评审。
 function matches(check, file) {
   const text = readFileSync(new URL(`checks/${check}.md`, agents), "utf8")
-  const [, files] = /^---\nfiles:\n([\s\S]+?)\n---\n/.exec(text)
+  return matchesFrontmatter(text, file)
+}
+
+function matchesFrontmatter(text, file) {
+  const [, files] = /^---\nfiles:\n([\s\S]+?)\n---\n/.exec(
+    text.replace(/\r\n/g, "\n")
+  )
   const patterns = files
     .split("\n")
     .map((line) => JSON.parse(line.replace(/^  - /, "")))
@@ -161,6 +167,12 @@ function matches(check, file) {
     !patterns.some((p) => p.startsWith("!") && match(p.slice(1)))
   )
 }
+
+test("CRLF 换行的规则仍能解析包含和排除路径", () => {
+  const text = '---\r\nfiles:\r\n  - "plugin/**"\r\n  - "!**/tests/**"\r\n---\r\n'
+  assert.ok(matchesFrontmatter(text, "plugin/mcp/plugin.toml"))
+  assert.equal(matchesFrontmatter(text, "plugin/tests/plugin.toml"), false)
+})
 
 test("迁移规则覆盖版本文件和 helper", () => {
   assert.ok(matches("migration-three-dialects", versions + "/重加.py"))

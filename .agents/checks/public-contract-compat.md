@@ -56,8 +56,10 @@ MCP_ENABLED: bool = False
 MCP_ENABLED: bool = False
 AI_MCP_ENABLED: bool | None = None
 ```
-即使只改 `plugin/mcp/plugin.toml`，在 `[settings]` 加入 `MCP_ENABLED = false` 也要报。只设了
-`AI_MCP_ENABLED=true` 的老部署会被新键默认值盖掉，网关静默关闭。默认值留在 `conf.py`（#531）。
+只改 `plugin/mcp/plugin.toml` 也要审查。沿 `PluginSettingsSource` 追踪清单值是否进入 `Settings`，
+再看 `_legacy_mcp_keys` 是否仍会接上旧键，确认新值会盖过旧键才报兼容问题。
+例如 `MCP_ENABLED` 在 `conf.py` 已有默认值，`PluginSettingsSource` 会过滤清单里的 `MCP_ENABLED = false`。
+只配置了 `AI_MCP_ENABLED=true` 的部署仍会沿用旧值，单改清单不会关闭网关。
 
 ## 怎么报
 
