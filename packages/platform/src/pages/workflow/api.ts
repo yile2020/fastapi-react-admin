@@ -4,7 +4,7 @@ import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@ta
 import { createIdempotentSender, type Cond, type FormData, type FormSchema } from '@admin/api'
 
 import { api, fetchBytes, uploadFile, uploadForm, type PageData } from '../../api-client/client'
-import { customPayload, type CustomRequest } from './business-action'
+import { customPayload, type BusinessAction, type CustomRequest } from '@admin/api'
 import { saveFile } from '../../api-client/download'
 
 /**
@@ -46,16 +46,7 @@ export type AiApproveConfig = { enabled: boolean; minSamples: number; minPrecisi
 
 export type TaskKind = 'approval' | 'handle' | 'fill' | 'confirm'
 
-export type BusinessAction = {
-  id: string
-  name: string
-  style: 'primary' | 'default' | 'danger'
-  opinion: 'none' | 'optional' | 'required'
-  validate: boolean
-  target: 'next' | 'return' | 'reject' | 'cancel'
-  targetNodeId?: string
-  businessStatus?: string
-}
+export type { BusinessAction } from '@admin/api'
 
 export type ApprovalNode = {
   taskKind?: TaskKind

@@ -25,7 +25,7 @@ import {
   detailQuery, useAct, useMarkCcRead, useMarkTaskRead,
   type Action, type FormData, type InstanceDetail,
 } from './api'
-import { businessRequest, activePatch, canRunAction } from './business-action'
+import { businessRequest, activePatch, canRunAction } from '@admin/api'
 import { AiReviewPanel } from './ai-review-panel'
 import { FlowView } from './flow-view'
 import { FormRenderer } from './form-renderer'

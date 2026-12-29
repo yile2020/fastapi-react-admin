@@ -1,7 +1,23 @@
-import { formRules, missingRequired } from '@admin/api'
-import type { Action, FormData, InstanceDetail } from './api'
+import { formRules, missingRequired, type FormData, type FormSchema } from './workflow-form'
 
-type Access = Pick<InstanceDetail, 'my_task_id' | 'business_actions' | 'field_perms' | 'form_schema' | 'form_data'>
+export type BusinessAction = {
+  id: string
+  name: string
+  style: 'primary' | 'default' | 'danger'
+  opinion: 'none' | 'optional' | 'required'
+  validate: boolean
+  target: 'next' | 'return' | 'reject' | 'cancel'
+  targetNodeId?: string
+  businessStatus?: string
+}
+
+type Access = {
+  my_task_id: string | null
+  business_actions?: BusinessAction[]
+  field_perms: Record<string, string>
+  form_schema: FormSchema
+  form_data: FormData
+}
 
 export function activePatch(d: Access, patch: FormData): FormData {
   const allowed = Object.fromEntries(Object.entries(patch).filter(([id]) => d.field_perms[id] === 'editable'))
@@ -50,8 +66,8 @@ export function customPayload(body: CustomRequest, key: string) {
 
 /** 弹窗打开后详情仍会刷新。渲染和提交都按最新能力及可退回范围检查。 */
 export function canRunAction(
-  detail: Pick<InstanceDetail, 'capabilities' | 'send_back_targets'>,
-  action: Action | null,
+  detail: { capabilities: { action: string; enabled: boolean }[]; send_back_targets: { node_id: string }[] },
+  action: string | null,
   target?: string | null
 ) {
   if (!detail.capabilities.some(c => c.action === action && c.enabled)) return false

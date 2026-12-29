@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import type { BusinessAction, InstanceDetail } from './api'
-import { businessRequest, canRunAction, customPayload } from './business-action'
+import type { BusinessAction } from './workflow-business'
+import { businessRequest, canRunAction, customPayload } from './workflow-business'
 
 const task = '4000000000000000001'
 const t = (key: string) => key
@@ -31,7 +31,7 @@ const d = {
 const patch = { order: 'P-1', note: null, old: 'inactive', price: 100 }
 
 it('requires current authorization and matching task even if a model has a button', () => {
-  const revoked = { ...d, business_actions: [] } as Pick<InstanceDetail, keyof typeof d>
+  const revoked = { ...d, business_actions: [] }
   expect(businessRequest(revoked, task, 'done', '', patch, t)).toBe('操作不可用')
   expect(businessRequest(d, '4000000000000000002', 'done', '', patch, t)).toBe('操作不可用')
   expect(businessRequest(d, task, 'other', '', patch, t)).toBe('操作不可用')
