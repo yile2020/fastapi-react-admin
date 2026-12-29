@@ -1,0 +1,47 @@
+# 安卓实体返回先收起办理面板。在整页离开提示中继续填写，再放弃离开。
+appId: com.fastapireactadmin.mobile
+---
+- runFlow:
+    file: ../subflows/login.yaml
+    env:
+      USERNAME: ${MAESTRO_LIMITED_USERNAME}
+      PASSWORD: ${MAESTRO_E2E_PASSWORD}
+- tapOn:
+    id: tab-apps
+- tapOn:
+    id: module-workflow
+- tapOn:
+    id: wf-search
+- inputText: "LeaveGuard"
+- hideKeyboard
+- tapOn:
+    id: ${MAESTRO_LEAVE_ROW}
+- tapOn:
+    id: wf-action-reject
+- tapOn:
+    id: wf-action-opinion
+- inputText: "Keep"
+- hideKeyboard
+- back
+- assertNotVisible:
+    id: wf-action-sheet
+- back
+- tapOn:
+    id: wf-leave-cancel
+- tapOn:
+    id: wf-action-reject
+- assertVisible:
+    id: wf-action-submit
+    enabled: true
+- tapOn:
+    id: wf-action-sheet-cancel
+- back
+- tapOn:
+    id: wf-leave-confirm
+- tapOn:
+    id: ${MAESTRO_LEAVE_ROW}
+- tapOn:
+    id: wf-action-reject
+- assertVisible:
+    id: wf-action-submit
+    enabled: false

@@ -50,7 +50,7 @@ test('审批选人：排除整页自动续取，按字符串游标翻页去重�
   const users = Array.from({ length: 25 }, (_, i) => ({ id: '20496291082452336' + String(i).padStart(2, '0'), nickname: '张伟' }))
   const calls = []
   const { useDirectoryUsers } = load('../src/lib/workflow.ts', {
-    '@admin/api': directory, react: {}, '@/lib/query': {},
+    '@admin/api': { ...directory, ...inbox }, react: {}, '@/lib/query': {},
     '@/lib/api': { api: { GET: async (_, { params: { query } }) => {
       calls.push([query.keyword, query.after_id])
       if (query.keyword !== '张伟') return []
@@ -149,7 +149,7 @@ test('选人面板：整页不可选自动加载，触底失败留住列表，�
 test('详情重验首次收到 404 就交给页面清除编辑，网络故障仍按默认规则重试', () => {
   class ApiError extends Error {}
   const { useInstance } = load('../src/lib/workflow.ts', {
-    '@admin/api': { ApiError },
+    '@admin/api': { ...load('../../../packages/api/src/workflow-inbox.ts'), ApiError },
     '@/lib/api': {},
     '@/lib/query': { retry: count => count < 2 },
     '@tanstack/react-query': { useQuery: options => options, useQueryClient: () => ({}), focusManager: {} },
@@ -242,4 +242,148 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
       assert.deepEqual(messages, route !== 'same' || saved ? [] : [stage === 'choose' ? '选择失败' : 'a.pdf：上传失败'])
     }
   }
+})
+
+const inbox = load('../../../packages/api/src/workflow-inbox.ts')
+const todo = task => ({ id: '1', task_id: task })
+
+test('连续办理按任务跨页接续，跳过重复与刚办的任务，末尾绕回，空列表停止', async () => {
+  const cursor = { task: 'b', position: 1, keyword: '采购' }
+  const next = pages => inbox.nextTodo(cursor, page => ({ items: pages[page - 1].map(todo), total_pages: pages.length }))
+  assert.equal((await next([['a', 'b'], ['a', 'c']])).task, 'c')
+  assert.equal((await next([['a', 'c']])).position, 1)
+  assert.equal((await next([['a', 'b']])).task, 'a')
+  assert.equal(await next([['b']]), undefined)
+})
+
+test('只有本次列表、本人、原任务可以连办，改派停止，迟到结果和连点不再前进', async () => {
+  const gate = Promise.withResolvers()
+  let calls = 0
+  const run = inbox.createTodoRun(async (keyword, page) => {
+    assert.equal(keyword, '采购')
+    assert.equal(page, 1)
+    calls++
+    return { items: [todo('b')], total_pages: 1 }
+  }, () => gate.promise)
+  run.start('r', 'me', '采购', 0, todo('a'))
+  for (const args of [[undefined, 'me', '1', 'a'], ['r', 'other', '1', 'a'], ['r', 'me', '1', 'new']]) {
+    assert.equal((await run.advance(...args)).kind, 'back')
+  }
+  const advance = () => run.advance('r', 'me', '1', 'a')
+  const first = advance()
+  assert.equal((await advance()).kind, 'back')
+  run.stop('r')
+  gate.resolve('b')
+  assert.equal((await first).kind, 'stopped')
+  assert.equal(calls, 1)
+  const changed = inbox.createTodoRun(async () => ({ items: [todo('b')], total_pages: 1 }), async () => null)
+  changed.start('r', 'me', '采购', 0, todo('a'))
+  assert.equal((await changed.advance('r', 'me', '1', 'a')).kind, 'changed')
+})
+
+test('四栏查询携带关键词，空词与首页共用缓存，抄送已读按整栏刷新', async () => {
+  const calls = []
+  const invalidated = []
+  const { useInbox, useMarkRead, workflowKeys } = load('../src/lib/workflow.ts', {
+    '@admin/api': inbox,
+    '@/lib/api': { api: { GET: (url, opts) => calls.push([url, opts.params.query]) } },
+    '@/lib/query': {},
+    '@tanstack/react-query': {
+      useInfiniteQuery: opts => opts, useMutation: opts => opts,
+      useQueryClient: () => ({ invalidateQueries: opts => invalidated.push([...opts.queryKey]) }),
+    },
+    react: {},
+  })
+  for (const tab of ['todo', 'done', 'cc', 'initiated']) {
+    const query = useInbox(tab, '采购')
+    assert.notDeepEqual(query.queryKey, useInbox(tab).queryKey)
+    assert.deepEqual(useInbox(tab).queryKey, workflowKeys.inbox(tab, ''))
+    await query.queryFn({ pageParam: 1 })
+    assert.equal(calls.at(-1)[0], '/api/v1/sys/workflow/inbox/' + tab)
+    assert.equal(calls.at(-1)[1].keyword, '采购')
+  }
+  useMarkRead().onSuccess(undefined, { kind: 'cc' })
+  assert.ok(invalidated.some(key => key.join('/') === 'workflow/inbox/cc'))
+})
+
+const edits = load('../../../packages/api/src/workflow-edits.ts', { './workflow-form': form })
+
+test('管理员改派锁定原待办，默认任务不算编辑，刷新不能把选人转给另一张待办', () => {
+  const { beginReassignment, reassignmentExpired, hasWorkflowChanges } = edits
+  const a = { id: '9007199254740993001', status: 'pending' }
+  const b = { id: '9007199254740993002', status: 'pending' }
+  const done = { ...a, status: 'approved' }
+  const draft = beginReassignment(undefined, [a])
+  assert.equal(draft.initialTask, a.id)
+  assert.equal(hasWorkflowChanges({}, 0, {}, { reassign: draft }, {}, {}), false)
+  const users = [{ id: '7', name: '员工甲' }]
+  const selected = { ...draft, users }
+  assert.equal(beginReassignment(selected, [b, a]), selected)
+  assert.equal(reassignmentExpired(selected, [b, a]), false)
+  assert.equal(reassignmentExpired(selected, [done, b]), true)
+  const multi = { ...beginReassignment(undefined, [a, b]), users }
+  assert.equal(reassignmentExpired(multi, [b]), true)
+  assert.equal(reassignmentExpired({ ...multi, task: a.id }, [b]), true)
+  assert.equal(reassignmentExpired({ ...multi, task: b.id }, [b]), false)
+  const fresh = beginReassignment(undefined, [done, b])
+  assert.equal(fresh.initialTask, b.id)
+  assert.equal(fresh.users, undefined)
+})
+
+test('同任务重查和目录变化保留备注，明确失权再恢复后必须重填，只提交新备注', () => {
+  const { lostWorkflowEditRights, approvalChanges, hasWorkflowChanges } = edits
+  const schema = { fields: [{ id: 'note', type: 'text', label: '备注', required: true }, { id: 'ref', type: 'relation' }] }
+  const allowed = { editableHere: true, editable: new Set(['note']) }
+  const server = { ref: '9007199254740993123' }
+  let patch = form.editPatch({}, 'note', '旧备注', server)
+  const sent = []
+  const submit = () => {
+    const { missing, changes } = approvalChanges(schema, { ...server, ...patch }, patch, allowed.editable)
+    if (!missing.length) sent.push({ ...changes })
+    return [...missing]
+  }
+  // 重查中、失败或超时都没有新的确认详情。目录变化不影响备注的编辑权限。
+  assert.equal(lostWorkflowEditRights(allowed, null), false)
+  assert.equal(lostWorkflowEditRights(allowed, { ...allowed, editable: new Set(['note']) }), false)
+  assert.equal(patch.note, '旧备注')
+  const readonly = { editableHere: true, editable: new Set() }
+  assert.equal(lostWorkflowEditRights(allowed, { ...allowed, editableHere: false }), 'task')
+  if (lostWorkflowEditRights(allowed, readonly)) patch = edits.retainEditableFields(patch, readonly.editable)
+  assert.equal(lostWorkflowEditRights(readonly, allowed), false)
+  assert.equal(hasWorkflowChanges(patch, 0, {}, {}, {}, {}), false)
+  assert.equal(patch.note, undefined)
+  assert.deepEqual(submit(), ['备注'])
+  assert.equal(sent.length, 0)
+  patch = form.editPatch(patch, 'note', '新备注', server)
+  assert.deepEqual(submit(), [])
+  assert.deepEqual(sent, [{ note: '新备注' }])
+})
+
+test('离开确认按原值判断，表单改回、意见清空、选人还原和任务清理后可直接返回', () => {
+  const { hasWorkflowChanges } = edits
+  const initial = { approver: ['9007199254740993001'] }
+  const dirty = ({ patch = {}, uploading = 0, opinions = {}, actions = {}, picks = initial } = {}) =>
+    hasWorkflowChanges(patch, uploading, opinions, actions, picks, initial)
+  assert.equal(dirty(), false)
+  const patch = form.editPatch({}, 'days', 5, { days: 3 })
+  assert.ok(dirty({ patch }))
+  assert.ok(!dirty({ patch: form.editPatch(patch, 'days', '3', { days: 3 }) }))
+  assert.ok(dirty({ uploading: 1 }))
+  assert.ok(dirty({ patch: { proof: ['5'] } }))
+  assert.ok(dirty({ opinions: { finish: '办理意见' } }))
+  assert.ok(dirty({ picks: { approver: ['9007199254740993002'] } }))
+  for (const draft of [{ opinion: '保留' }, { users: [{ id: '2' }] }, { node: 'n' }, { task: '3' }, { resume: true }, { sign: 'after' }]) {
+    assert.ok(dirty({ actions: { approve: draft } }))
+  }
+  assert.ok(!dirty({ actions: { approve: { opinion: '', sign: 'before', users: [], resume: false } }, opinions: { finish: '' }, picks: structuredClone(initial) }))
+  assert.ok(!dirty({ patch: {}, opinions: {}, actions: {}, uploading: 0 }))
+})
+
+test('部分字段只读或移除只丢弃对应修改和错误', () => {
+  const editable = new Set(['note'])
+  assert.equal(edits.lostWorkflowEditRights(
+    { editableHere: true, editable: new Set(['note', 'days', 'ref']) }, { editableHere: true, editable },
+  ), 'fields')
+  assert.deepEqual({ ...edits.retainEditableFields({ note: '保留', days: 27, ref: '1' }, editable) }, { note: '保留' })
+  assert.deepEqual({ ...edits.retainEditableFields({ days: '无效', note: '必填' }, editable) }, { note: '必填' })
 })

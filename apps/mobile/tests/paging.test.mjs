@@ -101,3 +101,14 @@ test('摊平各页按 id 去重，保留第一次出现的', () => {
   assert.equal(uniqueItems([{ items: [{ id: 7 }] }, { items: [{ id: '7' }] }]).length, 1)
   assert.equal(uniqueItems([]).length, 0)
 })
+
+test('审批翻页按单据与任务或抄送 ID 去重，保留新插入造成的重叠行的第一份', () => {
+  const { inboxRowKey } = load('../../../packages/api/src/workflow-inbox.ts')
+  const a = { id: '1', task_id: '9' }
+  const b = { id: '1', task_id: '10' }
+  const c = { id: '2', cc_id: '7' }
+  const d = { id: '2', cc_id: '8' }
+  const rows = uniqueItems([{ items: [a, b] }, { items: [{ ...b }, c, c, d] }], inboxRowKey)
+  assert.deepEqual([...rows], [a, b, c, d])
+  assert.equal(rows[1], b)
+})

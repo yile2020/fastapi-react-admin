@@ -1,16 +1,22 @@
 import { ApprovalCard } from '@/components/approval-card'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
 
-import { HeaderAction } from '@/components/ui/grouped'
+import * as SecureStore from 'expo-secure-store'
+import { inboxRowKey } from '@admin/api'
+import { useDebounced } from '@/lib/debounce'
+import { uniqueItems } from '@/lib/paging'
+import { useSession } from '@/lib/session'
+import { toast } from '@/components/ui/toast'
+import { CheckRow, Group, HeaderAction, SearchField } from '@/components/ui/grouped'
 import { StateBlock } from '@/components/ui/feedback'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Segmented } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
-import { useInbox, useWorkflowCounts, type InboxTab } from '@/lib/workflow'
+import { idempotencyKey, todoRun, useInbox, useWorkflowCounts, type InboxTab } from '@/lib/workflow'
 
 /**
  * 审批收件箱（#224 2a）：待办 · 已办 · 我发起的 · 抄送我的。
@@ -36,12 +42,42 @@ export default function WorkflowInboxScreen() {
   const router = useRouter()
   const params = useLocalSearchParams<{ tab?: string }>()
   const tab: InboxTab = isTab(params.tab) ? params.tab : 'todo'
-  const q = useInbox(tab)
+  const { user } = useSession()
+  const [input, setInput] = React.useState('')
+  const keyword = useDebounced(input.trim())
+  const [run] = React.useState(idempotencyKey)
+  const focused = useIsFocused()
+  React.useLayoutEffect(() => {
+    if (focused) todoRun.stop(run)
+  }, [focused, run])
+  const [continuous, setContinuous] = React.useState(false)
+  const [busy, setBusy] = React.useState(true)
+  const preference = 'admin.workflow.continuous'
+  React.useEffect(() => {
+    let active = true
+    void SecureStore.getItemAsync(preference).then(value => {
+      if (active) setContinuous(value === '1')
+    }).catch(() => {}).finally(() => { if (active) setBusy(false) })
+    return () => { active = false; todoRun.stop(run) }
+  }, [run])
+  async function toggle() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await SecureStore.setItemAsync(preference, continuous ? '0' : '1')
+      setContinuous(!continuous)
+    } catch {
+      toast.warning(t('操作失败，请重试'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const q = useInbox(tab, keyword)
   const counts = useWorkflowCounts()
 
-  const items = q.data ? q.data.pages.flatMap((p) => p.items) : null
+  const items = q.data ? uniqueItems(q.data.pages, inboxRowKey) : null
   // 首屏失败占住整块（硬纪律 9）；翻页失败只挂在底部，已经加载的照常显示
-  const firstPageError = !q.data && q.error ? q.error.message : null
+  const firstPageError = q.error && !q.isFetchNextPageError ? q.error.message : null
   const nextPageError = q.data && q.isFetchNextPageError ? (q.error?.message ?? null) : null
 
   async function onPullRefresh() {
@@ -60,11 +96,17 @@ export default function WorkflowInboxScreen() {
           ),
         }}
       />
-      <View className="px-ui-lg pt-ui-md pb-ui-sm">
+      <View className="gap-ui-sm px-ui-lg pt-ui-md pb-ui-sm">
         <Segmented value={tab} onChange={(v) => router.setParams({ tab: v })}
           options={TABS.map(x => ({
             value: x.value, label: t(x.label), count: badge(x.value) || undefined, testID: `wf-tab-${x.value}`,
           }))} />
+        <SearchField testID="wf-search" value={input} onChange={setInput} maxLength={64} placeholder={t('搜索标题或摘要')} />
+        {tab === 'todo' && (
+          <Group className="mx-0">
+            <CheckRow testID="wf-continuous" multiple title={t('连续办理')} checked={continuous} disabled={busy} onPress={() => void toggle()} />
+          </Group>
+        )}
       </View>
 
       {firstPageError ? (
@@ -75,8 +117,9 @@ export default function WorkflowInboxScreen() {
         </View>
       ) : (
         <FlatList
+          key={JSON.stringify([tab, keyword])}
           data={items}
-          keyExtractor={(r) => `${r.id}:${r.task_id ?? r.cc_id ?? ''}`}
+          keyExtractor={inboxRowKey}
           contentContainerClassName="px-ui-lg pt-ui-xs pb-10"
           // 🔴 行的圆角取决于「是不是末行」，翻页后旧的末行要重画 —— FlatList 默认不重画没变的行
           extraData={items.length}
@@ -88,9 +131,9 @@ export default function WorkflowInboxScreen() {
             if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage()
           }}
           ListEmptyComponent={
-            <StateBlock kind="empty" title={t(TABS.find((x) => x.value === tab)!.empty)}>
+            <StateBlock kind="empty" title={keyword ? t('没有搜到匹配的审批单') : t(TABS.find((x) => x.value === tab)!.empty)}>
               {/* 空态给下一步：「我发起的」空着时最自然的动作就是发起一张 */}
-              {tab === 'initiated' ? (
+              {!keyword && tab === 'initiated' ? (
                 <Button variant="secondary" size="sm" className="mt-ui-sm" onPress={() => router.push('/workflow/start')}>
                   <Text>{t('发起审批')}</Text>
                 </Button>
@@ -117,9 +160,12 @@ export default function WorkflowInboxScreen() {
               count={items.length}
               row={item}
               tab={tab}
-              onPress={() =>
-                router.push({ pathname: '/workflow/[id]', params: { id: item.id } })
-              }
+              onPress={() => {
+                if (input.trim() !== keyword) return
+                const chain = tab === 'todo' && continuous && user && item.task_id
+                if (chain) todoRun.start(run, String(user.id), keyword, index, item)
+                router.push({ pathname: '/workflow/[id]', params: chain ? { id: item.id, run } : { id: item.id } })
+              }}
             />
           )}
         />

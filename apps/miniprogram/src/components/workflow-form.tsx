@@ -47,14 +47,17 @@ export function useUploads(generation = 0) {
     })
   }
   const [uploading, setUploading] = useState(0)
+  const [owner, setOwner] = useState({ generation, field: '' })
   const busy = useRef(false)
-  function onUploading(delta: 1 | -1) {
+  function onUploading(delta: 1 | -1, field: string) {
     if (delta === 1 && busy.current) return false
+    if (delta === 1) setOwner({ generation, field })
     busy.current = delta === 1
     setUploading(busy.current ? 1 : 0)
     return true
   }
-  return { uploading, onUploading, isCurrent, failures: state.failures, report }
+  const uploadingHere = owner.generation === generation ? uploading : 0
+  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent, failures: state.failures, report }
 }
 
 /**
@@ -591,11 +594,11 @@ function AttachmentInput({
   }
 
   const add = async () => {
-    if (busy || !uploads.onUploading(1)) return
+    if (busy || !uploads.onUploading(1, id)) return
     try {
       await choose()
     } finally {
-      uploads.onUploading(-1)
+      uploads.onUploading(-1, id)
     }
   }
 

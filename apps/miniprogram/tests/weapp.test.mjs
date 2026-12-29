@@ -14,7 +14,8 @@ import { createFakeApi, until } from './fake-api.mjs'
 
 const DIST = path.resolve(import.meta.dirname, '../dist/weapp')
 
-function boot({ api, storage, pickErrors = [] }) {
+function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
+  const alerts = []
   let app
   /** 最近一次 `Page()` 收到的定义；页面脚本只跑一次，每次打开都从定义新建一个实例 */
   let definition
@@ -25,6 +26,7 @@ function boot({ api, storage, pickErrors = [] }) {
   const opened = []
   const scrolls = []
   const toasts = []
+  let onToast
 
   const send = (method, url, header, body, file) =>
     api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body, file })
@@ -38,7 +40,9 @@ function boot({ api, storage, pickErrors = [] }) {
     getWindowInfo: () => info,
     getAppBaseInfo: () => info,
     getDeviceInfo: () => info,
-    canIUse: () => true,
+    canIUse: name => supportsAlert || !name.endsWith('AlertBeforeUnload'),
+    enableAlertBeforeUnload: ({ message }) => alerts.push(message),
+    disableAlertBeforeUnload: () => alerts.push(null),
     nextTick: (fn) => setTimeout(fn),
     getStorageSync: (k) => storage.get(k) ?? '',
     setStorageSync: (k, v) => void storage.set(k, structuredClone(v)),
@@ -46,8 +50,12 @@ function boot({ api, storage, pickErrors = [] }) {
     request(o) {
       const res = send(o.method, o.url, o.header, o.data)
       const data = o.responseType === 'arraybuffer' ? (res.bytes ?? Buffer.from(res.text)) : res.text
-      const reply = () => later(o, { statusCode: res.status, header: res.header ?? {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
-      if (res.gate) res.gate.then(reply)
+      const result = { statusCode: res.status, header: res.header ?? {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data }
+      const reply = () => later(o, result)
+      if (api.inbox.immediate && !res.gate) {
+        o.success?.(result)
+        o.complete?.(result)
+      } else if (res.gate) res.gate.then(reply)
       else reply()
       return task()
     },
@@ -65,7 +73,7 @@ function boot({ api, storage, pickErrors = [] }) {
       ['setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
     chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
-    showToast: (o) => { toasts.push(o.title); later(o, {}) },
+    showToast: (o) => { toasts.push(o.title); onToast?.(o.title); later(o, {}) },
     pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
     showActionSheet: (o) => later(o, { tapIndex: 0 }),
     chooseMessageFile: (o) => {
@@ -99,7 +107,8 @@ function boot({ api, storage, pickErrors = [] }) {
     Page: (o) => { definition = o },
     Component() {}, Behavior() {},
     getApp: () => app,
-    getCurrentPages: () => stack,
+    // 微信开发者工具里的页面栈不支持 Array.prototype.at。
+    getCurrentPages: () => Object.assign([...stack], { at: undefined }),
   })
   const cache = new Map()
   const load = (file) => {
@@ -178,12 +187,18 @@ function boot({ api, storage, pickErrors = [] }) {
   }
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
-    fire, files, opened, text, scrolls, toasts, go: open,
+    fire, files, opened, text, scrolls, toasts, alerts, go: open,
+    onToast: fn => { onToast = fn },
     makeError: (message) => new (vm.runInContext('Error', sandbox))(message),
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
+    page: () => stack.at(-1),
     has: (id) => Boolean(find(id)),
+    node: id => JSON.stringify(find(id)),
+    retry: () => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'link' && n.cn?.some(c => c.v === '重试')).sid, 'tap'),
+    tapChoice: label => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'choice' && n.cn?.[0]?.cn?.[0]?.cn?.[0]?.v === label).sid, 'tap'),
+    bottom: () => stack.at(-1).onReachBottom?.(),
     classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
     async tap(id) {
@@ -320,12 +335,16 @@ test('小程序：二次验证 · 登录后回到原来要去的页面', async (
   await mp.see('停机通知')
 })
 
-async function login(mp, username = 'admin') {
+async function enterCredentials(mp, username) {
   await mp.at('login')
   await until('登录表单', () => mp.has('login'))
   mp.fire('username', 'input', { value: username })
   mp.fire('password', 'input', { value: 'right' })
   await mp.tap('login')
+}
+
+async function login(mp, username = 'admin') {
+  await enterCredentials(mp, username)
   await mp.at('index')
   // 路由切换时首页请求还没发完。等它加载完再模拟冷启动，避免两个实例同时续期。
   await mp.see('停机通知')
@@ -682,6 +701,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   directoryGate = Promise.withResolvers()
   mp.show()
   await until('展示普通审批并已发目录请求', () => mp.has('field-ref') && lookups.length === 2)
+  assert.match(mp.node('input-note'), /保留未提交编辑/)
   masked()
   await hide()
   mode = 'revoked'
@@ -694,6 +714,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   await mp.see('天数')
   directoryGate.resolve()
   await until('仍可填写普通审批', () => mp.has('input-note'))
+  assert.match(mp.node('input-note'), /保留未提交编辑/)
   masked()
   assert.deepEqual(lookups, [id, id])
   assert.equal(api.acts.length, 0)
@@ -715,15 +736,28 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   assert.deepEqual(lookups, Array(5).fill(id))
   assert.equal(api.acts.length, 0)
 
-  // 同一任务的备注不会因为授权重查而消失。只有主动确认才提交，关联字段不进补丁。
+  // 目录变化不影响可编辑的备注。但详情已明确把它改成只读，恢复权限也不能复用旧值。
   await hide()
   mode = 'ordinary'
   mp.show()
   await mp.see('重新授权的登记')
+  await until('恢复填写备注', () => mp.has('input-note'))
+  assert.doesNotMatch(mp.node('input-note'), /保留未提交编辑/)
+  assert.equal(mp.alerts.at(-1), null)
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await mp.see('请先填写：备注')
+  assert.equal(api.acts.length, 0)
+  await mp.tap('wf-return')
+  await until('关面板重填备注', () => !mp.has('sheet'))
+  mp.fire('input-note', 'input', { value: '重新填写的备注' })
   await mp.tap('wf-approve')
   await mp.tap('wf-submit')
   await until('确认后提交', () => api.acts.length === 1)
-  assert.deepEqual(api.acts[0].form, { note: '保留未提交编辑' })
+  await mp.at('index')
+  assert.equal(api.acts.length, 1)
+  assert.deepEqual(api.acts[0].form, { note: '重新填写的备注' })
+  assert.equal(api.draft(), null)
 })
 
 const finish = { id: 'finish', name: '办结', style: 'primary', target: 'next', validate: true, opinion: 'optional', businessStatus: '待验收' }
@@ -763,6 +797,9 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
       d.form_data.rows = [{ amt: '123.45' }, { amt: '6.78' }]
     }
     Object.assign(d.field_perms, { proof: 'editable', extra: 'editable', secret: 'hidden' })
+    if (state.proofReadonly) d.field_perms.proof = 'readonly'
+    if (state.daysReadonly) d.field_perms.days = 'readonly'
+    if (state.readonly) d.field_perms.note = 'readonly'
     return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
   }
   const mp = boot({ api, storage: new Map() })
@@ -906,6 +943,10 @@ for (const status of [403, 404, 409]) test('业务办理：失权或改派 ' + s
   if (status !== 409) assert.ok(!mp.has('sheet') && !mp.has('input-note'))
   assert.equal(state.attempts.length, 1)
   assert.equal(api.acts.length, 0)
+  assert.equal(mp.alerts.at(-1), null)
+  if (mp.has('sheet')) await mp.tap('sheet-mask')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
 })
 
 test('业务办理：后台重验换任务，重挂期间不重复选，迟到的附件和旧编辑不进入新任务', async () => {
@@ -1119,4 +1160,462 @@ test('换任务后旧上传才失败，新表单没有旧错误', async () => {
   state.upload.resolve()
   await until('上传结束', () => mp.has('file-add-proof') && !mp.classes('file-add-proof').includes('btn-busy'))
   assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
+})
+
+async function inboxCase(count = 2, continuous = true, supportsAlert = true) {
+  const api = createFakeApi()
+  const storage = new Map()
+  api.inbox.rows = Array.from({ length: count }, (_, i) => ({
+    id: String(100 + i), task_id: String(500 + i), title: '采购申请' + (i + 1), summary: '项目' + (i + 1),
+    definition_name: '采购', initiator_name: '员工甲', status: 'running', arrived_time: '2026-12-01T00:00:00Z',
+  }))
+  const mp = boot({ api, storage, supportsAlert })
+  await login(mp)
+  await mp.tap('wf-todo')
+  await until('搜索框', () => mp.has('wf-search'))
+  if (continuous) {
+    await mp.tap('wf-continuous')
+    await until('记住开关', () => storage.get('admin.workflow.continuous') === '1' && mp.node('wf-continuous').includes('"ariaChecked":true'))
+  }
+  const search = value => mp.fire('wf-search', 'input', { value })
+  const submit = async () => {
+    await until('表单', () => mp.has('input-note'))
+    mp.fire('input-note', 'input', { value: '上张备注' })
+    await mp.tap('wf-approve')
+    await until('意见框', () => mp.has('wf-opinion'))
+    mp.fire('wf-opinion', 'input', { value: '上张意见' })
+    await mp.tap('wf-submit')
+    mp.fire('wf-submit', 'tap')
+  }
+  return { api, mp, storage, search, submit }
+}
+
+test('四栏搜索第 21 条标题与摘要，旧响应不覆盖，清空恢复，返回保留关键词，翻页插单去重', async () => {
+  const { api, mp, search } = await inboxCase(21, false)
+  assert.ok(!mp.has('wf-120'))
+  const slow = Promise.withResolvers()
+  api.inbox.delays.set('项目1', slow.promise)
+  search('项目1')
+  await until('慢搜索已发出', () => api.inbox.requests.some(r => r.keyword === '项目1'))
+  search('采购申请2')
+  search('  采购申请21  ')
+  await mp.see('采购申请21')
+  slow.resolve()
+  await until('新词唯一', () => !mp.has('wf-100') && mp.has('wf-120'))
+  assert.ok(!api.inbox.requests.some(r => r.keyword === '采购申请2'))
+  await mp.tap('wf-120')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.match(mp.node('wf-search'), /采购申请21/)
+  search('项目21')
+  for (const tab of ['todo', 'done', 'initiated', 'cc']) {
+    await mp.tap('tab-' + tab)
+    await until(tab, () => api.inbox.requests.some(r => r.tab === tab && r.keyword === '项目21' && r.number === 1))
+    await mp.see('采购申请21')
+    assert.equal(mp.has('wf-continuous'), tab === 'todo')
+  }
+  await mp.tap('tab-todo')
+  search('')
+  await mp.see('采购申请1')
+  api.inbox.rows.unshift({ ...api.inbox.rows[0], id: '800', task_id: '800' })
+  mp.bottom()
+  await mp.see('采购申请21')
+  assert.equal(mp.text().split('采购申请20').length, 2)
+  assert.equal(mp.scrolls.length, 0)
+})
+
+test('审批搜索区分空数据、未命中和断网，可重试', async () => {
+  const { api, mp, search } = await inboxCase(0, false)
+  await mp.see('没有待你审批的单子')
+  search('无匹配')
+  await mp.see('没有搜到匹配的审批单')
+  api.inbox.offline = true
+  search('网络')
+  await mp.see('审批单拉取失败')
+  assert.doesNotMatch(mp.text(), /没有搜到/)
+  api.inbox.offline = false
+  mp.retry()
+  await mp.see('没有搜到匹配的审批单')
+})
+
+test('连续办理只提交一次，下一张无旧意见和表单，替换详情后返回列表', async () => {
+  const { api, mp, search, submit } = await inboxCase(3)
+  api.inbox.rows[1].title = '其他流程'
+  search('采购')
+  await until('关键词生效', () => mp.has('wf-100') && !mp.has('wf-101'))
+  await mp.tap('wf-100')
+  await submit()
+  await mp.see('采购申请3')
+  assert.equal(api.acts.length, 1)
+  assert.ok(mp.alerts.includes('还有内容没提交'))
+  assert.equal(mp.alerts.at(-1), null)
+  assert.equal(api.acts[0].opinion, '上张意见')
+  assert.equal(api.acts[0].form.note, '上张备注')
+  assert.doesNotMatch(mp.node('input-note'), /上张备注/)
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  assert.doesNotMatch(mp.node('wf-opinion'), /上张意见/)
+  await mp.tap('sheet-mask')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.match(mp.node('wf-search'), /采购/)
+})
+
+test('提交已成功但面板还没卸载时的第二次点击不能再次提交', async () => {
+  const { api, mp } = await inboxCase()
+  await mp.tap('wf-100')
+  await until('表单', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '确认一次' })
+  await mp.tap('wf-approve')
+  api.inbox.immediate = true
+  let repeated = false
+  mp.onToast(title => {
+    if (title !== '已同意' || repeated) return
+    repeated = true
+    queueMicrotask(() => mp.fire('wf-submit', 'tap'))
+  })
+  await mp.tap('wf-submit')
+  await mp.see('采购申请2')
+  assert.ok(repeated)
+  assert.equal(api.acts.length, 1)
+})
+
+test('连续办理同一单号的新任务时清空修改，返回时不再询问', async () => {
+  const { api, mp, submit } = await inboxCase(1)
+  const first = api.inbox.rows[0]
+  api.inbox.after = () => api.inbox.rows.push({ ...first, task_id: '900', title: '第二个任务' })
+  await mp.tap('wf-100')
+  await mp.at('workflow-detail')
+  const original = mp.page()
+  await submit()
+  await until('进入新任务', () => mp.page() !== original && mp.text().includes('第二个任务') && mp.has('input-note') && mp.alerts.at(-1) === null)
+  assert.doesNotMatch(mp.node('input-note'), /上张备注/)
+  await mp.tap('wf-approve')
+  await until('新任务意见框', () => mp.has('wf-opinion'))
+  assert.doesNotMatch(mp.node('wf-opinion'), /上张意见/)
+  await mp.tap('wf-return')
+  await until('收起面板', () => !mp.has('sheet'))
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.equal(api.acts.length, 1)
+})
+
+test('连办等待复核时手动返回并打开其他单，迟到的结果不能替换新详情', async () => {
+  const { api, mp, submit } = await inboxCase(3)
+  const gate = Promise.withResolvers()
+  const handle = api.handle
+  api.handle = req => {
+    const result = handle(req)
+    return req.path.endsWith('/instances/101') ? { ...result, gate: gate.promise } : result
+  }
+  await mp.tap('wf-100')
+  await submit()
+  await until('复核第二张', () => api.calls.some(c => c.route.endsWith('/instances/101')))
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  await mp.tap('wf-102')
+  await mp.see('采购申请3')
+  gate.resolve()
+  await mp.tap('wf-approve')
+  await until('第三张意见框', () => mp.has('wf-opinion'))
+  assert.match(mp.text(), /采购申请3/)
+  assert.equal(api.calls.filter(c => c.route.endsWith('/instances/101')).length, 1)
+  assert.equal(api.acts.length, 1)
+})
+
+for (const mode of ['关闭', '末张', '改派', '列表失败']) {
+  test('连续办理停在列表：' + mode, async () => {
+    const { api, mp, submit } = await inboxCase(mode === '末张' ? 1 : 2, mode !== '关闭')
+    if (mode === '改派') api.inbox.reassigned.add('101')
+    if (mode === '列表失败') api.inbox.after = () => { api.inbox.offline = true }
+    await mp.tap('wf-100')
+    await submit()
+    await mp.at('workflow')
+    assert.equal(api.acts.length, 1)
+    if (mode === '末张') assert.ok(mp.toasts.includes('当前待办已全部办完'))
+    if (mode === '改派') assert.ok(mp.toasts.includes('任务已变化，请重新查看。'))
+    if (mode === '列表失败') assert.ok(mp.toasts.includes('无法获取下一张待办，请刷新列表'))
+    if (mode === '关闭') assert.ok(!api.calls.some(c => c.route.endsWith('/instances/101')))
+  })
+}
+
+async function keepEditing(mp) {
+  await mp.tap('nav-back')
+  await mp.see('还有内容没提交')
+  await mp.see('放弃并离开')
+  await mp.see('继续填写')
+  await mp.tap('wf-return')
+  await until('继续填写留在原页', () => !mp.has('sheet') && mp.route() === 'pages/workflow-detail/index')
+}
+
+test('离开确认：未改动不问；改表单后继续填写，再改回原值直接返回', async () => {
+  const { mp } = await inboxCase()
+  await mp.tap('wf-100')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.deepEqual(mp.alerts, [])
+  await mp.tap('wf-100')
+  await until('表单', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '保留备注' })
+  await until('启用系统返回提醒', () => mp.alerts.at(-1) === '还有内容没提交')
+  await keepEditing(mp)
+  assert.match(mp.node('input-note'), /保留备注/)
+  mp.fire('input-note', 'input', { value: '' })
+  await until('取消系统返回提醒', () => mp.alerts.at(-1) === null)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+})
+
+for (const supported of [true, false]) test('离开确认：面板保留意见，放弃只退一层，再进为空，原生支持=' + supported, async () => {
+  const { mp } = await inboxCase(2, true, supported)
+  await mp.tap('wf-100')
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  mp.fire('wf-opinion', 'input', { value: '保留意见' })
+  await mp.tap('wf-return')
+  await until('关面板', () => !mp.has('sheet'))
+  await keepEditing(mp)
+  await mp.tap('wf-approve')
+  await until('保留意见', () => mp.has('wf-opinion') && mp.node('wf-opinion').includes('保留意见'))
+  await mp.tap('wf-return')
+  await until('收起面板', () => !mp.has('sheet'))
+  await mp.tap('nav-back')
+  await mp.see('放弃并离开')
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  if (supported) assert.equal(mp.alerts.at(-1), null)
+  else assert.deepEqual(mp.alerts, [])
+  await mp.tap('wf-100')
+  await mp.tap('wf-approve')
+  await until('重新打开意见框', () => mp.has('wf-opinion'))
+  assert.doesNotMatch(mp.node('wf-opinion'), /保留意见/)
+})
+
+test('离开确认：正在传和已传的附件都算修改，移除后直接返回', async () => {
+  const { api, mp, state } = await customCase()
+  state.upload = Promise.withResolvers()
+  await mp.tap('file-add-proof')
+  await until('上传中', () => api.uploads.length === 1)
+  await keepEditing(mp)
+  state.upload.resolve()
+  await mp.see('病假条.pdf')
+  await keepEditing(mp)
+  await mp.tap('file-del-' + api.ids.upload)
+  await until('已清除附件', () => mp.alerts.at(-1) === null)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+})
+
+test('离开确认：转交选人按动作保留，重新打开仍可提交', async () => {
+  const { api, mp } = await inboxCase()
+  api.workflow.capabilities = ['approve', 'transfer'].map(action => ({ action, enabled: true }))
+  await mp.tap('wf-100')
+  const open = async () => { await mp.tap('wf-more'); await mp.tap('more-transfer') }
+  await open()
+  await mp.tap('wf-users')
+  await mp.tap('pick-' + api.ids.user)
+  await mp.see('李四')
+  await mp.tap('wf-return')
+  await until('关面板', () => !mp.has('sheet'))
+  await keepEditing(mp)
+  await open()
+  await mp.see('李四')
+  await mp.tap('wf-submit')
+  await mp.see('采购申请2')
+  assert.deepEqual(api.acts[0].target_user_ids, [api.ids.user])
+  assert.doesNotMatch(mp.text(), /李四/)
+})
+
+test('离开确认：提交结果不明不跳转，关闭面板后仍确认并保留编辑', async () => {
+  const { mp, state, open } = await customCase()
+  await open()
+  mp.fire('wf-opinion', 'input', { value: '尚未确认' })
+  state.fail = 503
+  await mp.tap('wf-submit')
+  await mp.see('未收到办理结果')
+  await mp.tap('wf-return')
+  await until('关面板', () => !mp.has('sheet'))
+  await keepEditing(mp)
+  assert.equal(state.attempts.length, 1)
+  assert.match(mp.node('input-note'), /本次编辑/)
+  await mp.tap('wf-custom-finish')
+  await until('保留未确认意见', () => mp.has('wf-opinion') && mp.node('wf-opinion').includes('尚未确认'))
+})
+
+test('离开确认：改派清除在途上传和旧编辑，显示任务变化，不再拦截返回', async () => {
+  const { api, mp, input, state, hide } = await customCase()
+  input('note', '旧编辑')
+  state.upload = Promise.withResolvers()
+  await mp.tap('file-add-proof')
+  await until('在途附件', () => api.uploads.length === 1)
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await mp.see('任务已变化，请重新查看。')
+  assert.doesNotMatch(mp.node('input-note'), /旧编辑/)
+  assert.equal(mp.alerts.at(-1), null)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  state.upload.resolve()
+})
+
+test('连续办理与离开确认：免校验成功自动进下一张，上一张在途附件不能落入新任务', async () => {
+  const { api, mp } = await inboxCase()
+  api.inbox.upload = Promise.withResolvers()
+  api.workflow.buttons = [cancel, finish]
+  await mp.tap('wf-100')
+  await mp.tap('file-add-proof')
+  await until('上传中', () => api.uploads.length === 1 && mp.alerts.at(-1) === '还有内容没提交')
+  await mp.tap('wf-more')
+  await mp.tap('wf-custom-stop')
+  await until('意见框', () => mp.has('wf-opinion'))
+  mp.fire('wf-opinion', 'input', { value: '停止办理' })
+  await mp.tap('wf-submit')
+  await mp.see('采购申请2')
+  api.inbox.upload.resolve()
+  await until('下一张附件可选', () => mp.has('file-add-proof') && !mp.classes('file-add-proof').includes('btn-busy'))
+  assert.equal(mp.alerts.at(-1), null)
+  assert.doesNotMatch(mp.text(), /病假条|停止办理|还有内容没提交/)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+})
+
+test('离开确认：换账号回同一单清空编辑，不拦登出，不在本机保存意见', async () => {
+  const { api, mp, storage } = await inboxCase()
+  await mp.tap('wf-100')
+  await until('表单', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '账号一编辑' })
+  await until('离开提醒', () => mp.alerts.at(-1) === '还有内容没提交')
+  mp.go('/pages/me/index')
+  await mp.tap('logout')
+  await mp.at('login')
+  await enterCredentials(mp, 'second')
+  await until('新账号已登录并返回原页面', () => api.user().username === 'second' && mp.route() !== 'pages/login/index')
+  mp.go('/pages/workflow/index')
+  await mp.tap('wf-100')
+  await until('新账号表单', () => mp.has('input-note'))
+  assert.doesNotMatch(mp.node('input-note') + JSON.stringify([...storage]), /账号一编辑/)
+  assert.equal(mp.alerts.at(-1), null)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+})
+
+test('离开确认：同一任务的字段权限收回，丢弃编辑并解除拦截', async () => {
+  const { mp, state, input, hide } = await customCase()
+  input('note', '只属于本次编辑')
+  await until('启用提醒', () => mp.alerts.at(-1) === '还有内容没提交')
+  await hide()
+  state.readonly = true
+  mp.show()
+  await mp.see('任务已变化，请重新查看。')
+  assert.ok(!mp.has('input-note'))
+  assert.doesNotMatch(mp.text(), /只属于本次编辑/)
+  assert.equal(mp.alerts.at(-1), null)
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+})
+
+for (const code of [403, 409, 503]) test('连续办理：失败 ' + code + ' 留在原详情且连点只有一个请求', async () => {
+  const { api, mp, submit } = await inboxCase()
+  api.inbox.failure = code
+  await mp.tap('wf-100')
+  await submit()
+  await mp.see('办理失败')
+  if (code === 403) assert.ok(!mp.has('input-note'))
+  else assert.equal(api.calls.filter(c => c.route.endsWith('/instances/100')).length, 2)
+  await until('请求已结束', () => !mp.has('wf-submit') || !mp.classes('wf-submit').includes('btn-busy'))
+  assert.equal(mp.route(), 'pages/workflow-detail/index')
+  assert.equal(api.acts.length, 1)
+  assert.ok(!api.calls.some(c => c.route.endsWith('/instances/101')))
+})
+
+for (const explicit of [false, true]) test('管理员改派：' + (explicit ? '选中的待办消失' : '唯一待办被替换') + '后清除旧选人，重新选择才能提交', async () => {
+  const { api, mp } = await inboxCase()
+  let tasks = explicit ? ['700', '701'] : ['700']
+  const handle = api.handle
+  api.handle = req => {
+    const result = handle(req)
+    if (req.method !== 'GET' || !req.path.endsWith('/instances/100')) return result
+    const body = JSON.parse(result.text)
+    const d = body.data
+    d.my_task_id = null
+    d.capabilities = [{ action: 'reassign', enabled: true }]
+    d.instance.title = '当前待办' + tasks.join('-')
+    d.tasks = tasks.map(id => ({ ...d.tasks[0], id, assignee_name: '办理人' + id }))
+    return { ...result, text: JSON.stringify(body) }
+  }
+  await mp.tap('wf-100')
+  const open = async () => { await mp.tap('wf-more'); await mp.tap('more-reassign'); await until('改给', () => mp.has('wf-users')) }
+  const pick = async () => { await mp.tap('wf-users'); await mp.tap('pick-' + api.ids.user); await mp.see('李四') }
+  await open()
+  assert.ok(!mp.alerts.at(-1), '默认任务不是用户修改')
+  if (explicit) mp.tapChoice('办理人700')
+  await pick()
+  await until('已选人', () => mp.alerts.at(-1) === '还有内容没提交')
+  if (!explicit) {
+    await mp.tap('wf-return')
+    await until('关闭改派面板', () => !mp.has('sheet'))
+  }
+  mp.hide()
+  await until('后台暂停办理', () => JSON.stringify(mp.page().tree.root).includes('skeleton'))
+  tasks = ['701']
+  mp.show()
+  await mp.see('当前待办701')
+  assert.match(mp.text(), /任务已变化，请重新查看。/)
+  await until('旧选人已清除', () => mp.alerts.at(-1) === null)
+  assert.doesNotMatch(mp.text(), /李四/)
+  if (mp.has('sheet')) await mp.tap('sheet-mask')
+  await open()
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  assert.equal(api.acts.length, 0)
+  await pick()
+  await mp.tap('wf-submit')
+  await until('只改派新任务', () => api.acts.length === 1)
+  assert.equal(api.acts[0].task_id, '701')
+  assert.deepEqual(api.acts[0].target_user_ids, [api.ids.user])
+})
+
+test('同一任务仅天数改只读，保留备注和离开提醒，恢复后不带旧天数', async () => {
+  const { mp, state, input, hide } = await customCase()
+  input('days', '27')
+  input('note', '保留备注')
+  await until('编辑两个字段', () => mp.node('input-days').includes('27') && mp.node('input-note').includes('保留备注'))
+  await hide()
+  state.daysReadonly = true
+  mp.show()
+  await until('天数只读', () => mp.has('input-note') && !mp.has('input-days'))
+  assert.match(mp.node('input-note'), /保留备注/)
+  assert.equal(mp.alerts.at(-1), '还有内容没提交')
+  await hide()
+  state.daysReadonly = false
+  mp.show()
+  await until('天数恢复', () => mp.has('input-days'))
+  assert.doesNotMatch(mp.node('input-days'), /27/)
+  assert.match(mp.node('input-note'), /保留备注/)
+})
+
+test('只收回附件权限，恢复后不接收旧上传，其他字段改只读不打断上传', async () => {
+  for (const revokeProof of [true, false]) {
+    const { mp, api, state, hide, open } = await customCase()
+    state.upload = Promise.withResolvers()
+    await mp.tap('file-add-proof')
+    await until('附件上传中', () => api.uploads.length === 1 && mp.alerts.at(-1))
+    await hide()
+    state.proofReadonly = revokeProof
+    state.daysReadonly = !revokeProof
+    mp.show()
+    await mp.see('任务已变化，请重新查看。')
+    assert.equal(mp.alerts.at(-1), revokeProof ? null : '还有内容没提交')
+    await hide()
+    state.proofReadonly = state.daysReadonly = false
+    mp.show()
+    await until('恢复附件权限', () => mp.has('file-add-proof'))
+    state.upload.resolve()
+    await until('上传结束', () => !mp.classes('wf-custom-finish').includes('btn-disabled'))
+    assert.equal(mp.has('file-del-' + api.ids.upload), !revokeProof)
+    await open()
+    await mp.tap('wf-submit')
+    await mp.at('workflow')
+    assert.deepEqual(api.acts[0].form, revokeProof ? { note: '本次编辑' } : { note: '本次编辑', proof: [api.ids.upload] })
+  }
 })

@@ -10,6 +10,10 @@ appId: com.fastapireactadmin.mobile
     id: tab-apps
 - tapOn:
     id: module-workflow
+- scrollUntilVisible:
+    element:
+      id: ${MAESTRO_LOAN_ROW}
+    direction: DOWN
 - tapOn:
     id: ${MAESTRO_LOAN_ROW}
 - assertVisible:
@@ -58,6 +62,10 @@ appId: com.fastapireactadmin.mobile
     id: ${MAESTRO_LOAN_ROW}
 
 # 驳回免填编号，仍须输入意见并确认。
+- scrollUntilVisible:
+    element:
+      id: ${MAESTRO_REJECTION_ROW}
+    direction: DOWN
 - tapOn:
     id: ${MAESTRO_REJECTION_ROW}
 - tapOn:

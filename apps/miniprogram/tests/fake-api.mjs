@@ -77,10 +77,54 @@ export function createFakeApi() {
     model: { version: 1, root: { id: 'start', type: 'start', name: '发起' } },
     tasks: [{ id: '9', node_id: 'n1', node_name: '主管审批', assignee_id: '1', assignee_name: '管理员', status: 'pending', arrived_time: '2026-12-01T00:00:00Z' }],
     records: workflow.records, ccs: [], files: {}, waiting: [], forecast: [], send_back_targets: [],
-    capabilities: [{ action: 'approve', enabled: true, reason: null }, { action: 'reject', enabled: true, reason: null }],
+    capabilities: workflow.capabilities ?? [{ action: 'approve', enabled: true, reason: null }, { action: 'reject', enabled: true, reason: null }],
     my_task_id: workflow.task,
     ...(workflow.buttons && { business_actions: workflow.buttons, capabilities: [] }),
   })
+
+  // 显式启用多单模式。默认仍使用单张审批的幂等、丢回复与改派场景。
+  const inbox = { rows: null, requests: [], delays: new Map(), reassigned: new Set(), offline: false }
+  function list(tab, url) {
+    const params = new URL(url, 'https://example.org').searchParams
+    const keyword = params.get('keyword') ?? ''
+    const number = Number(params.get('page') ?? 1)
+    const size = Number(params.get('size') ?? 20)
+    inbox.requests.push({ tab, keyword, number })
+    if (inbox.offline) return { status: 503, code: 503, msg: '连接中断' }
+    const all = inbox.rows ?? (pending() && tab === 'todo' ? [{ ...instance, task_id: '9', node_name: '主管审批' }] : [])
+    const rows = all.filter(row => row.title.includes(keyword) || row.summary?.includes(keyword))
+    return {
+      gate: inbox.delays.get(keyword),
+      data: { items: rows.slice((number - 1) * size, number * size), page: number, size, total: rows.length, total_pages: Math.ceil(rows.length / size) },
+    }
+  }
+  function multiRoute(key) {
+    const match = /^(GET|PUT|POST) \/api\/v1\/sys\/workflow\/instances\/(\d+)(.*)$/.exec(key)
+    if (!inbox.rows || !match) return
+    const [, method, id, suffix] = match
+    const row = inbox.rows.find(r => r.id === id)
+    if (method === 'PUT' && suffix === '/read') return () => ({})
+    if (method === 'POST' && suffix === '/actions') return ({ body }) => {
+      acts.push(body)
+      if (inbox.failure) return { status: inbox.failure, code: inbox.failure, msg: '办理失败' }
+      inbox.rows = inbox.rows.filter(r => r.task_id !== row.task_id)
+      inbox.after?.()
+      return {}
+    }
+    if (method !== 'GET') return
+    return () => {
+      const d = detail()
+      d.instance = { ...instance, ...row, id }
+      if (inbox.upload) {
+        d.form_schema.fields.push({ id: 'proof', type: 'attachment', label: '凭证' })
+        d.field_perms.proof = 'editable'
+      }
+      d.my_task_id = row && !inbox.reassigned.has(id) ? row.task_id : null
+      d.tasks[0].id = d.my_task_id ?? 'old'
+      if (!d.my_task_id) d.capabilities = []
+      return { data: d }
+    }
+  }
 
   /** 不用登录就能调的 */
   const open = {
@@ -120,8 +164,10 @@ export function createFakeApi() {
     [`GET /api/v1/sys/files/targets/NOTICE/${notice.id}`]: () => ({ data: [FILE] }),
     // 路径里的雪花 ID 必须原样回来（硬纪律 6）
     [`GET /api/v1/sys/files/${FILE.id}/download`]: () => ({ bytes: new Uint8Array([1, 2, 3]) }),
-    'GET /api/v1/sys/workflow/inbox/counts': () => ({ data: { todo: pending() ? 1 : 0, cc_unread: 0 } }),
-    'GET /api/v1/sys/workflow/inbox/todo': () => ({ data: page(pending() ? [{ ...instance, task_id: '9', node_name: '主管审批' }] : []) }),
+    'GET /api/v1/sys/workflow/inbox/counts': () => ({ data: { todo: inbox.rows?.length ?? (pending() ? 1 : 0), cc_unread: 0 } }),
+    ...Object.fromEntries(['todo', 'done', 'initiated', 'cc'].map(tab => [
+      'GET /api/v1/sys/workflow/inbox/' + tab, ({ url }) => list(tab, url),
+    ])),
     [`GET /api/v1/sys/workflow/instances/${WF}`]: () => ({ data: detail() }),
     [`PUT /api/v1/sys/workflow/instances/${WF}/read`]: () => ({}),
     [`POST /api/v1/sys/workflow/instances/${WF}/actions`]: ({ body }) => {
@@ -169,7 +215,7 @@ export function createFakeApi() {
   }
 
   return {
-    calls, workflow,
+    calls, workflow, inbox,
     acts,
     starts,
     uploads,
@@ -190,16 +236,18 @@ export function createFakeApi() {
       calls.push({ route: `${method} ${path}`, cookie: h.cookie ?? '', authorization: h.authorization ?? '' })
       const key = `${method} ${path}`
       const auth = token !== null && h.authorization === `Bearer ${token}`
-      const route = open[key] ?? (guarded[key] && (auth ? guarded[key] : () => denied))
+      const handler = multiRoute(key) ?? guarded[key]
+      const route = open[key] ?? (handler && (auth ? handler : () => denied))
       if (!route) return { status: 404, text: '{"code":404,"msg":"no route","data":null}', cookies: [] }
       const res = route({
+        url,
         cookie: h.cookie ?? '',
         file,
         body: typeof body === 'string' && body ? JSON.parse(body) : {},
       })
       if (res.bytes) return { status: 200, bytes: res.bytes, cookies: [] }
       const { status = 200, code = 200, msg = 'ok', data = null, cookies = [] } = res
-      return { status, text: JSON.stringify({ code, msg, data }), cookies }
+      return { status, text: JSON.stringify({ code, msg, data }), cookies, gate: file ? inbox.upload?.promise : res.gate }
     },
   }
 }

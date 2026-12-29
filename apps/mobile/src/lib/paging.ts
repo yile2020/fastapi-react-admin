@@ -45,12 +45,12 @@ export function mapPagedItems<T, P extends { items: T[] }, D extends { pages: P[
  * 不去重的话同一条显示两遍，`FlatList` 还会报重复 key（#500 评审）。保留先出现的那条 —— 它在更靠前的页里，
  * 乐观更新改的也是它
  */
-export function uniqueItems<T extends { id: string | number }>(pages: readonly { items: readonly T[] }[]): T[] {
+export function uniqueItems<T extends { id: string | number }>(pages: readonly { items: readonly T[] }[], keyOf: (row: T) => string = row => String(row.id)): T[] {
   const seen = new Set<string>()
   const out: T[] = []
   for (const p of pages) {
     for (const x of p.items) {
-      const key = String(x.id)
+      const key = keyOf(x)
       if (seen.has(key)) continue
       seen.add(key)
       out.push(x)

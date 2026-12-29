@@ -1,7 +1,7 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
-import { ApiError, createIdempotentSender, nextDirectoryId, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormData, type FormField, type ProgressDetail } from '@admin/api'
+import { ApiError, createIdempotentSender, createTodoRun, nextDirectoryId, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormData, type FormField, type ProgressDetail } from '@admin/api'
 
 import { api } from '@/lib/api'
 import { nextPageParam } from '@/lib/paging'
@@ -61,8 +61,8 @@ type PageData<T> = { items: T[]; total: number; page: number; size: number; tota
 export const ALL = ['workflow']
 
 /** 路径写成字面量，类型推断要求每个都写全 */
-const fetchInbox = (tab: InboxTab, page: number) => {
-  const params = { query: { page, size: 20 } }
+const fetchInbox = (tab: InboxTab, page: number, keyword: string) => {
+  const params = { query: { page, size: 20, keyword: keyword || undefined } }
   switch (tab) {
     case 'todo':
       return api.GET('/api/v1/sys/workflow/inbox/todo', { params })
@@ -75,14 +75,22 @@ const fetchInbox = (tab: InboxTab, page: number) => {
   }
 }
 
+export const todoRun = createTodoRun(
+  async (keyword, page) => (await fetchInbox('todo', page, keyword)) as PageData<InstanceRow>,
+  async id => {
+    const d = (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } } })) as InstanceDetail
+    return d.my_task_id
+  },
+)
+
 /** 审批是插件。不带单号的接口回 404 = 服务端没装，入口整块不出；带单号的 404 是这张单看不到，照旧算错误 */
 export const isWorkflowMissing = (err: unknown) => err instanceof ApiError && err.httpStatus === 404
 
-export const useInbox = (tab: InboxTab) =>
+export const useInbox = (tab: InboxTab, keyword = '') =>
   useInfiniteQuery({
-    queryKey: [...ALL, 'inbox', tab],
+    queryKey: [...ALL, 'inbox', tab, keyword],
     initialPageParam: 1,
-    queryFn: async ({ pageParam }) => (await fetchInbox(tab, pageParam)) as PageData<InstanceRow>,
+    queryFn: async ({ pageParam }) => (await fetchInbox(tab, pageParam, keyword)) as PageData<InstanceRow>,
     getNextPageParam: nextPageParam,
   })
 

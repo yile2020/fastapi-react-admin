@@ -202,7 +202,7 @@ async function seedKeyboard(handlerId) {
     if (!detail.tasks.some(t => t.status === 'pending' && t.assignee_id === handlerId)) fail('意见录入未生成指定审批人的待办')
     return instance_id
   }
-  return { approve: await start('审批后办理'), reject: await start('驳回') }
+  return { leave: await start('LeaveGuard'), inbox: await start('InboxNext'), approve: await start('审批后办理'), reject: await start('驳回') }
 }
 
 const handlerId = (await findUser(limitedName)).id
@@ -216,6 +216,8 @@ log(`共 ${page2.total} 个用户，第二页第一条是 ${page2.items[0].usern
 
 // 🔴 ID 是雪花 ID，全程当字符串用（根 CLAUDE.md 硬纪律 6）
 const out = {
+  MAESTRO_LEAVE_ROW: `wf-row-${keyboard.leave}`,
+  MAESTRO_INBOX_ROW: `wf-row-${keyboard.inbox}`,
   MAESTRO_KEYBOARD_APPROVE_ROW: `wf-row-${keyboard.approve}`,
   MAESTRO_KEYBOARD_REJECT_ROW: `wf-row-${keyboard.reject}`,
   MAESTRO_LOAN_ROW: `wf-row-${loan}`,

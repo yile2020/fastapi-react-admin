@@ -103,17 +103,18 @@ export function ActionBar({ more, children, className = '' }: PropsWithChildren<
 type Confirmation = {
   tone?: 'default' | 'danger'
   confirmText: string
+  cancelText?: string
   busy?: boolean
   disabled?: boolean
   onConfirm: () => void
   onClose: () => void
 }
 
-export function ConfirmActions({ confirmText, tone, busy, disabled, onClose, onConfirm }: Confirmation) {
+export function ConfirmActions({ confirmText, cancelText, tone, busy, disabled, onClose, onConfirm }: Confirmation) {
   const { t } = useTranslation()
   return (
     <View className='sheet-actions'>
-      <Button id='wf-return' variant='secondary' disabled={busy} onClick={onClose}>{t('返回')}</Button>
+      <Button id='wf-return' variant='secondary' disabled={busy} onClick={onClose}>{cancelText ?? t('返回')}</Button>
       <Button id='wf-submit' variant={tone === 'danger' ? 'danger' : 'primary'} busy={busy} disabled={disabled} onClick={onConfirm}>
         {confirmText}
       </Button>

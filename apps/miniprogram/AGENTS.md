@@ -84,6 +84,11 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 - **右上角不放按钮**：那里是微信的胶囊
 - 组件是手写的，没用 NutUI / Taroify：它们的 peer 还停在 React 18（2026-12-22 查），`tdesign-miniprogram` 编不了 H5
 
+🔴 **取顶层页面用 `pages[pages.length - 1]`**。微信开发者工具里实测 `getCurrentPages().at(-1)` 抛出
+`Function has non-object prototype 'undefined' in instanceof check`，审批成功后只剩骨架屏。测试的页面栈也禁用了 `at`。
+同一轮走查中，模拟接口立即成功、面板尚未卸载时连点收到了两次提交。成功后保持提交锁直到关闭面板，失败才解锁重试。
+`tests/weapp.test.mjs` 在成功提示后追加一次点击，修复前记录了 2 个请求。
+
 微信工具曾因 WXSS 中的通配符选择器拒绝编译整个项目。用明确的类名选中元素，`tests/weapp.test.mjs` 会检查所有编译出的 WXSS。
 
 ## 审批表单（`components/workflow-form.tsx`）

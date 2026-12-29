@@ -1,14 +1,15 @@
 import { ActionBar } from '@/components/ui/action-bar'
 import { Banner } from '@/components/ui/feedback'
 import { ConfirmSheet, Sheet, SheetClose } from '@/components/ui/sheet'
-import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, beginReassignment, reassignmentExpired, hasWorkflowChanges, lostWorkflowEditRights, retainEditableFields, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
-import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { usePreventRemove } from 'expo-router/react-navigation'
 import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import { useState, useRef, useLayoutEffect } from 'react'
 import * as React from 'react'
-import { Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
 import { GroupHeader, CheckRow, ListRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -25,6 +26,7 @@ import { useSession } from '@/lib/session'
 import {
   ACTION_TEXT,
   DONE_TEXT,
+  todoRun,
   useAct,
   useDirectoryUsersByIds,
   useInstance,
@@ -96,9 +98,9 @@ const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'ad
 const PRIMARY: Action[] = ['approve', 'reject']
 
 export default function WorkflowDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, step } = useLocalSearchParams<{ id: string; step?: string }>()
   const { user } = useSession()
-  return <Loader key={`${user?.id}:${id}`} id={id} me={user ? String(user.id) : null} />
+  return <Loader key={`${user?.id}:${id}:${step ?? ''}`} id={id} me={user ? String(user.id) : null} />
 }
 
 function Loader({ id, me }: { id: string; me: string | null }) {
@@ -220,8 +222,32 @@ function Detail({
     return () => { alive.current = false }
   }, [])
   const lock = useRef(false)
+  const { run } = useLocalSearchParams<{ run?: string }>()
+  const navigation = useNavigation()
+  const [leaving, setLeaving] = useState<{ task: string | null } | null>(null)
+  React.useEffect(() => {
+    if (!leaving) return
+    let cancelled = false
+    async function leave(task: string | null) {
+      const result = await todoRun.advance(run, context.me, d.instance.id, task).catch(() => ({ kind: 'error' } as const))
+      if (cancelled || !alive.current || !navigation.isFocused() || result.kind === 'stopped') return
+      if (result.kind === 'next') {
+        const { id, run, step } = result
+        router.replace({ pathname: '/workflow/[id]', params: { id, run, step } })
+        return
+      }
+      if (result.kind === 'done') toast.info(t('当前待办已全部办完'))
+      if (result.kind === 'changed') toast.info(t('任务已变化，请重新查看。'))
+      if (result.kind === 'error') toast.warning(t('无法获取下一张待办，请刷新列表'))
+      if (router.canGoBack()) router.back()
+      else setLeaving(null)
+    }
+    // 先让面板和离开拦截卸载，再派发返回，避免原生导航头更新和退栈落在同一帧。
+    const frame = requestAnimationFrame(() => void leave(leaving.task))
+    return () => { cancelled = true; cancelAnimationFrame(frame) }
+  }, [leaving, run, context.me, d.instance.id, navigation, router, t])
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
-  const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
+  const [ordinary, setOrdinary] = useState<Partial<Record<Action, ActionDraft>>>({})
   const [generation, setGeneration] = useState(0)
   const uploads = useUploads(generation)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
@@ -236,10 +262,17 @@ function Detail({
   const button = selection && !selection.expired && selection.task === d.my_task_id
     ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
   const opinion = button ? opinions['custom:' + button.id] ?? '' : ''
+  const [taskChanged, setTaskChanged] = useState(false)
   const [taskOf, setTaskOf] = useState(d.my_task_id)
   const [previous, setPrevious] = useState(buttons)
+  // 任务 ID 可能没变，但重新取详情时字段已只读或办理权限已收回。
+  const [rights, setRights] = useState({ editable, editableHere })
+  const confirmed = verified ? { editable, editableHere } : null
+  const revoked = lostWorkflowEditRights(rights, confirmed)
+  if (confirmed && (rights.editable !== editable || rights.editableHere !== editableHere)) setRights(confirmed)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
-  if (taskOf !== d.my_task_id || lost || (selection && !button && !selection.expired)) {
+  if (taskOf !== d.my_task_id || revoked === 'task' || lost || (selection && !button && !selection.expired)) {
+    setTaskChanged(true)
     setTaskOf(d.my_task_id)
     setPrevious(buttons)
     setPatch({})
@@ -251,9 +284,22 @@ function Detail({
     if (selection) select({ ...selection, expired: true })
     setPicking(null)
   } else {
+    if (revoked === 'fields') {
+      // 同一任务只收回部分字段时，意见、选人和其他可编辑字段仍然有效。
+      setTaskChanged(true)
+      if (uploads.uploadingField && !editable.has(uploads.uploadingField)) setGeneration(generation + 1)
+      setPatch(retainEditableFields(patch, editable))
+      setErrors(retainEditableFields(errors, editable))
+    }
     if (buttons.length !== previous.length) setPrevious(buttons)
-    const retained = Object.entries(ordinary).filter(([a]) => d.capabilities.some(c => c.action === a && c.enabled))
-    if (retained.length !== Object.keys(ordinary).length) setOrdinary(Object.fromEntries(retained))
+    const retained = Object.entries(ordinary).filter(([a, draft]) =>
+      d.capabilities.some(c => c.action === a && c.enabled) &&
+      !(a === 'reassign' && verified && reassignmentExpired(draft, d.tasks)),
+    )
+    if (retained.length !== Object.keys(ordinary).length) {
+      setTaskChanged(true)
+      setOrdinary(Object.fromEntries(retained))
+    }
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
@@ -281,8 +327,15 @@ function Detail({
     if (first) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, (positions.current[first.id] ?? 0) + formTop.current - 12) }))
   }
 
+  function openAction(action: Action) {
+    if (action === 'reassign') {
+      setOrdinary(prev => ({ ...prev, reassign: beginReassignment(prev.reassign, d.tasks) }))
+    }
+    setSheet(action)
+  }
+
   function choose(b: BusinessAction) {
-    if (!verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
+    if (act.isPending || !verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
     // iOS 键盘已弹出时才挂载面板，KeyboardAvoidingView 收不到此前的显示事件。
     Keyboard.dismiss()
     setSheet(null)
@@ -295,6 +348,8 @@ function Detail({
       }
     }
     setMessage('')
+    // 成功后到面板卸载之间仍可能收到第二次点击。打开新面板时才允许下一次提交。
+    lock.current = false
     select({ id: b.id, task: d.my_task_id })
   }
 
@@ -318,15 +373,14 @@ function Detail({
       if (!alive.current) return
       select(null)
       toast.success(t('操作成功'))
-      if (router.canGoBack()) router.back()
+      setLeaving({ task: selection.task })
     } catch (error) {
+      lock.current = false
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
       const fields = generation === latest.current.generation && fieldErrors(error)
       if (fields) return report(fields)
       setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
-    } finally {
-      lock.current = false
     }
   }
   const reason = !button && selection ? (message && !uncertain(act.error) ? message : t('任务已变化，请重新查看。')) : message
@@ -341,6 +395,8 @@ function Detail({
     : undefined
   const canRestart =
     !!me && d.instance.initiator_id === me && (d.instance.status === 'rejected' || d.instance.status === 'withdrawn')
+  const dirty = hasWorkflowChanges(patch, uploads.uploadingHere, opinions, ordinary, picks, initialPicks())
+  if (leaving) return <ActivityIndicator />
   const showBar = caps.length > 0 || canRestart || !!group.primary
 
   return (
@@ -351,6 +407,7 @@ function Detail({
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         <Summary d={d} />
+        {taskChanged && <Banner tone="warning" title={t('任务已变化，请重新查看。')} />}
         {d.business_status ? <Notice text={t('业务状态') + ' · ' + d.business_status} /> : null}
         {unsupported ? <Notice text={t('请更新客户端或在网页端办理。')} /> : null}
 
@@ -494,13 +551,13 @@ function Detail({
         open={sheet === 'more'}
         caps={more}
         onClose={() => setSheet(null)}
-        onPick={(a) => setSheet(a)}
+        onPick={openAction}
       />
       {sheet && sheet !== 'more' ? (
         <ActionSheet
           key={sheet}
           act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[sheet] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [sheet]: v }))}
+          draft={ordinary[sheet] ?? {}} update={v => setOrdinary(prev => ({ ...prev, [sheet]: { ...prev[sheet], ...v } }))}
           action={sheet}
           uploading={uploads.uploading > 0}
           detail={d}
@@ -511,9 +568,7 @@ function Detail({
           onClose={() => setSheet(null)}
           onDone={(a) => {
             setSheet(null)
-            if (LEAVE_AFTER.includes(a)) {
-              if (router.canGoBack()) router.back()
-            }
+            if (LEAVE_AFTER.includes(a)) setLeaving({ task: d.my_task_id })
           }}
         />
       ) : null}
@@ -530,6 +585,7 @@ function Detail({
           }}
         />
       ) : null}
+      {dirty && <LeaveGuard />}
     </View>
   )
 }
@@ -538,6 +594,25 @@ function Detail({
 function isResubmit(d: InstanceDetail): boolean {
   const mine = d.tasks.find((x) => x.id === d.my_task_id)
   return !!mine && mine.node_id === d.model.root.id
+}
+
+function LeaveGuard() {
+  const { t } = useTranslation()
+  const navigation = useNavigation()
+  const [resume, setResume] = useState<(() => void) | null>(null)
+  const [discard, setDiscard] = useState(false)
+  usePreventRemove(!discard, ({ data }) => {
+    setResume(() => () => navigation.dispatch(data.action))
+  })
+  React.useEffect(() => {
+    if (discard) resume?.()
+  }, [discard, resume])
+  if (!resume || discard) return null
+  return (
+    <ConfirmSheet testID="wf-leave" title={t('还有内容没提交')} tone="danger"
+      cancelText={t('继续填写')} confirmText={t('放弃并离开')}
+      onClose={() => setResume(null)} onConfirm={() => setDiscard(true)} />
+  )
 }
 
 function Summary({ d }: { d: InstanceDetail }) {
@@ -621,7 +696,7 @@ function MoreSheet({
 
 /** 一个动作的面板：按 `NEED` 收意见 / 选人 / 选退回节点 / 选加签位置，然后提交 */
 function ActionSheet({
-  opinion, setOpinion,
+  draft, update,
   act,
   verified,
   alive,
@@ -636,8 +711,8 @@ function ActionSheet({
   onClose,
   onDone,
 }: {
-  opinion: string
-  setOpinion: (v: string) => void
+  draft: ActionDraft
+  update: (change: ActionDraft) => void
   act: ReturnType<typeof useAct>
   verified: boolean
   alive: { current: boolean }
@@ -659,20 +734,18 @@ function ActionSheet({
   const pendingTasks = d.tasks.filter((x) => x.status === 'pending')
 
   const [expired, setExpired] = useState(false)
-  const [users, setUsers] = React.useState<{ id: string; name: string }[]>([])
-  const [picking, setPicking] = React.useState(false)
-  // 默认选最近的那一步（列表最后一个）；改办理人只有一条待办时直接选上（同 web）
-  const [node, setNode] = React.useState<string | null>(d.send_back_targets.at(-1)?.node_id ?? null)
-  const [resume, setResume] = React.useState(false)
-  const [task, setTask] = React.useState<string | null>(pendingTasks.length === 1 ? pendingTasks[0].id : null)
-  const [signMode, setSignMode] = React.useState<'before' | 'after'>('before')
+  const [picking, setPicking] = useState(false)
+  const defaultNode = d.send_back_targets.at(-1)?.node_id
+  const { opinion = '', users = [], node = defaultNode, task = draft.initialTask ?? undefined, resume = false, sign = 'before' } = draft
+  const setNode = (value: string) => update({ node: value === defaultNode ? undefined : value })
+  const setTask = (value: string) => update({ task: value === draft.initialTask ? undefined : value })
   const [error, setError] = React.useState<string | null>(null)
 
-  const stale = expired || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
+  const stale = expired || (need.task && draft.initialTask === undefined) || original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
   if (stale && !expired) setExpired(true)
   const ok =
     verified && !stale && canRunAction(d, action, node) &&
-    !(uploading && (action === 'approve' || (action === 'add_sign' && signMode === 'after'))) &&
+    !(uploading && (action === 'approve' || (action === 'add_sign' && sign === 'after'))) &&
     (need.opinion !== 'required' || opinion.trim().length > 0) &&
     (!need.users || users.length > 0) &&
     (!need.node || !!node) &&
@@ -694,16 +767,14 @@ function ActionSheet({
       body.resume = resume
     }
     if (need.task && task) body.task_id = task
-    if (need.sign) body.sign_mode = signMode
+    if (need.sign) body.sign_mode = sign
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段（同 web）
-    if (action === 'approve' || (action === 'add_sign' && signMode === 'after')) {
-      const missing = missingRequired(d.form_schema, { ...d.form_data, ...patch }, editable)
-      if (Object.keys(missing).length) {
-        setError(t('请先填写：{{f}}', { f: Object.values(missing).join('、') }))
+    if (action === 'approve' || (action === 'add_sign' && sign === 'after')) {
+      const { missing, changes } = approvalChanges(d.form_schema, { ...d.form_data, ...patch }, patch, editable)
+      if (missing.length) {
+        setError(t('请先填写：{{f}}', { f: missing.join('、') }))
         return
       }
-      const { inactive } = formRules(d.form_schema, { ...d.form_data, ...patch })
-      const changes = Object.fromEntries(Object.entries(patch).filter(([id]) => editable.has(id) && !inactive.has(id)))
       if (Object.keys(changes).length) body.form = changes
       if (action === 'approve' && resubmit && (d.select_nodes ?? []).length) {
         const empty = d.select_nodes.filter((n) => !picks[n.id]?.length)
@@ -718,16 +789,16 @@ function ActionSheet({
       lock.current = true
       await act.mutateAsync(body)
       if (!alive.current) return
-      setOpinion('')
+      update({ opinion: '', users: [], node: undefined, initialTask: undefined, task: undefined, resume: false, sign: 'before' })
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {
+      // 失败可重试。成功时保留锁，直到当前面板卸载。
+      lock.current = false
       // 409「已被他人处理」之类：留在面板里显示原因，详情已经由发送器重取了
       const fields = fieldErrors(e)
       if (fields) return report(fields)
       setError(e instanceof ApiError || e instanceof Error ? e.message : t('操作失败，请稍后重试'))
-    } finally {
-      lock.current = false
     }
   }
 
@@ -761,7 +832,7 @@ function ActionSheet({
           {need.node ? (
             <Field label={t('退回到')}>
               <Choices
-                value={node}
+                value={node ?? null}
                 onChange={setNode}
                 options={d.send_back_targets.map((x, i) => ({
                   value: x.node_id,
@@ -776,7 +847,7 @@ function ActionSheet({
             <Field label={t('重新处理之后')}>
               <Choices
                 value={resume ? 'me' : 'restart'}
-                onChange={(v) => setResume(v === 'me')}
+                onChange={(v) => update({ resume: v === 'me' })}
                 options={[
                   { value: 'restart', label: t('照常往下走（后面的步骤再审一遍）') },
                   { value: 'me', label: t('直接回到我这一步') },
@@ -787,8 +858,8 @@ function ActionSheet({
           {need.sign ? (
             <Field label={t('加在')}>
               <Choices
-                value={signMode}
-                onChange={(v) => setSignMode(v as 'before' | 'after')}
+                value={sign}
+                onChange={(v) => update({ sign: v === 'after' ? 'after' : 'before' })}
                 options={[
                   { value: 'before', label: t('我之前'), hint: t('他们都同意后，回到我这里再审') },
                   { value: 'after', label: t('我之后'), hint: t('我现在就同意，他们都同意后才往下走') },
@@ -800,7 +871,7 @@ function ActionSheet({
           {need.task && pendingTasks.length > 1 ? (
             <Field label={t('改哪一位的待办')}>
               <Choices
-                value={task}
+                value={task ?? null}
                 onChange={setTask}
                 options={pendingTasks.map((x) => ({ value: x.id, label: x.assignee_name, hint: x.node_name }))}
               />
@@ -834,7 +905,7 @@ function ActionSheet({
             <Field label={need.opinion === 'required' ? `${opinionLabel} *` : opinionLabel}>
               <Textarea
                 value={opinion}
-                onChange={setOpinion}
+                onChange={opinion => update({ opinion })}
                 maxLength={512}
                 placeholder={
                   need.opinion === 'required'
@@ -865,7 +936,7 @@ function ActionSheet({
           title={t(ACTION_TEXT[action])}
           onClose={() => setPicking(false)}
           onDone={(picked) => {
-            setUsers(picked)
+            update({ users: picked })
             setPicking(false)
           }}
         />

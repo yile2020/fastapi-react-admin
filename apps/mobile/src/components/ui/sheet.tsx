@@ -159,6 +159,7 @@ export function Sheet({
 
 export function ConfirmSheet({
   confirmText,
+  cancelText,
   tone = 'default',
   busy,
   disabled,
@@ -168,6 +169,7 @@ export function ConfirmSheet({
 }: Omit<React.ComponentProps<typeof Sheet>, 'variant' | 'footer'> & {
   tone?: 'default' | 'danger'
   confirmText: string
+  cancelText?: string
   disabled?: boolean
   onConfirm: () => void
   confirmTestID?: string
@@ -186,7 +188,7 @@ export function ConfirmSheet({
             onPress={props.onClose}
             testID={props.testID ? `${props.testID}-cancel` : undefined}
           >
-            {t('返回')}
+            {cancelText ?? t('返回')}
           </Button>
           <Button
             className="flex-1"
