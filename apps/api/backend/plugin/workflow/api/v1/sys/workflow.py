@@ -412,6 +412,7 @@ async def get_directory_users(
     db: CurrentSession,
     keyword: Keyword = None,
     ids: Annotated[str | None, Query(max_length=2200, description='逗号分隔的用户 ID（回显已选的人）')] = None,
+    after_id: Annotated[str | None, Query(description='上一页最后一个用户 ID，仅用于搜索')] = None,
 ) -> ResponseModel:
     if ids is not None:
         # 传了 ids 就只按 ids 回查：全部不合法时返回空，而不是退化成「不筛」把前 20 个人都给出去
@@ -419,7 +420,13 @@ async def get_directory_users(
         if not id_list:
             return response_base.success(data=[])
         return response_base.success(data=await query_service.directory_users(db, keyword=None, ids=id_list))
-    return response_base.success(data=await query_service.directory_users(db, keyword=keyword, ids=None))
+    if after_id is not None and (not is_bigint_id(after_id) or int(after_id) == 0):
+        raise errors.RequestError(msg=t('error.request.invalid_parameter', message='after_id'))
+    return response_base.success(
+        data=await query_service.directory_users(
+            db, keyword=keyword, ids=None, after_id=int(after_id) if after_id else None
+        )
+    )
 
 
 @router.get('/directory/records', summary='关联记录：本人已通过的表单', dependencies=[DependsJwtAuth])

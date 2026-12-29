@@ -1,5 +1,5 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, createIdempotentSender, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormField, type FormData as FormValues } from '@admin/api'
+import { ApiError, createIdempotentSender, nextDirectoryId, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormField, type FormData as FormValues } from '@admin/api'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { api } from '@/lib/api'
@@ -257,13 +257,14 @@ export function useInstance(id: string, enabled = true, viewer?: string) {
  * 那个要 `sys:user:list`，普通审批人没有。
  */
 export function useDirectoryUsers(keyword: string) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: workflowKeys.directory(keyword),
-    queryFn: async () =>
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
       (await api.GET('/api/v1/sys/workflow/directory/users', {
-        params: { query: { keyword: keyword.trim() || undefined } },
+        params: { query: { keyword: keyword.trim() || undefined, after_id: pageParam } },
       })) as DirectoryUser[],
-    placeholderData: (prev) => prev,
+    getNextPageParam: nextDirectoryId,
   })
 }
 

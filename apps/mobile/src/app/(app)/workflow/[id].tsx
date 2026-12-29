@@ -860,6 +860,7 @@ function ActionSheet({
         <UserPicker
           open
           multiple={need.users === 'many'}
+          initial={users}
           exclude={exclude}
           title={t(ACTION_TEXT[action])}
           onClose={() => setPicking(false)}
