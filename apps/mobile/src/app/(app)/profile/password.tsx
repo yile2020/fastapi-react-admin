@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Group, Row } from '@/components/grouped'
+import { Group, Row } from '@/components/ui/grouped'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
@@ -54,16 +54,16 @@ export default function ChangePasswordScreen() {
 
   if (done) {
     return (
-      <View className="bg-background flex-1 justify-center gap-5 px-6">
-        
-        <Text className="text-foreground text-2xl font-semibold" style={{ letterSpacing: -0.6 }}>
+      <View className="bg-background flex-1 justify-center gap-ui-lg px-ui-xl">
+
+        <Text className="text-foreground text-ui-title font-semibold" style={{ letterSpacing: -0.6 }}>
           {t('密码已修改')}
         </Text>
-        <Text className="text-muted-foreground text-sm leading-6">
+        <Text className="text-muted-foreground text-ui-secondary leading-6">
           {t('服务端已经作废了当前会话，这是后端的既定行为，不是出错。请用新密码重新登录。')}
         </Text>
-        <Button size="lg" onPress={() => void logout()} testID="password-relogin">
-          <Text>{t('去重新登录')}</Text>
+        <Button onPress={() => void logout()} testID="password-relogin">
+          {t('去重新登录')}
         </Button>
       </View>
     )
@@ -71,7 +71,7 @@ export default function ChangePasswordScreen() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} className="bg-background flex-1">
-      <ScrollView contentContainerClassName="gap-4 py-4" keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerClassName="gap-ui-lg py-ui-lg" keyboardShouldPersistTaps="handled">
         <Group>
           <PwRow
             first
@@ -97,31 +97,29 @@ export default function ChangePasswordScreen() {
           />
         </Group>
 
-        <Text className="text-muted-foreground px-5 text-xs leading-5">
+        <Text className="text-muted-foreground px-ui-lg text-ui-caption leading-5">
           {t('服务端有强度与历史密码校验，不合格会在提交时告诉你。')}
         </Text>
 
         {sameAsOld ? (
-          <Text className="text-destructive px-5 text-sm" testID="password-same-as-old">
+          <Text className="text-action-red px-ui-lg text-ui-secondary" testID="password-same-as-old">
             {t('新密码不能与当前密码相同')}
           </Text>
         ) : null}
-        {mismatch ? <Text className="text-destructive px-5 text-sm">{t('两次输入的新密码不一致')}</Text> : null}
+        {mismatch ? <Text className="text-action-red px-ui-lg text-ui-secondary">{t('两次输入的新密码不一致')}</Text> : null}
         {error ? (
-          <Text className="text-destructive px-5 text-sm" testID="password-error">
+          <Text className="text-action-red px-ui-lg text-ui-secondary" testID="password-error">
             {error}
           </Text>
         ) : null}
 
-        <View className="px-4 pt-1">
-          <Button
+        <View className="px-ui-lg pt-ui-xs">
+          <Button busy={saving}
             disabled={!canSubmit}
             onPress={() => void submit()}
             testID="password-submit"
-            className="h-[50px] rounded-xl"
           >
-            {saving ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text className="text-base font-semibold">{saving ? t('提交中') : t('确认修改')}</Text>
+            {t('确认修改')}
           </Button>
         </View>
       </ScrollView>
@@ -148,17 +146,17 @@ function PwRow({
   return (
     <>
       <Row first={first}>
-        <Text className="min-w-[76px] shrink-0 text-[15px]">{label}</Text>
+        <Text className="min-w-[76px] shrink-0 text-ui-body">{label}</Text>
         <Input
           value={value}
-          onChangeText={onChange}
+          onChange={onChange}
           secureTextEntry
           testID={testID}
-          className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+          inline
         />
       </Row>
       {error ? (
-        <Text className="text-destructive px-5 pb-2 text-xs leading-4" testID={`${testID}-error`}>
+        <Text className="text-action-red px-ui-lg pb-ui-sm text-ui-caption leading-4" testID={`${testID}-error`}>
           {error}
         </Text>
       ) : null}

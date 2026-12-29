@@ -10,7 +10,7 @@ import * as React from 'react';
 
 const duration = 1000;
 
-function Skeleton({
+function Bone({
   className,
   ...props
 }: React.ComponentProps<typeof View> & React.RefAttributes<View>) {
@@ -32,10 +32,15 @@ function Skeleton({
   return (
     <Animated.View
       style={style}
-      className={cn('bg-secondary dark:bg-muted rounded-md', className)}
+      className={cn('bg-secondary dark:bg-muted min-h-ui-md rounded-ui-small', className)}
       {...props}
     />
   );
 }
 
-export { Skeleton };
+export function Skeleton({ lines = 1, ...props }: React.ComponentProps<typeof Bone> & { lines?: number }) {
+  if (lines === 1) return <Bone {...props} />
+  return <View className="gap-ui-sm" testID={props.testID}>
+    {Array.from({ length: lines }, (_, index) => <Bone key={index} {...props} testID={undefined} />)}
+  </View>
+}

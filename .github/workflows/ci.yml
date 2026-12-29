@@ -43,6 +43,8 @@ jobs:
       - name: typecheck
         run: pnpm typecheck --force
 
+      - run: pnpm mobile:check
+
       # 单测（下面的 unit 步）和 E2E（test-e2e job）测的是逻辑和页面，
       # build 是「整个前端还能不能装起来」的信号，别省掉。
       #
@@ -59,6 +61,19 @@ jobs:
       #   - uniwind 令牌在 light/dark 数量不一致 → 那批颜色隐形（export 仍成功）
       - name: build
         run: pnpm build
+
+      - name: 检查手机预览只在后台构建中发布
+        run: |
+          test -s apps/web/dist/mobile-sandbox/index.html
+          test -s apps/web/dist/app-sandbox/index.html
+          test ! -e apps/web/dist/mobile-demo
+          test ! -e apps/web/dist/prototype
+          test -s apps/miniprogram/dist/weapp/app.json
+          test -s apps/miniprogram/dist/h5/index.html
+          if grep -ralE '(/mobile-sandbox/|/app-sandbox/|/mobile-demo/|pages/demo/index|dev-ui-catalog-)' apps/miniprogram/dist/{weapp,h5}; then
+            echo "::error::普通 H5 或微信包中包含预览或演示入口"
+            exit 1
+          fi
 
       # `src/main.tsx` 里有一个只给 E2E 用的 `window.__e2e`（拿得到内存里的 access token），
       # 靠 `VITE_E2E_HOOKS` 在构建期整段删掉。这里核对「不设那个变量的构建里确实没有它」，

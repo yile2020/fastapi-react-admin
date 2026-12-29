@@ -2,8 +2,8 @@ import { useLocalSearchParams } from 'expo-router'
 import { MegaphoneOffIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
-import { ActivityIndicator, RefreshControl, ScrollView, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { RefreshControl, ScrollView, View } from 'react-native'
+import { ActionBar } from '@/components/ui/action-bar'
 
 import { ApiError } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
@@ -45,7 +45,6 @@ export default function NoticeDetailScreen() {
   const { mutate: markRead } = useMarkNoticeRead()
   // 「我已阅读」单独一个实例：要它自己的 `isPending` 给按钮转圈，和上面那个自动标的互不干扰
   const ack = useMarkNoticeRead()
-  const insets = useSafeAreaInsets()
 
   /*
    * 打开成功就标已读，一次就够。
@@ -65,9 +64,9 @@ export default function NoticeDetailScreen() {
 
   if (q.isPending) {
     return (
-      <View className="bg-background flex-1 gap-3 p-4">
-        <Skeleton className="h-16 rounded-xl" />
-        <Skeleton className="h-48 rounded-xl" />
+      <View className="bg-background flex-1 gap-ui-md p-ui-lg">
+        <Skeleton className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={6} className="min-h-ui-row rounded-ui-card" />
       </View>
     )
   }
@@ -106,37 +105,37 @@ export default function NoticeDetailScreen() {
           />
         }
       >
-        <View className="gap-2 px-5 pt-4 pb-3">
+        <View className="gap-ui-sm px-ui-lg pt-ui-lg pb-ui-md">
           {notice.pinned || notice.level > 0 ? (
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row items-center gap-ui-sm">
               {notice.pinned ? <PinnedMark /> : null}
               <NoticeLevelBadge level={notice.level} />
             </View>
           ) : null}
-          <Text selectable className="text-xl font-bold leading-7" testID="notice-detail-title">
+          <Text selectable className="text-ui-title font-bold leading-7" testID="notice-detail-title">
             {notice.title}
           </Text>
           {/* ⚠️ 服务端时间一律过 `@admin/i18n` 的 datetime 层（按账号的显示时区），不要裸打印 */}
-          <View className="gap-0.5">
+          <View className="gap-ui-xs">
             {/* 文案 key 和 web 的公告详情共用一份（`发布于 {{at}}` / `{{at}} 过期`）。
                 定时发布的那条「发布于」是到点的时间，不是建好的时间（#190） */}
-            <Text className="text-muted-foreground font-mono text-[11px]">
+            <Text className="text-muted-foreground font-mono text-ui-caption">
               {t('发布于 {{at}}', { at: formatDateTime(noticePublishedAt(notice)) })}
             </Text>
             {notice.updated_time ? (
-              <Text className="text-muted-foreground font-mono text-[11px]">
+              <Text className="text-muted-foreground font-mono text-ui-caption">
                 {t('更新于 {{at}}', { at: formatDateTime(notice.updated_time) })}
               </Text>
             ) : null}
             {notice.expire_time ? (
-              <Text className="text-muted-foreground font-mono text-[11px]">
+              <Text className="text-muted-foreground font-mono text-ui-caption">
                 {t('{{at}} 过期', { at: formatDateTime(notice.expire_time) })}
               </Text>
             ) : null}
           </View>
         </View>
 
-        <View className="bg-card mx-4 rounded-xl px-4 py-4">
+        <View className="bg-card mx-ui-lg rounded-ui-card px-ui-lg py-ui-lg">
           <RichText html={notice.content} testID="notice-detail-content" />
         </View>
 
@@ -148,21 +147,13 @@ export default function NoticeDetailScreen() {
           「我已阅读」钉在底部、不跟正文一起滚走：必须确认的公告往往很长，按钮放在正文末尾的话
           读者得先翻到底才知道这里要他做一件事。成功后这一条随 `read` 变真收起
         */
-        <View
-          className="bg-card border-border gap-2 border-t px-4 pt-3"
-          style={{ paddingBottom: insets.bottom + 12 }}
-          testID="notice-detail-ack"
-        >
-          <Text className="text-muted-foreground text-[12px]">{t('发布方要求读完后确认')}</Text>
-          <Button
-            disabled={ack.isPending}
-            onPress={acknowledge}
-            testID="notice-detail-ack-button"
-            className="h-[50px] rounded-xl"
-          >
-            {ack.isPending ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text className="text-base font-semibold">{t('我已阅读')}</Text>
-          </Button>
+        <View testID="notice-detail-ack" className="bg-card">
+          <Text className="text-muted-foreground text-ui-caption px-ui-lg pt-ui-sm">{t('发布方要求读完后确认')}</Text>
+          <ActionBar>
+            <Button className="flex-1" busy={ack.isPending} onPress={acknowledge} testID="notice-detail-ack-button">
+              {t('我已阅读')}
+            </Button>
+          </ActionBar>
         </View>
       ) : null}
     </View>
@@ -173,24 +164,24 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
   const { t } = useTranslation()
   if (error instanceof ApiError && error.httpStatus === 404) {
     return (
-      <View className="bg-background flex-1 items-center justify-center gap-2 px-10" testID="notice-detail-gone">
+      <View className="bg-background flex-1 items-center justify-center gap-ui-sm px-10" testID="notice-detail-gone">
         <Icon as={MegaphoneOffIcon} className="text-muted-foreground size-9" />
         <Text variant="small" className="text-muted-foreground">
           {t('这条公告已撤回或已过期')}
         </Text>
-        <Text className="text-muted-foreground/70 text-center text-xs leading-5">
+        <Text className="text-muted-foreground text-center text-ui-caption leading-5">
           {t('发布方已经把它收回，或者它过了有效期，正文和附件都看不到了。')}
         </Text>
       </View>
     )
   }
   return (
-    <View className="bg-background flex-1 p-4">
+    <View className="bg-background flex-1 p-ui-lg">
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('公告拉取失败')}</AlertTitle>
         <AlertDescription>{error instanceof Error ? error.message : String(error)}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={onRetry} className="mt-2 self-start">
-          <Text>{t('重试')}</Text>
+        <Button variant="secondary" size="sm" onPress={onRetry} className="mt-ui-sm self-start">
+          {t('重试')}
         </Button>
       </Alert>
     </View>

@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { IconAlertTriangle } from '@tabler/icons-react'
 
+import { Tabs, TabsList, TabsTrigger } from '@admin/ui/components/tabs'
 import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { cn } from '@admin/ui/lib/utils'
@@ -10,12 +11,14 @@ import { PageShell } from '../_shared/page-shell'
 import { PageHeader } from '../../shell/page-header'
 import { CodeBlock } from '../_shared/code-block'
 import { devConfigQuery, readSandboxGate } from './api'
-import { DEMOS, FIRST_DEMO, demoById } from './demos'
+import { DEMOS } from './demos'
+import { APP_DEMOS, MOBILE_DEMOS } from './demos/mobile'
 import { defaultsOf, type KnobValues } from './kit'
 import { KnobPanel } from './knobs'
 import { SandboxNav } from './nav'
 
 export type DevSandboxSearch = {
+  platform?: 'pc' | 'app' | 'h5'
   /** 当前组件 */
   c?: string
   /** 搜索词 */
@@ -47,7 +50,22 @@ export function DevSandboxPage({
   const { data: devRows, isPending, error, refetch } = useQuery(devConfigQuery)
   const gate = readSandboxGate(devRows, import.meta.env?.DEV ?? false)
 
-  const active = demoById(search.c) ?? FIRST_DEMO
+  const platform = search.platform ?? (search.c?.startsWith('mobile-') ? 'h5' : 'pc')
+  const demos = platform === 'pc' ? DEMOS : platform === 'app' ? APP_DEMOS : MOBILE_DEMOS
+  const active = demos.find((item) => item.id === search.c) ?? demos[0]!
+  const [last, remember] = React.useState<{ pc?: string; mobile?: string }>({})
+  const switchTo = (next: NonNullable<DevSandboxSearch['platform']>) => {
+    if (platform === next) return
+    const current = platform === 'pc' ? 'pc' : 'mobile'
+    const target = next === 'pc' ? 'pc' : 'mobile'
+    const first = target === 'pc' ? DEMOS[0]! : MOBILE_DEMOS[0]!
+    remember((prev) => ({ ...prev, [current]: active.id }))
+    onSearchChange?.({
+      platform: next,
+      c: target === current ? active.id : last[target] ?? first.id,
+      q: target === current ? search.q : undefined,
+    })
+  }
   const isQueryGrid = active.id === 'query-grid'
   const query = search.q ?? ''
 
@@ -125,6 +143,22 @@ export function DevSandboxPage({
     <PageShell>
       <PageHeader title="组件沙箱" description="packages/ui 的组件演示台，旋钮改完代码可直接抄。" />
 
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={platform} onValueChange={(next) => {
+          if (next === 'pc' || next === 'app' || next === 'h5') switchTo(next)
+        }}>
+          <TabsList aria-label="组件平台">
+            <TabsTrigger value="pc" data-testid="platform-pc">PC</TabsTrigger>
+            <TabsTrigger value="app" data-testid="platform-app">手机 App</TabsTrigger>
+            <TabsTrigger value="h5" data-testid="platform-h5">小程序·H5</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {platform === 'h5' && devRows?.some((r) => r.key === 'MOBILE_DEMO' && r.value === 'true') && (
+          <a className="text-sm font-medium text-primary hover:underline" href="/mobile-demo/index.html" target="_blank" rel="noreferrer">
+            打开小程序完整演示 ↗
+          </a>
+        )}
+      </div>
       {/*
         旋钮面板**只渲染一次**，靠 grid 定位换位置：
         窄屏跟在代码后面、xl 起变成第三栏。
@@ -137,11 +171,11 @@ export function DevSandboxPage({
         !isQueryGrid && 'xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]'
       )}>
         <SandboxNav
-          demos={DEMOS}
+          demos={demos}
           active={active.id}
           query={query}
           onQuery={(q) => onSearchChange?.({ ...search, q: q || undefined })}
-          onSelect={(c) => onSearchChange?.({ ...search, c })}
+          onSelect={(c) => onSearchChange?.({ ...search, platform, c })}
           /*
             🔴 高度上限是 sticky 能生效的前提 —— 元素比视口高时它没有可粘的余量。
             窄屏是堆叠布局，限 60svh 免得 49 个条目把正文全顶下去；
@@ -226,7 +260,7 @@ export function DevSandboxPage({
             <div>
               <h3 className="text-sm font-medium">试一个</h3>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                {isQueryGrid ? '下方可复制完整列表源码，不含预设切换按钮。' : '右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。'}
+                {platform === 'app' ? '网页预览，以真机为准' : platform === 'h5' ? '小程序和 H5 共用同一套组件。调整右侧参数，预览与代码一起更新。' : isQueryGrid ? '下方可复制完整列表源码，不含预设切换按钮。' : '右栏拨旋钮，下面的代码跟着变，只留和默认值不同的 prop。'}
               </p>
             </div>
             <div

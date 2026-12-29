@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Stack } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import { useCSSVariable } from 'uniwind'
@@ -36,7 +37,7 @@ export default function AppLayout() {
           headerStyle: { backgroundColor: str(bg) },
           headerTintColor: str(fg),
           headerTitleAlign: 'center',
-          headerTitleStyle: { fontSize: 17, fontWeight: '600', color: str(fg) },
+          headerTitleStyle: { fontSize: mobileTokens.font.title, fontWeight: '600', color: str(fg) },
           headerShadowVisible: false,
           contentStyle: { backgroundColor: str(bg) },
         }}

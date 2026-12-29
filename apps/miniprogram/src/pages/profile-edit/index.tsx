@@ -1,10 +1,11 @@
-import { Input, View } from '@tarojs/components'
+import { View } from '@tarojs/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { FieldRow, Group, GroupNote } from '@/components/grouped'
+import { Avatar, Button, Group, Input } from '@/components/mobile'
+import { FieldRow, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Avatar, Btn, Spinner } from '@/components/ui'
+import { Spinner } from '@/components/ui'
 import { absoluteUrl, api, errorText } from '@/lib/api'
 import { isPickCancelled } from '@/lib/error-text'
 import { goBack, toast } from '@/lib/nav'
@@ -87,19 +88,19 @@ function Edit({ me }: { me: CurrentUser }) {
       </View>
       <Group>
         <FieldRow label={t('昵称')}>
-          <Input id='nickname' className='input' value={nickname} onInput={(e) => setNickname(e.detail.value)} />
+          <Input id='nickname' inline value={nickname} onChange={setNickname} />
         </FieldRow>
       </Group>
       {error && <GroupNote bad>{error}</GroupNote>}
       <View className='actions'>
-        <Btn
+        <Button
           id='profile-save'
           busy={busy === 'save'}
           disabled={busy !== null || nickname.trim() === '' || nickname.trim() === me.nickname}
           onClick={() => void save()}
         >
           {t('保存')}
-        </Btn>
+        </Button>
       </View>
     </View>
   )

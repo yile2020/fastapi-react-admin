@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 
 import { NOTICE_LEVEL } from '@/lib/notices'
 
-import { Badge, Icon } from './ui'
+import { Tag } from './mobile'
+import { Icon } from './ui'
 
 
 /** 📎 附件数 */
@@ -28,7 +29,7 @@ export function NoticeMeta({ n }: { n: { pinned: boolean; level: number; attachm
           <Text>{t('置顶')}</Text>
         </View>
       )}
-      {level && <Badge tone={n.level >= 2 ? 'bad' : 'muted'}>{t(level)}</Badge>}
+      {level && <Tag tone={n.level >= 2 ? 'danger' : 'neutral'}>{t(level)}</Tag>}
       <FileCount n={n.attachment_count} />
     </View>
   )

@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import Svg, { Path } from 'react-native-svg'
 
 /**
@@ -10,7 +11,7 @@ import Svg, { Path } from 'react-native-svg'
  * **不认 `currentColor`**（没有 CSS 继承这回事），所以颜色走 `color` prop 显式传。
  * 改了图形要**两边一起改**，那边还连着 `scripts/gen-brand-icons.mjs`。
  */
-export function TenonMark({ size = 24, color = '#fff' }: { size?: number; color?: string }) {
+export function TenonMark({ size = mobileTokens.space.xl, color = mobileTokens.light.primaryForeground }: { size?: number; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {/* 榫：右边伸出榫舌 */}

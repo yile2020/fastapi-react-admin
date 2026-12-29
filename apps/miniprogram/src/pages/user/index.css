@@ -1,10 +1,10 @@
 .user-head {
   display: flex;
   align-items: center;
-  padding: 8px 40px;
+  padding: 8px var(--page-x);
 }
 .user-name {
   min-width: 0;
   font-weight: 600;
-  font-size: 36px;
+  font-size: var(--font-button);
 }

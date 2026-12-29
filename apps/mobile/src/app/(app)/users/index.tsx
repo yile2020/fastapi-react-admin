@@ -1,20 +1,21 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { useRouter } from 'expo-router'
 import { ChevronRightIcon, TriangleAlertIcon, UsersIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
 
-import { Chevron, ListItem, SearchField } from '@/components/grouped'
+import { Chevron, ListItem, SearchField } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Segmented } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
-import { UserAvatar } from '@/components/user-avatar'
+import { Avatar } from '@/components/ui/avatar'
 import type { UserListItem } from '@/lib/contract'
 import { useDebounced } from '@/lib/debounce'
 import { useUsers, type UserFilter } from '@/lib/users'
@@ -85,34 +86,26 @@ export default function UsersScreen() {
 
   return (
     <View className="bg-background flex-1">
-      <View className="gap-2.5 px-4 pt-3 pb-2">
+      <View className="gap-ui-md px-ui-lg pt-ui-md pb-ui-sm">
         <SearchField
           value={keyword}
-          onChangeText={setKeyword}
+          onChange={setKeyword}
           placeholder={t('搜索用户名')}
           testID="users-search"
         />
-        <View className="flex-row items-center gap-3">
-          <Tabs value={status} onValueChange={(v) => setStatus(v as StatusFilter)} className="flex-1">
-            <TabsList className="flex-row">
-              <TabsTrigger value="all" className="flex-1">
-                <Text>{t('全部')}</Text>
-              </TabsTrigger>
-              <TabsTrigger value="on" className="flex-1">
-                <Text>{t('启用')}</Text>
-              </TabsTrigger>
-              <TabsTrigger value="off" className="flex-1">
-                <Text>{t('停用')}</Text>
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+        <View className="flex-row items-center gap-ui-md">
+          <View className="flex-1">
+            <Segmented value={status} onChange={setStatus} options={[
+              { value: 'all', label: t('全部') }, { value: 'on', label: t('启用') }, { value: 'off', label: t('停用') },
+            ]} />
+          </View>
           {/* 总数只在真的知道时显示 —— 拉失败时 `?? 0` 会让它显示「共 0 人」，
               那是一个看起来像结论的假数字 */}
           {/* 占位期间转个圈：屏上还是旧结果，不给信号的话看起来像「搜了但没反应」 */}
           {q.isPlaceholderData && q.isFetching ? (
             <ActivityIndicator size="small" />
           ) : items !== null ? (
-            <Text className="text-muted-foreground shrink-0 text-xs" testID="users-total">
+            <Text className="text-muted-foreground shrink-0 text-ui-caption" testID="users-total">
               {t('共 {{n}} 人', { n: total })}
             </Text>
           ) : null}
@@ -120,26 +113,26 @@ export default function UsersScreen() {
       </View>
 
       {firstPageError ? (
-        <View className="p-4">
+        <View className="p-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('用户拉取失败')}</AlertTitle>
             <AlertDescription>{firstPageError}</AlertDescription>
-            <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
-              <Text>{t('重试')}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void q.refetch()} className="mt-ui-sm self-start">
+              {t('重试')}
             </Button>
           </Alert>
         </View>
       ) : items === null ? (
-        <View className="gap-3 px-4 pt-1">
+        <View className="gap-ui-md px-ui-lg pt-ui-xs">
           {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-[74px] rounded-xl" />
+            <Skeleton key={i} className="min-h-ui-row rounded-ui-card" />
           ))}
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(u) => String(u.id)}
-          contentContainerClassName="px-4 pt-1 pb-10"
+          contentContainerClassName="px-ui-lg pt-ui-xs pb-10"
           // 🔴 行的圆角取决于「是不是末行」，翻页后旧的末行要重画 —— FlatList 默认不重画没变的行
           extraData={items.length}
           refreshControl={
@@ -164,12 +157,12 @@ export default function UsersScreen() {
             if (q.hasNextPage && !q.isFetchingNextPage && !q.isPlaceholderData) void q.fetchNextPage()
           }}
           ListEmptyComponent={
-            <Card className="items-center gap-2 rounded-xl border-0 py-12 shadow-none">
+            <Card className="items-center gap-ui-sm rounded-ui-card border-0 py-12 shadow-none">
               <Icon as={UsersIcon} className="text-muted-foreground size-8" />
               <Text variant="small" className="text-muted-foreground">
                 {t(filtering ? '没有匹配的用户' : '还没有用户')}
               </Text>
-              <Text className="text-muted-foreground/70 px-8 text-center text-xs leading-5">
+              <Text className="text-muted-foreground px-ui-xl text-center text-ui-caption leading-5">
                 {t(filtering ? '换个关键词，或把筛选切回「全部」' : '后台创建的用户会出现在这里')}
               </Text>
             </Card>
@@ -214,17 +207,17 @@ function ListFooter({
 
   if (error) {
     return (
-      <View className="items-center gap-2 pt-4">
-        <Text className="text-destructive text-xs">{t('加载更多失败')}</Text>
-        <Button variant="outline" size="sm" onPress={onRetry}>
-          <Text>{t('重试')}</Text>
+      <View className="items-center gap-ui-sm pt-ui-lg">
+        <Text className="text-action-red text-ui-caption">{t('加载更多失败')}</Text>
+        <Button variant="secondary" size="sm" onPress={onRetry}>
+          {t('重试')}
         </Button>
       </View>
     )
   }
   if (loading) {
     return (
-      <View className="items-center pt-4">
+      <View className="items-center pt-ui-lg">
         <ActivityIndicator size="small" />
       </View>
     )
@@ -232,7 +225,7 @@ function ListFooter({
   // 只有真的翻过页才说「没有更多了」——一屏就装完的时候这句是噪音
   if (!hasMore && count > 0) {
     return (
-      <Text className="text-muted-foreground/70 pt-4 text-center text-xs">{t('没有更多了')}</Text>
+      <Text className="text-muted-foreground pt-ui-lg text-center text-ui-caption">{t('没有更多了')}</Text>
     )
   }
   return null
@@ -261,21 +254,19 @@ function UserRow({
   return (
     // 行的形状（圆角 / 分隔线 / 按下态）全在 `ListItem` 里；`active:` 只在 Pressable 上生效，它就是一个 Pressable
     // 分隔线内缩 = 左内边距 16 + 头像 40 + 间距 12
-    <ListItem index={index} count={count} inset={68} onPress={onPress} testID={`user-row-${user.id}`}>
-      <UserAvatar name={name} src={user.avatar} size={40} />
-      <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-2">
-          <Text className="shrink text-[15px] font-medium" numberOfLines={1}>
+    <ListItem index={index} count={count} inset={mobileTokens.height.row + mobileTokens.space.lg} onPress={onPress} testID={`user-row-${user.id}`}>
+      <Avatar name={name} src={user.avatar} size={40} />
+      <View className="flex-1 gap-ui-xs">
+        <View className="flex-row items-center gap-ui-sm">
+          <Text className="shrink text-ui-body font-medium" numberOfLines={1}>
             {name}
           </Text>
           {/* 停用才出徽标 —— 「启用」是常态，给常态挂标签等于满屏噪音 */}
           {user.status === 0 ? (
-            <Badge variant="secondary">
-              <Text>{t('停用')}</Text>
-            </Badge>
+            <Tag tone="neutral">{t('停用')}</Tag>
           ) : null}
         </View>
-        <Text className="text-muted-foreground text-xs" numberOfLines={1}>
+        <Text className="text-muted-foreground text-ui-caption" numberOfLines={1}>
           @{user.username}
           {/* ⚠️ `dept` 是对象、`roles` 是对象数组 —— 见 `UserListItem` 的注释 */}
           {user.dept?.name ? ` · ${user.dept.name}` : ''}

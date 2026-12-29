@@ -1,15 +1,17 @@
-import { Text, Textarea, View } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { type PropsWithChildren, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, type FormData, missingRequired, progressItems } from '@admin/api'
+import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
+import { ActionBar, Banner, Button, ConfirmActions, ConfirmSheet, Sheet, Skeleton, StateBlock, Tag, Textarea } from '@/components/mobile'
+import { Progress, STATUS_TEXT, STATUS_TONE } from '@/components/mobile-workflow'
 import { GroupHeader } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
-import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
+import { Chevron, Icon } from '@/components/ui'
+import { FormFields, type Picked, PickNodes, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
@@ -23,8 +25,6 @@ import {
   type Capability,
   DONE_TEXT,
   type InstanceDetail,
-  STATUS_TEXT,
-  STATUS_TONE,
   useAct,
   useInstance,
   useMarkInstanceRead,
@@ -67,11 +67,11 @@ function Loader() {
   const problem = denied ?? q.error
   const refresh = async () => (await q.refetch({ throwOnError: true })).data!
   const failure = problem ? (
-    <ErrorBlock title={t('审批单打不开')} message={problem.message}
+    <StateBlock kind='error' title={t('审批单打不开')} message={problem.message}
       onRetry={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} />
   ) : null
-  if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeletons n={3} />
-  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
+  if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeleton lines={3} />
+  return <Detail key={`${me?.id}:${id}`} d={d} visible={visible} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
     retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)} failure={failure}
     context={{ me: me ? String(me.id) : null, refresh, deny }} />
 }
@@ -107,7 +107,7 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
+function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; visible: boolean; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
@@ -142,6 +142,21 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   }, [])
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
+  // 微信的 page-container 会先消费一次返回。等面板卸载并写入视图后再退详情页。
+  const leaveAfterClose = useRef(false)
+  useEffect(() => {
+    if (!open && !selection && leaveAfterClose.current) {
+      leaveAfterClose.current = false
+      if (process.env.TARO_ENV === 'h5') return goBack()
+      // 微信的 nextTick 早于原生面板真正收起，留出收起时间。
+      // 若用户已经离开，不能误退新打开的页。
+      const page = Taro.getCurrentPages().at(-1)
+      const timer = setTimeout(() => {
+        if (alive.current && Taro.getCurrentPages().at(-1) === page) goBack()
+      }, 250)
+      return () => clearTimeout(timer)
+    }
+  }, [open, selection])
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -175,8 +190,16 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef({ d, generation, merged, showForm })
-  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm } })
+  const sheetOpen = !!(open || selection)
+  const latest = useRef({ d, generation, merged, showForm, sheetOpen, visible })
+  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm, sheetOpen, visible } })
+  function leave() {
+    if (!latest.current.visible) return // 刷新期间已打开其他页面，不能把它退掉。
+    // 详情先于待办列表刷新时，用户可能已经关掉「操作不可用」面板。
+    // 此时不会再触发关闭的 effect，不能把返回动作留到下次开关面板。
+    if (latest.current.sheetOpen) leaveAfterClose.current = true
+    else goBack()
+  }
   function change(v: FormData, id: string) {
     const now = latest.current.d
     if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
@@ -232,9 +255,9 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     try {
       await act.mutateAsync(result.body)
       if (!alive.current) return
+      leave()
       select(null)
       toast(t('操作成功'))
-      goBack()
     } catch (error) {
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
@@ -261,39 +284,53 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     return { ...body, selected: picks }
   }
 
+  // 标题多半就是「谁的什么申请」，标题里有的不再说一遍
+  const who = [i.initiator_name, i.definition_name].filter((x) => x && !i.title.includes(x)).join(' · ')
+  const hasFields = d.form_schema.fields.some((f) => f.type !== 'description' && d.field_perms[f.id] !== 'hidden' && !isEmpty(d.form_data[f.id]))
+
   return (
     <>
       {failure ?? <>
       <View className='column body'>
         <View className='card'>
-          <View className='wf-head'>
-            <Text id='wf-title' className='wf-title'>
-              {i.title}
-            </Text>
-            <Badge tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Badge>
+          <View id='wf-title' className='wf-title'>
+            {i.title}
           </View>
-          {d.business_status && <Meta label={t('业务状态')} value={d.business_status} />}
-          {i.summary && <View className='item-body'>{i.summary}</View>}
-          <Meta label={t('申请人')} value={i.initiator_name ?? '—'} />
-          <Meta label={t('流程')} value={i.definition_name ?? '—'} />
-          <Meta label={t('提交时间')} value={formatDateTime(i.created_time)} />
-          {i.finished_time && <Meta label={t('结束时间')} value={formatDateTime(i.finished_time)} />}
-          <Meta label={t('编号')} value={String(i.seq)} />
+          {/* 审批走到哪和业务办到哪是两件事：徽标只说审批，业务状态自带名字跟在后面 */}
+          <View className='wf-status'>
+            <Tag tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Tag>
+            {d.business_status && (
+              <Text className='wf-business'>
+                <Text className='muted'>{t('业务状态')} </Text>
+                {d.business_status}
+              </Text>
+            )}
+          </View>
+          {/* 摘要是申请内容前三项拼的，下面就有原文；只有一个字段都看不到时才画 */}
+          {i.summary && !hasFields && <View className='item-body'>{i.summary}</View>}
+          {who && <View className='wf-meta'>{who}</View>}
+          <View className='wf-meta'>
+            {t('提交于 {{at}}', { at: formatDateTime(i.created_time) })} · {t('编号')} {i.seq}
+          </View>
+          {i.finished_time && (
+            <View className='wf-meta'>
+              {t('结束时间')} {formatDateTime(i.finished_time)}
+            </View>
+          )}
         </View>
 
-        {unsupported && <View className='banner wf-gap'>{t('请更新客户端或在网页端办理。')}</View>}
+        {unsupported && <Banner className='wf-gap'>{t('请更新客户端或在网页端办理。')}</Banner>}
         {resubmit ? (
-          <View id='wf-sent-back' className='banner banner-warn wf-gap'>
-            <View className='banner-title'>{t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}</View>
+          <Banner id='wf-sent-back' className='wf-gap' tone='warning' title={t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}>
             {sentBack?.opinion && <View>{sentBack.opinion}</View>}
             <View>{t('改好之后点「重新提交」，审批从头开始')}</View>
-          </View>
+          </Banner>
         ) : !custom && editable.size > 0 ? (
-          <View className='banner wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</View>
+          <Banner className='wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</Banner>
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeletons n={1} /> : showForm ? (
+        {!verified ? <Skeleton lines={1} /> : showForm ? (
           <WorkflowForm
             fields={d.form_schema.fields}
             value={merged}
@@ -316,48 +353,40 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
         <PickNodes nodes={nodes} picks={picks} onChange={(id, users) => setPicks((old) => ({ ...old, [id]: users }))} />
 
         <GroupHeader>{t('审批进度')}</GroupHeader>
-        <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
+        <Progress items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </View>
 
       {(primary.length > 0 || more.length > 0 || canRestart || !!group.primary) && (
-        <View className='bottom-bar'>
-          <View className='column bottom-bar-body wf-bar'>
-            {(more.length > 0 || group.more.length > 0) && (
-              <View id='wf-more' className='wf-more' hoverClass='pressed' onClick={() => setOpen('more')}>
-                <Icon name='ellipsis' className='fg' />
-                {!group.primary && primary.length === 0 && !canRestart && <Text>{t('更多操作')}</Text>}
-              </View>
-            )}
-            {group.primary && (
-              <Btn id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' ? 'danger' : 'primary'}
-                disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploading > 0)}
-                onClick={() => choose(group.primary)}>
-                <Text className='wf-primary-name'>{group.primary.name}</Text>
-              </Btn>
-            )}
-            {primary.map((c) => (
-              <Btn
-                key={c.action}
-                id={`wf-${c.action}`}
-                variant={c.action === 'approve' ? 'primary' : 'outline'}
-                disabled={!verified || !c.enabled || (c.action === 'approve' && uploading > 0)}
-                onClick={() => setOpen(c.action)}
-              >
-                {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
-              </Btn>
-            ))}
-            {canRestart && (
-              <Btn id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
-                {t('重新发起')}
-              </Btn>
-            )}
-          </View>
-        </View>
+        <ActionBar more={more.length > 0 || group.more.length > 0 ? () => setOpen('more') : undefined}>
+          {group.primary && (
+            <Button id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' || group.primary.target === 'cancel' || group.primary.target === 'reject' ? 'reject' : 'primary'}
+              disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploading > 0)}
+              onClick={() => choose(group.primary)}>
+              {group.primary.name}
+            </Button>
+          )}
+          {primary.map((c) => (
+            <Button
+              key={c.action}
+              id={`wf-${c.action}`}
+              variant={c.action === 'approve' ? 'primary' : 'reject'}
+              disabled={!verified || !c.enabled || (c.action === 'approve' && uploading > 0)}
+              onClick={() => setOpen(c.action)}
+            >
+              {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
+            </Button>
+          ))}
+          {canRestart && (
+            <Button id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
+              {t('重新发起')}
+            </Button>
+          )}
+        </ActionBar>
       )}
 
       </>}
       {selection && (
-        <Sheet title={button?.name ?? t('操作不可用')} busy={act.isPending} onClose={() => select(null)}>
+        <Sheet title={button?.name ?? t('操作不可用')} showClose={!button} busy={act.isPending} onClose={() => select(null)}>
           {button && <>
             <View className='sheet-hint'>
               {t(BUSINESS_TARGET_TEXT[button.target])}{button.businessStatus ? ' · ' + button.businessStatus : ''}
@@ -365,31 +394,24 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
             {!button.validate && Object.keys(patch).length > 0 && <View className='sheet-hint'>{t('不会提交本次表单修改')}</View>}
             {button.opinion !== 'none' && (
               <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
-                <Textarea id='wf-opinion' className='textarea' fixed maxlength={512} value={opinion}
-                  onInput={e => { const v = e.detail.value; setOpinions(old => ({ ...old, ['custom:' + button.id]: v })) }} />
+                <Textarea id='wf-opinion' fixed maxLength={512} value={opinion}
+                  onChange={v => setOpinions(old => ({ ...old, ['custom:' + button.id]: v }))} />
               </Field>
             )}
           </>}
           {!!reason && <View className='sheet-error'>{reason}</View>}
-          {button && <View className='sheet-actions'>
-            <Btn id='wf-submit' variant={danger ? 'danger' : 'primary'} busy={act.isPending}
-              disabled={!ready} onClick={() => void submitBusiness()}>{t('确认')}</Btn>
-          </View>}
+          {button && (
+            <ConfirmActions confirmText={button.name} tone={danger ? 'danger' : 'default'} busy={act.isPending} disabled={!ready}
+              onClose={() => select(null)} onConfirm={() => void submitBusiness()} />
+          )}
         </Sheet>
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} />}
+          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={leave} />}
     </>
   )
 }
-
-const Meta = ({ label, value }: { label: string; value: string }) => (
-  <View className='wf-meta'>
-    <Text className='wf-meta-label'>{label}</Text>
-    <Text className='wf-meta-value'>{value}</Text>
-  </View>
-)
 
 /** 不能做的也画出来（灰的 + 服务端给的原因），不画的话不知道为什么没有 */
 function MoreSheet({ buttons, choose, uploading, verified, caps, onClose, onPick }: {
@@ -427,7 +449,7 @@ function MoreSheet({ buttons, choose, uploading, verified, caps, onClose, onPick
 }
 
 function ActionSheet({
-  opinion, setOpinion,
+  opinion, setOpinion, onLeave,
   act,
   verified,
   alive,
@@ -451,6 +473,7 @@ function ActionSheet({
   resubmit: boolean
   uploading: boolean
   formBody: (action: Action) => Partial<ActBody>
+  onLeave: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -492,8 +515,8 @@ function ActionSheet({
       if (!alive.current) return
       setOpinion('')
       toast(resubmit ? t('已重新提交') : t(DONE_TEXT[action]))
+      if (LEAVE_AFTER.includes(action)) onLeave()
       onClose()
-      if (LEAVE_AFTER.includes(action)) goBack()
     } catch (err) {
       // 「已被他人处理」之类：留在面板里说原因，详情已经重取了
       const fields = fieldErrors(err)
@@ -529,7 +552,9 @@ function ActionSheet({
     action === 'approve' ? t('审批意见') : action === 'send_back' ? t('退回原因') : need.opinion === 'required' ? t('原因') : t('说明')
 
   return (
-    <Sheet title={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])} busy={act.isPending} onClose={onClose}>
+    <ConfirmSheet title={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])}
+      confirmText={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} tone={DANGER.includes(action) ? 'danger' : 'default'}
+      busy={act.isPending} disabled={!ok} onClose={onClose} onConfirm={() => void submit()}>
       {need.node && (
         <>
           <Field label={t('退回到')}>
@@ -578,23 +603,16 @@ function ActionSheet({
         <Field label={need.opinion === 'required' ? `${opinionLabel} *` : opinionLabel}>
           <Textarea
             id='wf-opinion'
-            className='textarea'
             fixed
-            maxlength={512}
+            maxLength={512}
             placeholder={action === 'reject' ? t('驳回时请写明原因') : need.opinion === 'required' ? t('必填') : t('选填')}
-            placeholderClass='placeholder'
             value={opinion}
-            onInput={(e) => setOpinion(e.detail.value)}
+            onChange={setOpinion}
           />
         </Field>
       )}
       {error && <View className='sheet-error'>{error}</View>}
-      <View className='sheet-actions'>
-        <Btn id='wf-submit' variant={DANGER.includes(action) ? 'danger' : 'primary'} busy={act.isPending} disabled={!ok} onClick={() => void submit()}>
-          {resubmit ? t('确认重新提交') : t('确认{{a}}', { a: t(ACTION_TEXT[action]) })}
-        </Btn>
-      </View>
-    </Sheet>
+    </ConfirmSheet>
   )
 }
 
