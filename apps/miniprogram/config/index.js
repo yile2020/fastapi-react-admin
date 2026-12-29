@@ -19,6 +19,9 @@ const webGlobals = path.join(src, 'platform/web-globals.ts')
  */
 const api = demo ? '/mobile-demo' : process.env.TARO_APP_API_BASE
 const isH5 = process.env.TARO_ENV === 'h5'
+const stage = process.env.WEAPP_STAGE
+const release = process.env.TARO_ENV === 'weapp' && /^\.building-[a-zA-Z0-9]{6}$/.test(stage)
+const output = release ? `release/${stage}` : `dist/${process.env.TARO_ENV}`
 const DEV_API = 'http://127.0.0.1:8088'
 
 /** 语言包只留这一端用到的条目，见 `locale-loader.js` */
@@ -37,7 +40,7 @@ module.exports = {
   designWidth: 750,
   deviceRatio: { 640: 1.17, 750: 1, 828: 0.905 },
   sourceRoot: catalog ? 'catalog' : 'src',
-  outputRoot: webCatalog ? '../web/dist/mobile-sandbox' : catalog ? 'dist/catalog' : demo ? 'dist/demo' : `dist/${process.env.TARO_ENV}`,
+  outputRoot: webCatalog ? '../web/dist/mobile-sandbox' : catalog ? 'dist/catalog' : demo ? 'dist/demo' : output,
   framework: 'react',
   // prebundle 没在 React 19 下验过，先关着
   compiler: { type: 'webpack5', prebundle: { enable: false } },
