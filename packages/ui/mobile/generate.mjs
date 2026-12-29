@@ -24,6 +24,37 @@ if (Object.keys(light).sort().join() !== Object.keys(dark).sort().join()) throw 
 
 output('mobile/src/styles/mobile-tokens.ts',
   '// ' + header + '\nexport const mobileTokens = ' + JSON.stringify({ ...sizes, light, dark }, null, 2) + ' as const\n')
+// Uniwind 按 Tailwind 命名空间生成 text-ui-body、px-ui-lg、min-h-ui-button 等工具类。
+// rnr 的表面色沿用同一份分组语义，原生导航和安全区计算读取上面的 TS 产物。
+const appColors = colors => declarations({
+  ...colors,
+  cardForeground: colors.foreground,
+  secondary: colors.muted,
+  secondaryForeground: colors.foreground,
+  accent: colors.muted,
+  accentForeground: colors.foreground,
+  input: colors.inputLine,
+  ring: colors.primary,
+}, 'color-').replace(/^/gm, '    ')
+output('mobile/src/styles/mobile-tokens.css', `/* ${header} */
+@theme {
+${declarations(sizes.font, 'text-ui-', 'px')}
+${declarations(sizes.space, 'spacing-ui-', 'px')}
+${declarations(sizes.height, 'spacing-ui-', 'px')}
+${declarations(sizes.radius, 'radius-ui-', 'px')}
+}
+
+@layer theme {
+  :root {
+    @variant light {
+${appColors(light)}
+    }
+    @variant dark {
+${appColors(dark)}
+    }
+  }
+}
+`)
 output('miniprogram/src/mobile-tokens.css', `/* ${header} */
 page,
 body {
