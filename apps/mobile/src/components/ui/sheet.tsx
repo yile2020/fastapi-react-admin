@@ -1,11 +1,63 @@
 import * as React from 'react'
 import { Portal } from '@rn-primitives/portal'
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
+import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { mobileTokens } from '@/styles/mobile-tokens'
 import { Text } from './text'
 import { Button } from './button'
+import { keyboardInset } from './sheet-keyboard'
+
+type FrameProps = { testID?: string; children: React.ReactNode; full: boolean }
+
+// PortalHost 位于根布局。Android 的 keyboardDidShow 返回屏幕坐标，窗口可能已经
+// 被 adjustResize 缩小。保持测量层不变，只把仍被覆盖的部分从内容可用范围扣除。
+function AndroidFrame({ testID, children, full }: FrameProps) {
+  const [height, setHeight] = React.useState(0)
+  const [top, setTop] = React.useState(() => Keyboard.metrics()?.screenY)
+  React.useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', (event) => setTop(event.endCoordinates.screenY))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setTop(undefined))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+  return (
+    <View
+      className="absolute inset-0 z-40"
+      testID={testID}
+      onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+    >
+      <View
+        className={full ? 'flex-1' : 'flex-1 justify-end'}
+        style={{ marginBottom: keyboardInset(height, top) }}
+      >
+        {children}
+      </View>
+    </View>
+  )
+}
+
+function Frame({ full, testID, children }: FrameProps) {
+  if (Platform.OS === 'android')
+    return (
+      <AndroidFrame full={full} testID={testID}>
+        {children}
+      </AndroidFrame>
+    )
+  if (full)
+    return (
+      <View testID={testID} className="absolute inset-0 z-40">
+        {children}
+      </View>
+    )
+  return (
+    <KeyboardAvoidingView behavior="padding" className="absolute inset-0 z-40 justify-end" testID={testID}>
+      {children}
+    </KeyboardAvoidingView>
+  )
+}
 
 // 每个 portal 必须有独立名称。提交时遮罩和 Android 返回键都不允许退出。
 export function Sheet({
@@ -45,51 +97,45 @@ export function Sheet({
 
   return (
     <Portal name={name}>
-      {variant === 'full' ? (
-        <View
-          className="bg-background absolute inset-0 z-40"
-          style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
-          testID={testID}
-        >
-          {children}
-        </View>
-      ) : (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          className="absolute inset-0 z-40 justify-end"
-          testID={testID}
-        >
-          <Pressable
-            className="absolute inset-0 bg-scrim"
-            onPress={() => {
-              if (!busy) onClose()
-            }}
-          />
-          <View
-            className="bg-card shrink rounded-t-ui-sheet px-ui-lg pt-ui-lg"
-            style={{ paddingBottom: Math.max(insets.bottom, mobileTokens.space.lg) }}
-          >
-            {title || hint || footer ? (
-              <ScrollView
-                className="shrink"
-                keyboardShouldPersistTaps="handled"
-                contentContainerClassName="gap-ui-md"
-              >
-                {title && (
-                  <Text accessibilityRole="header" className="text-ui-title font-semibold">
-                    {title}
-                  </Text>
-                )}
-                {hint && <Text className="text-ui-secondary text-muted-foreground">{hint}</Text>}
-                {children}
-              </ScrollView>
-            ) : (
-              children
-            )}
-            {footer}
+      <Frame full={variant === 'full'} testID={testID}>
+        {variant === 'full' ? (
+          <View className="bg-background flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+            {children}
           </View>
-        </KeyboardAvoidingView>
-      )}
+        ) : (
+          <>
+            <Pressable
+              className="absolute inset-0 bg-scrim"
+              onPress={() => {
+                if (!busy) onClose()
+              }}
+            />
+            <View
+              className="bg-card shrink rounded-t-ui-sheet px-ui-lg pt-ui-lg"
+              style={{ paddingBottom: Math.max(insets.bottom, mobileTokens.space.lg) }}
+            >
+              {title || hint || footer ? (
+                <ScrollView
+                  className="shrink"
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerClassName="gap-ui-md"
+                >
+                  {title && (
+                    <Text accessibilityRole="header" className="text-ui-title font-semibold">
+                      {title}
+                    </Text>
+                  )}
+                  {hint && <Text className="text-ui-secondary text-muted-foreground">{hint}</Text>}
+                  {children}
+                </ScrollView>
+              ) : (
+                children
+              )}
+              {footer}
+            </View>
+          </>
+        )}
+      </Frame>
     </Portal>
   )
 }
