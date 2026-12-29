@@ -92,7 +92,7 @@ export function WorkflowInboxPage({
 
   return (
     <PageShell>
-      <div className="flex flex-col gap-(--app-block-gap) lg:flex-row lg:items-start lg:gap-4">
+      <div className="flex flex-col gap-(--app-block-gap) lg:flex-row lg:items-start">
         <PageHeader title={t('审批中心')} />
 
         <nav className="flex shrink-0 flex-col gap-3 lg:sticky lg:top-4 content-scroll:lg:top-0 lg:w-52" aria-label={t('审批中心')}>
