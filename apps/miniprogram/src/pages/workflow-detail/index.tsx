@@ -34,6 +34,11 @@ import {
 
 import './index.css'
 
+function currentPage() {
+  const pages = Taro.getCurrentPages()
+  return pages[pages.length - 1]
+}
+
 const BackHandler = createContext<((handler: () => void) => void) | null>(null)
 
 export default function WorkflowDetailPage() {
@@ -157,10 +162,10 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
   useEffect(() => {
     if (!leaving) return
     let cancelled = false
-    const page = Taro.getCurrentPages().at(-1)
+    const page = currentPage()
     async function advance(task: string | null) {
       const result = await todoRun.advance(run, context.me, i.id, task).catch(() => ({ kind: 'error' } as const))
-      if (cancelled || !alive.current || Taro.getCurrentPages().at(-1) !== page || result.kind === 'stopped') return
+      if (cancelled || !alive.current || currentPage() !== page || result.kind === 'stopped') return
       if (result.kind === 'next') {
         const { id, run, step } = result
         replace('workflow-detail', { id, run, step })
@@ -249,7 +254,7 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
   }
 
   function choose(b: BusinessAction) {
-    if (!verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploading > 0)) return
+    if (act.isPending || !verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploading > 0)) return
     setOpen(null)
     if (b.validate) {
       const form = activePatch(d, patch)
@@ -260,6 +265,8 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
       }
     }
     setMessage('')
+    // 成功后到面板卸载之间仍可能收到第二次点击。打开新面板时才允许下一次提交。
+    lock.current = false
     select({ id: b.id, task: d.my_task_id })
   }
 
@@ -285,13 +292,12 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
       select(null)
       toast(t('操作成功'))
     } catch (error) {
+      lock.current = false
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
       const fields = generation === latest.current.generation && fieldErrors(error)
       if (fields) return report(fields)
       setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
-    } finally {
-      lock.current = false
     }
   }
   const reason = !button && selection ? (message && !uncertain(act.error) ? message : t('任务已变化，请重新查看。')) : message
@@ -459,9 +465,9 @@ function LeaveGuard() {
   useEffect(() => {
     if (!discard || !resume) return
     // 微信原生面板收起前会消费 navigateBack，离开本页后也不能误退上一页。
-    const page = Taro.getCurrentPages().at(-1)
+    const page = currentPage()
     const timer = setTimeout(() => {
-      if (Taro.getCurrentPages().at(-1) === page) resume()
+      if (currentPage() === page) resume()
     }, process.env.TARO_ENV === 'h5' ? 0 : 250)
     return () => clearTimeout(timer)
   }, [discard, resume])
@@ -543,7 +549,7 @@ function ActionSheet({
 
   const [expired, setExpired] = useState(false)
   const [picking, setPicking] = useState(false)
-  const defaultNode = d.send_back_targets.at(-1)?.node_id
+  const defaultNode = d.send_back_targets[d.send_back_targets.length - 1]?.node_id
   const defaultTask = pending.length === 1 ? pending[0].id : undefined
   const { opinion = '', users = [], node = defaultNode, task = defaultTask, resume = false, sign = 'before' } = draft
   const setNode = (value: string) => update({ node: value === defaultNode ? undefined : value })
@@ -577,12 +583,12 @@ function ActionSheet({
       if (LEAVE_AFTER.includes(action)) onLeave()
       onClose()
     } catch (err) {
+      // 失败可重试。成功时保留锁，直到当前面板卸载。
+      lock.current = false
       // 「已被他人处理」之类：留在面板里说原因，详情已经重取了
       const fields = fieldErrors(err)
       if (fields) return report(fields)
       setError(errorText(err))
-    } finally {
-      lock.current = false
     }
   }
 

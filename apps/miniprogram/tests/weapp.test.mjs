@@ -26,6 +26,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
   const opened = []
   const scrolls = []
   const toasts = []
+  let onToast
 
   const send = (method, url, header, body, file) =>
     api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body, file })
@@ -49,8 +50,12 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
     request(o) {
       const res = send(o.method, o.url, o.header, o.data)
       const data = o.responseType === 'arraybuffer' ? (res.bytes ?? Buffer.from(res.text)) : res.text
-      const reply = () => later(o, { statusCode: res.status, header: res.header ?? {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
-      if (res.gate) res.gate.then(reply)
+      const result = { statusCode: res.status, header: res.header ?? {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data }
+      const reply = () => later(o, result)
+      if (api.inbox.immediate && !res.gate) {
+        o.success?.(result)
+        o.complete?.(result)
+      } else if (res.gate) res.gate.then(reply)
       else reply()
       return task()
     },
@@ -68,7 +73,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
       ['setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
     chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
-    showToast: (o) => { toasts.push(o.title); later(o, {}) },
+    showToast: (o) => { toasts.push(o.title); onToast?.(o.title); later(o, {}) },
     pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
     showActionSheet: (o) => later(o, { tapIndex: 0 }),
     chooseMessageFile: (o) => {
@@ -102,7 +107,8 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
     Page: (o) => { definition = o },
     Component() {}, Behavior() {},
     getApp: () => app,
-    getCurrentPages: () => stack,
+    // 微信开发者工具里的页面栈不支持 Array.prototype.at。
+    getCurrentPages: () => Object.assign([...stack], { at: undefined }),
   })
   const cache = new Map()
   const load = (file) => {
@@ -182,6 +188,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
     fire, files, opened, text, scrolls, toasts, alerts, go: open,
+    onToast: fn => { onToast = fn },
     makeError: (message) => new (vm.runInContext('Error', sandbox))(message),
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
@@ -1174,6 +1181,25 @@ test('连续办理只提交一次，下一张无旧意见和表单，替换详�
   await mp.tap('nav-back')
   await mp.at('workflow')
   assert.match(mp.node('wf-search'), /采购/)
+})
+
+test('提交已成功但面板还没卸载时的第二次点击不能再次提交', async () => {
+  const { api, mp } = await inboxCase()
+  await mp.tap('wf-100')
+  await until('表单', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '确认一次' })
+  await mp.tap('wf-approve')
+  api.inbox.immediate = true
+  let repeated = false
+  mp.onToast(title => {
+    if (title !== '已同意' || repeated) return
+    repeated = true
+    queueMicrotask(() => mp.fire('wf-submit', 'tap'))
+  })
+  await mp.tap('wf-submit')
+  await mp.see('采购申请2')
+  assert.ok(repeated)
+  assert.equal(api.acts.length, 1)
 })
 
 test('连续办理同一单号的新任务时清空修改，返回时不再询问', async () => {

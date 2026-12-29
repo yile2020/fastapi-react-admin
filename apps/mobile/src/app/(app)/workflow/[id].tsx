@@ -318,7 +318,7 @@ function Detail({
   }
 
   function choose(b: BusinessAction) {
-    if (!verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
+    if (act.isPending || !verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
     // iOS 键盘已弹出时才挂载面板，KeyboardAvoidingView 收不到此前的显示事件。
     Keyboard.dismiss()
     setSheet(null)
@@ -331,6 +331,8 @@ function Detail({
       }
     }
     setMessage('')
+    // 成功后到面板卸载之间仍可能收到第二次点击。打开新面板时才允许下一次提交。
+    lock.current = false
     select({ id: b.id, task: d.my_task_id })
   }
 
@@ -356,13 +358,12 @@ function Detail({
       toast.success(t('操作成功'))
       setLeaving({ task: selection.task })
     } catch (error) {
+      lock.current = false
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
       const fields = generation === latest.current.generation && fieldErrors(error)
       if (fields) return report(fields)
       setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
-    } finally {
-      lock.current = false
     }
   }
   const reason = !button && selection ? (message && !uncertain(act.error) ? message : t('任务已变化，请重新查看。')) : message
@@ -776,12 +777,12 @@ function ActionSheet({
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {
+      // 失败可重试。成功时保留锁，直到当前面板卸载。
+      lock.current = false
       // 409「已被他人处理」之类：留在面板里显示原因，详情已经由发送器重取了
       const fields = fieldErrors(e)
       if (fields) return report(fields)
       setError(e instanceof ApiError || e instanceof Error ? e.message : t('操作失败，请稍后重试'))
-    } finally {
-      lock.current = false
     }
   }
 
