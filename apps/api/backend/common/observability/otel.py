@@ -1,3 +1,8 @@
+import logging
+import time
+
+from threading import Lock
+
 from fastapi import FastAPI
 from opentelemetry import _logs, metrics, trace
 from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
@@ -11,6 +16,7 @@ from opentelemetry.instrumentation.redis import RedisInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs._internal.export import BatchLogRecordProcessor
+from opentelemetry.sdk._shared_internal import DuplicateFilter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
@@ -23,6 +29,38 @@ from backend.common.log import log, request_id_filter
 from backend.core.conf import settings
 from backend.database.db import get_database_engines
 from backend.database.redis import redis_client
+
+
+class ExportFailureFilter(logging.Filter):
+    """SDK 1.45 的 DuplicateFilter 只对比上一条，三种信号的重试和最终失败交错就会刷屏。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._recent: dict[tuple[str, str, str], tuple[float, int]] = {}
+        self._lock = Lock()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # 只合并 gRPC exporter 两个已知模板。SDK 改格式时宁可多打，也不能漏掉新的告警。
+        if not isinstance(record.args, tuple) or not isinstance(record.msg, str):
+            return True
+        if record.msg.startswith('Transient error %s') and len(record.args) == 5:
+            code, signal = record.args[:2]
+        elif record.msg.startswith('Failed to export %s') and len(record.args) == 4:
+            signal, _, code, _ = record.args
+        else:
+            return True
+
+        key = (record.msg, str(signal), str(code))
+        now = time.monotonic()
+        with self._lock:
+            last, skipped = self._recent.get(key, (-float('inf'), 0))
+            if now - last < 60:
+                self._recent[key] = (last, skipped + 1)
+                return False
+            self._recent[key] = (now, 0)
+        if skipped:
+            record.msg += f'（期间省略 {skipped} 条同类日志）'
+        return True
 
 
 def init_resource(service_name: str) -> Resource:
@@ -91,8 +129,19 @@ def init_logging(resource: Resource) -> None:
         otel_logging_handler,
         level=settings.LOG_STD_LEVEL,
         format=settings.LOG_FORMAT,
-        filter=lambda record: request_id_filter(record),
+        # SDK 自身的重试和失败仍写本地日志，不能再入队触发下一轮导出。
+        filter=lambda record: not (record['name'] or '').startswith('opentelemetry.') and request_id_filter(record),
     )
+
+
+def configure_export_logging() -> None:
+    # SDK 按模板去重，会把不同信号、状态码的首条失败一起吞掉。只替换这个 logger 上的去重器。
+    logger = logging.getLogger('opentelemetry.exporter.otlp.proto.grpc.exporter')
+    for existing in logger.filters.copy():
+        if isinstance(existing, DuplicateFilter):
+            logger.removeFilter(existing)
+    if not any(isinstance(f, ExportFailureFilter) for f in logger.filters):
+        logger.addFilter(ExportFailureFilter())
 
 
 def init_otel(app: FastAPI) -> None:
@@ -102,6 +151,7 @@ def init_otel(app: FastAPI) -> None:
     :param app: FastAPI 应用实例
     :return:
     """
+    configure_export_logging()
     resource = init_resource(settings.GRAFANA_PROMETHEUS_APP_NAME)
     init_tracer(resource)
     init_metrics(resource)

@@ -297,3 +297,13 @@ AI 工具的参数报错也走它。顺带：dev 下 422 文案回显的输入�
 **修法**：带时区的值一律 `timezone.from_datetime()`（= `astimezone(应用时区)`，对同一个时刻幂等），删掉那个捷径。naive 值那一支不动（见 `apps/api` 分册时区一节）。
 **实测证据**（2026-11-30）：`tests/test_timezone_dst.py` 新增两条（伦敦冬季写夏季 UTC 值 · 纽约夏季写固定 -04:00 的冬季时刻），按 MySQL 的语义去掉偏移做往返；
 把捷径加回去两条都红。没在真 MySQL 上跑（MySQL 不在 CI 里）。
+
+## OTLP 失败日志会自己触发下一次导出（#580）
+
+API 健康、没有新业务日志，仍反复报 `Failed to export logs`。SDK 的告警经 `InterceptHandler` 转到 loguru，
+OTLP 日志 sink 会把它当成下一批业务日志。只在这个 sink 排除 SDK 自身日志，本地保留诊断。
+SDK 的去重只跟上一条比，重试和最终失败交错时仍会刷屏，因此只对 gRPC 导出器的这两类消息按信号和状态码限频。
+
+另一个容易漏的入口是生产配置。实测旧版 `GRAFANA_METRICS_ENABLE=false` 读出 True。判断是否显式启用外发要早于补
+`/metrics` 的生产默认值。实测隔离接收端停 145 秒，50 轮只读请求、就绪和健康检查全是 200，恢复后收到三类新数据。
+守卫见 `tests/test_otlp.py`，用真实 gRPC 接收端核对日志与链路的 ID，并检查 SDK 警告只留在本地。

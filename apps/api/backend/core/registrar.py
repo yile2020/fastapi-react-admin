@@ -175,6 +175,9 @@ async def register_init(app: FastAPI) -> AsyncGenerator[None, None]:
     :param app: FastAPI 应用实例
     :return:
     """
+    # Alembic 导入入口加载模型时临时关闭外发，只有 API 真正启动时才报告配置。
+    _log_otlp_config()
+
     # 🔴 prod **不建表**，生产环境唯一合法的建表途径是 alembic —— 见 _verify_production_database 的说明。
     # 开发环境只在库里还没有 alembic_version 时 create_all（见 dev_schema_action）
     if settings.ENVIRONMENT == 'prod':
@@ -253,8 +256,7 @@ def register_app() -> FastAPI:
     # 注册插件钩子
     register_plugin_hooks(app)
 
-    if settings.GRAFANA_METRICS_ENABLE:
-        register_metrics(app)
+    register_metrics(app)
 
     return app
 
@@ -486,10 +488,15 @@ def register_middleware(app: FastAPI) -> None:
     app.add_middleware(AccessMiddleware)
 
     # ContextVar
-    plugins = [OtelTraceIdPlugin()] if settings.GRAFANA_METRICS_ENABLE else [RequestIdPlugin(validate=True)]
+    # prod 过去从 span 取 ID，不校验上游 X-Request-ID。关掉外发也不能让非 UUID 请求变成 400。
+    if settings.GRAFANA_OTLP_ENABLE:
+        request_id = OtelTraceIdPlugin()
+    else:
+        request_id = RequestIdPlugin(force_new_uuid=True)
+        request_id.key = settings.TRACE_ID_REQUEST_HEADER_KEY
     app.add_middleware(
         ContextMiddleware,
-        plugins=plugins,
+        plugins=[request_id],
         default_error_response=MsgSpecJSONResponse(
             content={'code': StandardResponseCode.HTTP_400, 'msg': 'BAD_REQUEST', 'data': None},
             status_code=StandardResponseCode.HTTP_400,
@@ -563,8 +570,21 @@ def register_metrics(app: FastAPI) -> None:
     :param app: FastAPI 应用实例
     :return:
     """
-    metrics_app = make_asgi_app()
-    app.mount(settings.GRAFANA_METRICS_PATH, metrics_app)
+    if settings.GRAFANA_METRICS_ENABLE:
+        app.mount(settings.GRAFANA_METRICS_PATH, make_asgi_app())
 
-    init_otel(app)
-    init_plugin_otel_hooks(app)
+    if settings.GRAFANA_OTLP_ENABLE:
+        init_otel(app)
+        init_plugin_otel_hooks(app)
+
+
+def _log_otlp_config() -> None:
+    if settings.GRAFANA_OTLP_ENABLE:
+        log.info('OTLP 日志、链路和指标外发已启用，接收端由 GRAFANA_OTLP_GRPC_ENDPOINT 指定。')
+    elif settings.ENVIRONMENT == 'prod' and settings.GRAFANA_OTLP_ENABLE is None:
+        log.warning(
+            'OTLP 默认不外发。沿用旧版 fba_alloy:4317 的部署请设 GRAFANA_OTLP_ENABLE=true，'
+            '自定义接收端请设 GRAFANA_OTLP_GRPC_ENDPOINT。无需外发请设 GRAFANA_OTLP_ENABLE=false。'
+        )
+    elif settings.ENVIRONMENT == 'prod' and not settings.GRAFANA_METRICS_ENABLE:
+        log.info('GRAFANA_METRICS_ENABLE=false 已关闭 /metrics 和 OTLP。仅开启外发请设 GRAFANA_OTLP_ENABLE=true。')

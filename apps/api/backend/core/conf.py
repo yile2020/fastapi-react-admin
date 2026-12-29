@@ -611,6 +611,8 @@ class Settings(BaseSettings):
 
     # Grafana
     GRAFANA_METRICS_ENABLE: bool = False
+    GRAFANA_OTLP_ENABLE: bool | None = None
+    GRAFANA_ALLOY_DEPLOYED: bool = False  # 全栈 Compose 的默认值提示，不覆盖挂载的 .env
     GRAFANA_OTLP_GRPC_ENDPOINT: str = 'fba_alloy:4317'
     # 以下配置为静态定义，修改后需要手动同步相关 Grafana 配置：
     # - GRAFANA_PROMETHEUS_APP_NAME：deploy/backend/grafana/fba_datasource.yml
@@ -894,15 +896,37 @@ class Settings(BaseSettings):
     @classmethod
     def check_env(cls, values: Any) -> Any:
         """检查环境变量"""
+        # 旧版 prod 覆盖了空的开关；空地址也不能作为启用外发的依据。
+        for key in (
+            'GRAFANA_METRICS_ENABLE',
+            'GRAFANA_OTLP_ENABLE',
+            'GRAFANA_ALLOY_DEPLOYED',
+            'GRAFANA_OTLP_GRPC_ENDPOINT',
+        ):
+            if isinstance(values.get(key), str) and not values[key].strip():
+                del values[key]
+
         if values.get('ENVIRONMENT') == 'prod':
             # FastAPI
             values['FASTAPI_OPENAPI_URL'] = None
             values['FASTAPI_STATIC_FILES'] = False
 
-            # Grafana
-            values['GRAFANA_METRICS_ENABLE'] = True
-
         return values
+
+    @model_validator(mode='after')
+    def _grafana_defaults(self) -> 'Settings':
+        """先识别显式配置，再补 prod 的 /metrics 默认值，避免它被误认为外发授权。"""
+        explicit = self.model_fields_set
+        if self.GRAFANA_OTLP_ENABLE is None:
+            if 'GRAFANA_METRICS_ENABLE' in explicit:
+                self.GRAFANA_OTLP_ENABLE = self.GRAFANA_METRICS_ENABLE
+            elif self.ENVIRONMENT == 'prod' and (
+                self.GRAFANA_ALLOY_DEPLOYED or 'GRAFANA_OTLP_GRPC_ENDPOINT' in explicit
+            ):
+                self.GRAFANA_OTLP_ENABLE = True
+        if self.ENVIRONMENT == 'prod' and 'GRAFANA_METRICS_ENABLE' not in explicit:
+            self.GRAFANA_METRICS_ENABLE = True
+        return self
 
 
 #: 新键名 → 旧键名（#521，2.0 删旧的）

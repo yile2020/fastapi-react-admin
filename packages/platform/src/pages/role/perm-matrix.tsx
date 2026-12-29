@@ -129,7 +129,7 @@ export function PermMatrix({
   }
 
   return (
-    <div className="flex flex-col gap-3 content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="perm-matrix">
+    <div className="flex flex-col gap-(--app-block-gap) content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="perm-matrix">
       {/*
         工具条要一直在手边。两种模式两条路：
         - 整块在滚（整页滚动模式 / 窄屏）→ `sticky top-0`，靠 bg + -mx-1/px-1 盖住滚过去的行

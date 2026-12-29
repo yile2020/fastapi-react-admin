@@ -134,7 +134,7 @@ At start-up these file names are looked for in every plugin directory and loaded
 
 | File | Registers | Built-in users |
 |---|---|---|
-| `hooks.py` | The `setup(app)`, `lifespan` and `otel(app)` hooks | `mcp` |
+| `hooks.py` | The `setup(app)`, `lifespan` and `otel(app)` hooks. Only call `otel(app)` when OTLP export is enabled. | `mcp` |
 | `notification_kinds.py` | Notification kinds (allowed channels, default policies), see [Messages and notifications](/en/features/notifications/) | `notice`, `open`, `workflow` |
 | `data_change.py` | Data change history registrations, see [Logs and audit](/en/features/audit-logs/#adding-your-own-tables) | `config`, `oauth2` |
 | `dataio.py` | Import / export resources, see [Import and export](/en/features/import-export/#list-page-integration) | `dict`, `notice` |
