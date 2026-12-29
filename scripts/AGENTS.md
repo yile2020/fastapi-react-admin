@@ -300,23 +300,20 @@ JSON 字符串里的 glob 当成了块注释开头：`"@/*"` 里那两个字符�
 ⚠️ 写这段说明的时候还踩了第三种形态：注释里写 `"**/*.ts"` 这样的 glob，
 `*` 和 `/` 挨在一起就把**块注释自己**提前关掉了，脚本直接 `SyntaxError`。
 
-### 页面外壳那三条（#209）
+### 页面外壳与样式（#209、#581）
 
 | 规则 | 违反后的表现 |
 |---|---|
+| `page-shell-missing` | `pages/<目录>/index.tsx` 的 `*Page` 每个非空返回都要用 PageShell，沿同文件组件检查提前返回。仅 Designer 函数上一行可用 `// page-shell-ok: 流程设计器自己分栏` |
+| `page-gap-override` | PageShell、ListBody、CardGrid 不覆盖 gap，旧组合 `gap-4 md:gap-6` 连注释都要移除 |
+| `page-frame-radius` | 同一类串含 border 或 padding 时禁止 xl 及以上或任意值圆角。画布和弹窗的五个例外见 `page-style-rules.mjs`。这三条都跳过 dev-sandbox/demos |
 | `page-shell-handwritten` —— `pages/` 里出现 `@container/main` | 又在手抄三层外壳，抄漏一层的页查询区贴着标签条 |
 | `page-root-padding` —— `pages/<目录>/index.tsx` 里 `*Page` return 的根元素带竖向 padding / 上下 margin | 四边留白不再只有外壳一个来源，顶距又分叉 |
 | `page-root-unscanned` —— 某个 `*Page` 一个根元素都没认出来 | 扫描器盲区：那一页的根从此没人查 |
 
-「根元素」认得比看上去宽，每一条都是代码评审翻出来的漏网写法：
-
-- **三元的两个分支**都算（`return id ? (<Designer/>) : (<List/>)`），收尾只认**单独一行**的 `)` —— 第一版在 `) : (` 那行就停了
-- 返回的是**同文件里的组件**就跟进去一层（流程定义页的根在 `DefinitionList` / `Designer` 里）
-- 根是 div 时**第一层子 div 也查** —— `py-4 md:py-6` 历史上就写在里层
-- `className={cn('…', x)}` 里的每个字符串字面量都查，不只 `className="…"`
-- 缩进 4 的 return 只认 `if` / `else` 里的早退；`useMemo(() => { return … })` 也在这一级，第一版把回调里的 JSX 当成了根
-- `return renderX()` 这种不开括号的不往下读（第一版一路读进了下一个函数，于是 `page-root-unscanned` 永远不报）
-
+前三条由 `page-style-rules.mjs` 解析 TSX，测试在 `tests/page-style-rules.test.mjs`。
+原有根元素检查读取三元分支（单独一行的右括号才收尾），跟进一层同文件组件，根为 div 时也检查第一层子 div。
+检查 `cn` 内的每个字面量。缩进 4 的 return 只认 if / else 提前返回，跳过回调；`return renderX()` 不跨函数扫描。
 放行两种：自己有 `border` / `bg-*` 的元素（一张卡片，padding 在框里面）· `[&>x]:py-2` 这种给子元素的任意变体。
 `stripComments` 现在**保留块注释里的换行** —— 原来吞掉换行，所有在剥过注释的文本上数行的规则报出来的行号都整体偏上。
 
