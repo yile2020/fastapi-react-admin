@@ -85,7 +85,7 @@ export function Sheet({
   const name = `sheet-${React.useId()}`
 
   React.useEffect(() => {
-    if (!open) return
+    if (!open || Platform.OS !== 'android') return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!busy) onClose()
       return true

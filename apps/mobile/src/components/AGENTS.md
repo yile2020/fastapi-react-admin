@@ -37,14 +37,14 @@ npx @react-native-reusables/cli@latest add card avatar badge separator input lab
 | 登录页那行品牌眉标、头像首字（主色浅底 + 主色字，见 `Avatar`） | ✅ **品牌陈述** |
 | 头像底用**实心**主色块 | ❌ 用户列表一屏十个一模一样的靛蓝方块，是全屏最重的东西，压过了名字 |
 | 未读数的**值**（`1 条未读`）、通知列表的未读**圆点** | ✅ **状态** |
-| 错误文案、`DangerRow`（退出登录） | ✅ **语义** |
+| 错误文案、`ListRow danger`（退出登录） | ✅ **语义** |
 | 行左侧的**图标**按未读数染主色 | ❌ 一排灰图标里蹦出一个紫的，很突兀。`RowIcon` 现在**没有**高亮这个口子 |
 | 通知的**分类**标签染主色 | ❌ 把「状态」和「分类」两回事混在一起了 |
 | 分区抬头（`GroupHeader`） | ❌ 全屏最艳的东西成了俩静态标签 |
 
 一句话：**状态要表达就表达在「值」上，不要动图标、标签、抬头。**
 
-⚠️ 破坏性动作用 `DangerRow` —— iOS 上就是**居中的红字，没有图标**。
+⚠️ 破坏性动作用 `ListRow danger` —— iOS 上就是**居中的红字，没有图标**。
 加过一版带图标的，图标和文字两块红还不同调，一眼就怪。
 红字取 `actionRed`，危险确认底色取 `actionDanger`。
 
@@ -135,7 +135,7 @@ dev menu 里生效。要让桌面上真出现，必须打独立 APK。
   同一个文件里的 `normalizePhone` 目前只有移动端用（测试借 platform 的 vitest：`packages/platform/src/auth/login-rules.test.ts`）。
   最后那条之前移动端的密码登录是错的：撞了限流（429）也重拉图形验证码 —— web 在 #174 修过两处，这边没跟上。
   这是**读代码**对出来的，没在设备上复现过
-- 🔴 **手机号输入框不设 `maxLength`，改成 `onChangeText` 里 `normalizePhone`。** 自动填充给的是「+86 138 0013 8000」这种，
+- 🔴 **手机号输入框不设 `maxLength`，改成 `onChange` 里 `normalizePhone`。** 自动填充给的是「+86 138 0013 8000」这种，
   RN 的 `maxLength` 对一次插入多个字符是截断（读源码：iOS `RCTTextInputComponentView.mm` 的 `substringToIndex:`、
   Android `InputFilter.LengthFilter`）→「+86 138 001」，按钮一直灰着、屏上什么都不说。够 11 位还不对的，脚注里直说格式不对
 - 🔴 **图形验证码的旧答案在 `loadCaptcha` 里清**，不在各调用点各配一句：漏了的那一处（从二次验证退回）旧答案留在新图旁边，
@@ -262,7 +262,7 @@ toast 进了 store、屏上没有，纯静默。
 要复核就去读那一对。）
 
 所以规则是：**`active:` 必须写在那个 `Pressable` 自己的 `className` 上。**
-仓库里其余几处都是对的（`grouped.tsx` 的 `PressRow` / `DangerRow`、通知列表那一行），
+仓库里其余几处都是对的（`grouped.tsx` 的 `PressRow` / `ListRow danger`、通知列表那一行），
 只有列表行那次写错了 —— 因为想复用 `Card` 的卡片表面。
 **要卡片表面就让 `Pressable` 自己画**（`bg-card active:bg-muted rounded-xl`），
 别套一层 `Card` 再往里挂 `active:`。

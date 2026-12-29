@@ -10,7 +10,7 @@ function Card({
     <TextClassContext.Provider value="text-card-foreground">
       <View
         className={cn(
-          'bg-card border-border flex flex-col gap-ui-xl rounded-ui-card border py-ui-xl shadow-sm shadow-black/5',
+          'bg-card border-border flex flex-col gap-ui-xl rounded-ui-card border py-ui-xl',
           className
         )}
         {...props}

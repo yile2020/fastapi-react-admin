@@ -29,3 +29,9 @@
 | ReadonlyField | 按表单类型显示只读值 | 修改数据、发起提交 |
 | Progress | 审批进度和步骤明细 | 文件传输百分比 |
 | AttachmentRow | 文件名、下载进度和失败原因 | 在渲染时下载 |
+
+## 检查
+
+仓库根执行 `pnpm lint --force`。App 的 `mobile/shared-styles` 规则会检查屏幕、组件和开发目录里的普通字符串、条件类名、模板片段、原生属性及样式对象。按钮高度和触摸区由组件提供，字号、色彩、圆角都走语义令牌。图形宽度、发丝线和随设备变化的布局尺寸可按内容需要设置。
+
+`pnpm test:js` 包含规则正反例、类名合并、文字对比度和 Android 键盘重叠计算。网页预览单独构建，步骤见 [preview/README.md](preview/README.md)。

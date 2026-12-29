@@ -47,7 +47,7 @@ function Alert({
 function AlertTitle({ className, ...props }: React.ComponentProps<typeof Text>) {
   return (
     <Text
-      className={cn('mb-ui-xs ml-ui-xs min-h-4 pl-ui-xl font-medium leading-none tracking-tight', className)}
+      className={cn('mb-ui-xs ml-ui-xs min-h-ui-lg pl-ui-xl font-medium leading-none tracking-tight', className)}
       {...props}
     />
   );
@@ -59,7 +59,7 @@ function AlertDescription({ className, ...props }: React.ComponentProps<typeof T
     <Text
       className={cn(
         'text-muted-foreground ml-ui-xs pb-ui-sm pl-ui-xl text-ui-secondary leading-relaxed',
-        textClass?.includes('text-action-red') && 'text-action-red/90',
+        textClass?.includes('text-action-red') && 'text-action-red',
         className
       )}
       {...props}

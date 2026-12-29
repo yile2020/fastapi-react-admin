@@ -216,6 +216,7 @@ export function AttachmentRow({ file: f, state, onPress }: {
     <Pressable
       onPress={onPress}
       disabled={busy}
+      accessibilityRole="button"
       testID="notice-attachment-row"
       accessibilityState={{ busy, disabled: busy }}
       className="active:bg-muted min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-md"

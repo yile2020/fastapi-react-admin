@@ -1,3 +1,4 @@
+import * as Checkbox from '@rn-primitives/checkbox'
 import { CheckIcon, ChevronRightIcon, SearchIcon, type LucideIcon } from 'lucide-react-native'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, View } from 'react-native'
@@ -159,6 +160,7 @@ export function ListItem({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
       onLongPress={onLongPress}
       testID={testID}
       className={cn(
@@ -309,18 +311,12 @@ export function CheckRow({
   checked: boolean
   multiple?: boolean
 }) {
-  return (
-    <Pressable
-      accessibilityRole={multiple ? 'checkbox' : 'radio'}
-      accessibilityState={{ disabled, checked }}
-      onPress={onPress}
-      disabled={disabled}
-      testID={testID}
-      className={cn(
-        'min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-sm active:bg-muted',
-        disabled && 'opacity-50',
-      )}
-    >
+  const className = cn(
+    'min-h-ui-row flex-row items-center gap-ui-md px-ui-lg py-ui-sm active:bg-muted',
+    disabled && 'opacity-50',
+  )
+  const content = (
+    <>
       <View className="flex-1 gap-ui-xs">
         <Text className="text-ui-body">{title}</Text>
         {description && <Text className="text-ui-caption text-muted-foreground">{description}</Text>}
@@ -334,6 +330,32 @@ export function CheckRow({
       >
         {checked && <Icon as={CheckIcon} className="size-ui-lg text-primary-foreground" />}
       </View>
+    </>
+  )
+  if (multiple) {
+    return (
+      <Checkbox.Root
+        checked={checked}
+        onCheckedChange={() => onPress?.()}
+        disabled={disabled}
+        testID={testID}
+        className={className}
+      >
+        {content}
+      </Checkbox.Root>
+    )
+  }
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ disabled, checked }}
+      aria-checked={checked}
+      onPress={onPress}
+      disabled={disabled}
+      testID={testID}
+      className={className}
+    >
+      {content}
     </Pressable>
   )
 }
