@@ -253,8 +253,7 @@ def register_app() -> FastAPI:
     # 注册插件钩子
     register_plugin_hooks(app)
 
-    if settings.GRAFANA_METRICS_ENABLE:
-        register_metrics(app)
+    register_metrics(app)
 
     return app
 
@@ -486,10 +485,15 @@ def register_middleware(app: FastAPI) -> None:
     app.add_middleware(AccessMiddleware)
 
     # ContextVar
-    plugins = [OtelTraceIdPlugin()] if settings.GRAFANA_METRICS_ENABLE else [RequestIdPlugin(validate=True)]
+    # prod 过去从 span 取 ID，不校验上游 X-Request-ID。关掉外发也不能让非 UUID 请求变成 400。
+    if settings.GRAFANA_OTLP_ENABLE:
+        request_id = OtelTraceIdPlugin()
+    else:
+        request_id = RequestIdPlugin(force_new_uuid=True)
+        request_id.key = settings.TRACE_ID_REQUEST_HEADER_KEY
     app.add_middleware(
         ContextMiddleware,
-        plugins=plugins,
+        plugins=[request_id],
         default_error_response=MsgSpecJSONResponse(
             content={'code': StandardResponseCode.HTTP_400, 'msg': 'BAD_REQUEST', 'data': None},
             status_code=StandardResponseCode.HTTP_400,
@@ -563,8 +567,17 @@ def register_metrics(app: FastAPI) -> None:
     :param app: FastAPI 应用实例
     :return:
     """
-    metrics_app = make_asgi_app()
-    app.mount(settings.GRAFANA_METRICS_PATH, metrics_app)
+    if settings.GRAFANA_METRICS_ENABLE:
+        app.mount(settings.GRAFANA_METRICS_PATH, make_asgi_app())
 
-    init_otel(app)
-    init_plugin_otel_hooks(app)
+    if settings.GRAFANA_OTLP_ENABLE:
+        init_otel(app)
+        init_plugin_otel_hooks(app)
+        log.info('OTLP 日志、链路和指标外发已启用，接收端由 GRAFANA_OTLP_GRPC_ENDPOINT 指定。')
+    elif settings.ENVIRONMENT == 'prod' and settings.GRAFANA_OTLP_ENABLE is None:
+        log.warning(
+            'OTLP 默认不外发。沿用旧版 fba_alloy:4317 的部署请设 GRAFANA_OTLP_ENABLE=true，'
+            '自定义接收端请设 GRAFANA_OTLP_GRPC_ENDPOINT。无需外发请设 GRAFANA_OTLP_ENABLE=false。'
+        )
+    elif settings.ENVIRONMENT == 'prod' and not settings.GRAFANA_METRICS_ENABLE:
+        log.info('GRAFANA_METRICS_ENABLE=false 已关闭 /metrics 和 OTLP。仅开启外发请设 GRAFANA_OTLP_ENABLE=true。')

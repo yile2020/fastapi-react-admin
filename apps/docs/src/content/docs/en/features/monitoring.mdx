@@ -136,6 +136,9 @@ All in `.env`; restart the backend after changing:
 
 | Key | Default | Notes |
 |---|---|---|
+| `GRAFANA_METRICS_ENABLE` | On in production, off in development | Mounts `/metrics` for Prometheus scraping. An explicit value also controls export when the new switch is unset. |
+| `GRAFANA_OTLP_ENABLE` | Unset | Enables or disables API log, trace and metric export. Production defaults to off unless the stack includes Alloy or an endpoint was supplied. See [upgrade notes](/en/reference/upgrade/#otlp-export). |
+| `GRAFANA_OTLP_GRPC_ENDPOINT` | `fba_alloy:4317` | OTLP/gRPC endpoint reachable from the API network |
 | `HEARTBEAT_MAX_AGE_SECONDS` | `180` | How old a heartbeat may get before it counts as unhealthy; three cycles by default, so missing one or two ticks (a restart, a deploy) does not alert |
 | `SCHEDULER_HEARTBEAT_REDIS_KEY` · `WORKER_HEARTBEAT_REDIS_KEY` | `fba:health:scheduler_heartbeat` · `fba:health:worker_heartbeat` | Redis keys the heartbeats are written to |
 

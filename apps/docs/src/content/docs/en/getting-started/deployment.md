@@ -121,6 +121,17 @@ When upgrading from v1.1.3 or earlier, start the extra `worker-long` container (
 Don't monitor `/healthz`. It is nginx answering `200` by itself and stays green with the API and database down. For the same reason, probing a path that doesn't exist through the domain returns `200` and `index.html` (the frontend's history fallback) — check the body, not just the status.
 :::
 
+### Central collection
+
+Standard production Compose omits Alloy and leaves export off by default. To collect logs, traces and metrics, add these lines to `.env.server`, substitute an OTLP/gRPC address the API can reach and restart the API. The full-stack example with Alloy uses `fba_alloy:4317`.
+
+```dotenv
+GRAFANA_OTLP_ENABLE=true
+GRAFANA_OTLP_GRPC_ENDPOINT=collector:4317
+```
+
+Set `GRAFANA_OTLP_ENABLE=false` to keep only local logs and metrics. Health checks do not test the collector. Review [legacy settings](/en/reference/upgrade/#otlp-export) before upgrading.
+
 ## Building your own images
 
 Yes, when the server can't reach GHCR — it needs the full repository on that machine:

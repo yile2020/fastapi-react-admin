@@ -8,6 +8,12 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from backend.common.model import MappedBase
+from backend.core import path_conf
+from backend.core.conf import settings
+from backend.core.path_conf import BASE_PATH
+from backend.database.db import get_database_url, register_mssql_datetimeoffset, register_mysql_session_time_zone
+
 # 🔴 **必须 import 应用入口，否则 autogenerate 会生成一份「删掉所有表」的迁移。**
 #
 # `MappedBase.metadata` 只有在模型模块被 import 之后才有内容，而这个文件原来只
@@ -20,12 +26,14 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 # 和 `create_all()` 看到的表**完全一致**（这一点有测试对账：
 # `test_model_matches_migrations`）。
 #
-import backend.main  # ruff: ignore[unused-import]
-
-from backend.common.model import MappedBase
-from backend.core import path_conf
-from backend.core.path_conf import BASE_PATH
-from backend.database.db import get_database_url, register_mssql_datetimeoffset, register_mysql_session_time_zone
+# 迁移只借入口加载模型，不需要启动导出线程。接收端离线时 SDK 退出前会等重试（#580）。
+# command.stamp 也可能在 CLI 进程内调用，导入后恢复调用方的设置。
+_export_enabled = settings.GRAFANA_OTLP_ENABLE
+try:
+    settings.GRAFANA_OTLP_ENABLE = False
+    import backend.main  # ruff: ignore[unused-import]
+finally:
+    settings.GRAFANA_OTLP_ENABLE = _export_enabled
 
 if not os.path.exists(path_conf.ALEMBIC_VERSION_DIR):
     os.makedirs(path_conf.ALEMBIC_VERSION_DIR)

@@ -134,7 +134,7 @@ fba add --path ./my_plugin.zip --no-sql # 不建表、不跑初始化 SQL
 
 | 文件 | 注册什么 | 内置的用例 |
 |---|---|---|
-| `hooks.py` | `setup(app)`、`lifespan`、`otel(app)` 三个钩子 | `mcp` |
+| `hooks.py` | `setup(app)`、`lifespan`、`otel(app)` 三个钩子，仅开启 OTLP 外发时调用 `otel(app)` | `mcp` |
 | `notification_kinds.py` | 通知类型（能走哪些渠道、默认策略），见[消息与通知](/features/notifications/) | `notice`、`open`、`workflow` |
 | `data_change.py` | 数据变更记录的登记，见[日志与审计](/features/audit-logs/#接入自己的表) | `config`、`oauth2` |
 | `dataio.py` | 导入导出资源，见[导入导出](/features/import-export/#列表页接入) | `dict`、`notice` |

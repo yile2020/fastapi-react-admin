@@ -30,6 +30,20 @@ sidebar:
 
 迁移链的承诺实测过：2026-10-31 在 MySQL 8.4 上，用 v0.0.1 建的库一路升到当时的最新版，和模型比对结构差异为 0。
 
+## OTLP 外发
+
+**升级前检查 API 挂载的 `.env.server`。** 普通生产默认只保留本地日志、请求 ID 和 `/metrics`。新版全栈示例随附 Alloy，生产环境只配置过非空 `GRAFANA_OTLP_GRPC_ENDPOINT` 的部署也会继续外发。开发环境只填地址不会开启外发。
+
+| 原有配置 | 升级操作 |
+|---|---|
+| 自建接收端叫 `fba_alloy`，过去靠默认地址收数据 | 加 `GRAFANA_OTLP_ENABLE=true`，否则 API 启动会提示默认关闭 |
+| 维护自己的全栈 Compose 副本 | 同样显式开启，或同步新版 `fba_server` 的 `GRAFANA_ALLOY_DEPLOYED=true` |
+| `GRAFANA_METRICS_ENABLE=false` | 旧版生产会忽略它。现在它会关掉两项，仍要采集请设 `GRAFANA_OTLP_ENABLE=true`，还要抓取指标就删掉旧行 |
+| `GRAFANA_METRICS_ENABLE=` 留空 | 按未设置处理，可删掉空行 |
+| `GRAFANA_METRICS_ENABLE=true`，只抓指标 | 旧开关仍会同时开启外发，另加 `GRAFANA_OTLP_ENABLE=false` |
+
+改完重启 API。新开关优先于旧开关和接收端地址。关闭外发时，API 忽略传入的 `X-Request-ID`，生成 32 位 ID 并通过同名响应头返回，不再沿用上游 `traceparent`。开启时按链路 ID 关联日志，在接收端核对一次新请求和下一批指标。详见[监控配置](/features/monitoring/#配置项)。
+
 ## 镜像部署升级
 
 ```bash
