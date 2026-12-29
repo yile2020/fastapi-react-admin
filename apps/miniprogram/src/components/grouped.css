@@ -86,7 +86,7 @@
 .row-active {
   background: var(--muted);
 }
-.row-disabled > * {
+.row-disabled {
   opacity: 0.45;
 }
 .row-danger {

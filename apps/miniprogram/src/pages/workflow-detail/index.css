@@ -41,7 +41,8 @@
 .wf-more text {
   margin-left: 12px;
 }
-.wf-bar > * + .btn {
+.wf-bar > .wf-more + .btn,
+.wf-bar > .btn + .btn {
   margin-left: 16px;
 }
 .sheet-field {
