@@ -103,6 +103,8 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
     'expo-document-picker': { getDocumentAsync: () => choose.promise },
     'expo-image-picker': {}, 'lucide-react-native': {}, 'react-native': {},
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
+    '@/styles/mobile-tokens': load('../src/styles/mobile-tokens.ts'),
+    '@/components/ui/sheet': {}, '@/components/ui/grouped': {},
     '@/components/ui/button': {}, '@/components/ui/icon': {}, '@/components/ui/input': {}, '@/components/ui/text': {},
     '@/components/ui/toast': { toast: { error: message => messages.push(message) } },
     '@/components/workflow': {}, '@/lib/workflow-upload': { uploadGate }, '@/lib/attachments': {},
