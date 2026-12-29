@@ -46,7 +46,7 @@ function boot({ api, storage }) {
     request(o) {
       const res = send(o.method, o.url, o.header, o.data)
       const data = o.responseType === 'arraybuffer' ? (res.bytes ?? Buffer.from(res.text)) : res.text
-      const reply = () => later(o, { statusCode: res.status, header: {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
+      const reply = () => later(o, { statusCode: res.status, header: res.header ?? {}, cookies: res.cookies, data: data.buffer ? new Uint8Array(data).buffer : data })
       if (res.gate) res.gate.then(reply)
       else reply()
       return task()
@@ -214,15 +214,16 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await mp.tap('login')
   await mp.at('index')
   await mp.see('停机通知')
-  assert.deepEqual(storage.get('auth.cookies'), { fba_refresh_token: 'sid.secret1' })
+  const initial = checkRefresh(api, storage)
 
   // 续期：token 过期 → 401 → 带 cookie 刷新 → 重放，公告照常打开
   api.expireToken()
   await mp.tap(`notice-${api.ids.notice}`)
   await mp.at('notice')
   await mp.see('今晚 |停机')
-  assert.ok(api.calls.some((c) => c.route === 'POST /api/v1/auth/refresh' && c.cookie))
-  assert.notEqual(storage.get('auth.cookies').fba_refresh_token, 'sid.secret1', '轮换后的 refresh token 要存下来')
+  checkSent(api, initial)
+  const rotated = checkRefresh(api, storage)
+  assert.ok(rotated !== initial, '轮换后的 refresh token 要存下来')
 
   // 必须确认的公告：打开不算读过，点了「我已阅读」才算
   await until('确认按钮', () => mp.has('notice-ack'))
@@ -269,18 +270,23 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await until('头像存成绝对地址', () => /^https?:\/\/.+\/uploads\/a\.png$/.test(api.user().avatar ?? ''))
 
   // refresh token 只该出现在 /api/v1/auth/ 下
-  assert.deepEqual(api.calls.filter((c) => c.cookie && !c.route.includes('/api/v1/auth/')), [])
+  assert.ok(api.calls.every((c) => !c.cookie || c.route.split(' ')[1].startsWith('/api/v1/auth/')))
 
   // 冷启动：内存没了，靠存下来的 cookie 恢复
   mp = boot({ api, storage })
   await mp.see('停机通知')
+  checkSent(api, rotated)
+  const restored = checkRefresh(api, storage)
+  assert.ok(restored !== rotated, '冷启动续期也要轮换')
 
   mp.go('/pages/me/index')
   await mp.tap('logout')
   await mp.at('login')
+  assert.ok(api.calls.findLast((c) => c.route === 'POST /api/v1/auth/logout')?.cookie === `fba_refresh_token=${restored}`)
   assert.equal(storage.has('auth.cookies'), false, '登出要删掉本地的 refresh token')
   mp = boot({ api, storage })
   await mp.at('login')
+  assert.ok(api.calls.findLast((c) => c.route === 'POST /api/v1/auth/refresh')?.cookie === '')
 })
 
 test('小程序：二次验证 · 登录后回到原来要去的页面', async () => {
@@ -304,15 +310,112 @@ test('小程序：二次验证 · 登录后回到原来要去的页面', async (
   await mp.see('停机通知')
 })
 
-test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 提交', async () => {
-  const api = createFakeApi()
-  const mp = boot({ api, storage: new Map() })
+async function login(mp, username = 'admin') {
   await mp.at('login')
   await until('登录表单', () => mp.has('login'))
-  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('username', 'input', { value: username })
   mp.fire('password', 'input', { value: 'right' })
   await mp.tap('login')
   await mp.at('index')
+  // 路由切换时首页请求还没发完。等它加载完再模拟冷启动，避免两个实例同时续期。
+  await mp.see('停机通知')
+}
+
+// 断言只比较布尔结果，失败时不打印凭证和请求头。
+function checkRefresh(api, storage) {
+  const jar = storage.get('auth.cookies')
+  assert.ok(Array.isArray(jar) && jar.length === 1, '只应保留一条续期凭证')
+  const [cookie] = jar
+  assert.equal(cookie.path, '/api/v1/auth')
+  assert.equal(cookie.name, 'fba_refresh_token')
+  assert.ok(cookie.value && cookie.value === api.refreshValue(), '要存下刚下发的凭证')
+  assert.ok(cookie.expiresAt > Date.now(), '要保留有效期，不能在 Expires 中间拆开')
+  return cookie.value
+}
+
+function checkSent(api, value) {
+  const last = api.calls.findLast((c) => c.route === 'POST /api/v1/auth/refresh')
+  assert.ok(last?.cookie === `fba_refresh_token=${value}`, '续期只应带上一次下发的凭证')
+}
+
+for (const [format, response] of [
+  ['res.cookies 逆序', (cookies) => ({ cookies: cookies.toReversed() })],
+  ['响应头数组', (cookies) => ({ header: { 'Set-Cookie': cookies } })],
+  ['合并响应头含 Expires 逗号', (cookies) => ({ header: { 'set-cookie': cookies.join(', ') } })],
+]) {
+  test(`小程序：双路径续期 · ${format}`, async () => {
+    const api = createFakeApi()
+    const storage = new Map()
+    const handle = api.handle
+    api.handle = (req) => {
+      const res = handle(req)
+      if (!res.cookies.length) return res
+      const { cookies, ...rest } = res
+      return { ...rest, ...response(cookies) }
+    }
+    const mp = boot({ api, storage })
+    await mp.at('login')
+    // 即使只解析了第一条也能登录。预留根路径旧项，确认第二条确实被执行。
+    storage.set('auth.cookies', [{ name: 'fba_refresh_token', path: '/', value: crypto.randomUUID() }])
+    await login(mp)
+    const value = checkRefresh(api, storage)
+    await boot({ api, storage }).see('停机通知')
+    checkSent(api, value)
+    assert.ok(checkRefresh(api, storage) !== value)
+  })
+}
+
+test('小程序：旧格式存储可续期，换账号只保留新凭证', async () => {
+  const api = createFakeApi()
+  const storage = new Map()
+  await login(boot({ api, storage }))
+  const first = checkRefresh(api, storage)
+  const firstId = api.user().id
+  storage.set('auth.cookies', { fba_refresh_token: first })
+  await boot({ api, storage }).see('停机通知')
+  checkSent(api, first)
+  const previous = checkRefresh(api, storage)
+  // 服务端会话失效，本机仍留着上个账号的凭证。
+  api.expireSession()
+  await login(boot({ api, storage }), 'second')
+  assert.equal(api.user().username, 'second')
+  assert.notEqual(api.user().id, firstId)
+  const next = checkRefresh(api, storage)
+  assert.ok(next !== previous)
+  await boot({ api, storage }).see('停机通知')
+  checkSent(api, next)
+})
+
+test('小程序：缺省 Path、同名分路径删除和路径边界', async () => {
+  const api = createFakeApi()
+  const storage = new Map()
+  const handle = api.handle
+  api.handle = (req) => {
+    const res = handle(req)
+    if (req.path === '/api/v1/auth/login') {
+      const [current, clearRoot] = res.cookies
+      const pair = current.split(';')[0]
+      res.cookies = [
+        `${pair}; Path=/`, current.replace('; Path=/api/v1/auth', ''), clearRoot,
+        `${pair}; Path=/api/v1/auth/ref`,
+        `${pair}; Path=/api/v1/auth/refresh; Max-Age=0`,
+        `${pair}; Path=/api/v1/auth/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`,
+      ]
+    }
+    return res
+  }
+  await login(boot({ api, storage }))
+  const jar = storage.get('auth.cookies')
+  assert.deepEqual(jar.map((c) => c.path).sort(), ['/api/v1/auth', '/api/v1/auth/ref'])
+  const value = api.refreshValue()
+  await boot({ api, storage }).see('停机通知')
+  checkSent(api, value)
+})
+
+test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 提交', async () => {
+  const api = createFakeApi()
+  const mp = boot({ api, storage: new Map() })
+  await login(mp)
 
   mp.go('/pages/workflow-start/index')
   await mp.tap('start-leave')

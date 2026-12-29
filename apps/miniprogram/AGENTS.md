@@ -47,6 +47,8 @@ Taro 只支持 React 18（上游 NervJS/taro#16996 没有进展）。根目录 `
 Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts`（`Taro.request`、`Taro.uploadFile`）。页面里不写 `if (weapp)`。
 
 - **会话续期**：小程序没有 cookie jar，`cookie-jar.ts` 自己存 `Set-Cookie`、只带给 `/api/v1/auth/` 下的接口。后端不用改
+  - 🔴 登录和续期同时下发认证路径的新凭证、删除根路径的同名旧凭证。按名称和路径一起更新，别调后端顺序（桌面端取第一条）。
+    实测（#591），模拟服务补上第二条后，只按名称存的版本登录成功却读到 `auth.cookies` 为 `undefined`。
 - **access token 只放内存**，冷启动靠 refresh cookie 恢复，和 web 一样
 - **`wx.request` 不支持 PATCH**，`http.weapp.ts` 会直接拒绝。后端目前一个 PATCH 接口都没有
 - 🔴 **登录报的端是 `web`，不要改成 `mobile`**：`SESSION_MOBILE_MAX` 默认 1，登小程序会把手机 App 踢下线。等后端加了 `miniprogram` 端再换
