@@ -1,4 +1,4 @@
-import { TextClassContext } from '@/components/ui/text'
+import { Text, TextClassContext } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
 import * as TabsPrimitive from '@rn-primitives/tabs'
 import { Platform } from 'react-native'
@@ -53,7 +53,6 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
 
 export { Tabs, TabsContent, TabsList, TabsTrigger }
 
-import { Text } from './text'
 
 export function Segmented<T extends string>({
   options,
@@ -84,7 +83,7 @@ export function Segmented<T extends string>({
           >
             {option.icon}
             <Text className="shrink text-center text-ui-secondary" numberOfLines={2}>
-              {option.count === undefined ? option.label : `${option.label} ${option.count}`}
+              {option.count === undefined ? option.label : `${option.label} ${option.count > 99 ? '99+' : option.count}`}
             </Text>
           </TabsTrigger>
         ))}
