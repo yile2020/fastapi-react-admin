@@ -1,8 +1,9 @@
-import { ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
+import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
+import { useState, useRef, useLayoutEffect } from 'react'
 import * as React from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,6 +28,7 @@ import {
   useInstance,
   useMarkRead,
   type ActBody,
+  type ActionContext,
   type Action,
   type Capability,
   type FormData,
@@ -121,19 +123,22 @@ export default function WorkflowDetailScreen() {
     }
   }
 
-  const failure = q.error ? (
+  const [denied, deny] = useState<ApiError | null>(null)
+  const problem = denied ?? q.error
+  const refresh = async () => (await q.refetch({ throwOnError: true })).data!
+  const failure = problem ? (
     <View className="bg-background flex-1 p-4">
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('审批单打不开')}</AlertTitle>
-        <AlertDescription>{q.error.message}</AlertDescription>
-        <Button variant="outline" size="sm" onPress={() => void q.refetch()} className="mt-2 self-start">
+        <AlertDescription>{problem.message}</AlertDescription>
+        <Button variant="outline" size="sm" onPress={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} className="mt-2 self-start">
           <Text>{t('重试')}</Text>
         </Button>
       </Alert>
     </View>
   ) : null
 
-  if (!d && failure) return failure
+  if (denied || deniedDetail(q.error) || (!d && failure)) return failure
   if (!d) {
     return (
       <View className="bg-background flex-1 gap-3 p-4">
@@ -151,6 +156,7 @@ export default function WorkflowDetailScreen() {
     <Detail
       key={`${me}:${d.instance.id}`}
       d={d}
+      context={{ me, refresh, deny }}
       me={me}
       verified={q.isEnabled && q.fetchStatus === 'idle'}
       failure={failure}
@@ -161,6 +167,7 @@ export default function WorkflowDetailScreen() {
 }
 
 function Detail({
+  context,
   failure,
   verified,
   d,
@@ -168,6 +175,7 @@ function Detail({
   refreshing,
   onRefresh,
 }: {
+  context: ActionContext
   failure: React.ReactElement | null
   verified: boolean
   d: InstanceDetail
@@ -181,7 +189,7 @@ function Detail({
   const [sheet, setSheet] = React.useState<Action | 'more' | null>(null)
 
   const custom = !!d.business_actions?.length
-  const caps = d.capabilities.filter(c => Object.hasOwn(ACTION_TEXT, c.action))
+  const caps = d.capabilities.filter(c => Object.prototype.hasOwnProperty.call(ACTION_TEXT, c.action) && !(custom && PRIMARY.includes(c.action)))
   const resubmit = isResubmit(d)
   const editable = React.useMemo(
     () => new Set(Object.entries(d.field_perms).filter(([, p]) => p === 'editable').map(([k]) => k)),
@@ -191,26 +199,114 @@ function Detail({
   const uploads = useUploads()
   const [patch, setPatch] = React.useState<FormData>({})
   const merged = React.useMemo(() => ({ ...d.form_data, ...patch }), [d.form_data, patch])
-  // 服务端现在的值。走 ref：附件传完的回调是开始上传那一刻的闭包
-  const serverForm = React.useRef(d.form_data)
-  React.useLayoutEffect(() => {
-    serverForm.current = d.form_data
-  })
   // 被退回后重新提交：「发起人自选」节点的人（预填上次选的）
   const initialPicks = () => Object.fromEntries((d.select_nodes ?? []).map((n) => [n.id, n.selected]))
   const [picks, setPicks] = React.useState<Record<string, string[]>>(initialPicks)
-  // 我的待办变了（别人办了 / 我刚提交 / 又轮到我）：上一份待办里填了一半的内容作废，重新开始。
-  // 只清填写状态，**不动打开着的面板** —— 409 之后它要留着把原因说出来（见上面 `key` 那条）
-  const [taskOf, setTaskOf] = React.useState(d.my_task_id)
-  if (taskOf !== d.my_task_id) {
-    setTaskOf(d.my_task_id)
-    setPatch({})
-    setPicks(initialPicks())
-  }
   const [picking, setPicking] = React.useState<{ id: string; name: string } | null>(null)
   const pickedUsers = useDirectoryUsersByIds(Object.values(picks).flat())
-  // 确认失败只显示错误；保留同一账号、同一任务尚未提交的编辑，供重试后继续。
-  if (failure) return failure
+  const scroll = useRef<ScrollView>(null)
+  const formTop = useRef(0)
+  const positions = useRef<Record<string, number>>({})
+  const act = useAct(d, context)
+  const alive = useRef(false)
+  useLayoutEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+  const lock = useRef(false)
+  const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
+  const [opinions, setOpinions] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const buttons = d.my_task_id ? d.business_actions ?? [] : []
+  const group = splitActions(buttons)
+  const unsupported = buttons.some(b => !isKnownAction(b)) ||
+    (!!d.my_task_id && !custom && !d.capabilities.some(c => c.action === 'approve'))
+  const editableHere = !!d.my_task_id && (custom ? buttons.some(isKnownAction) : !unsupported)
+  const button = selection && !selection.expired && selection.task === d.my_task_id
+    ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
+  const opinion = button ? opinions[button.id] ?? '' : ''
+  const [taskOf, setTaskOf] = useState(d.my_task_id)
+  const [previous, setPrevious] = useState(buttons)
+  const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
+  if (taskOf !== d.my_task_id || lost || (selection && !button && !selection.expired)) {
+    setTaskOf(d.my_task_id)
+    setPrevious(buttons)
+    setPatch({})
+    setErrors({})
+    setOpinions({})
+    setPicks(initialPicks())
+    if (selection) select({ ...selection, expired: true })
+    setPicking(null)
+  } else if (buttons.length !== previous.length) setPrevious(buttons)
+
+  // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
+  const latest = useRef(d)
+  useLayoutEffect(() => { latest.current = d })
+  function change(v: FormData, id: string) {
+    const now = latest.current
+    if (!alive.current || now.my_task_id !== d.my_task_id || now.field_perms[id] !== 'editable' ||
+      buttons.some(old => !now.business_actions?.some(b => b.id === old.id && isKnownAction(b)))) return
+    setPatch(p => editPatch(p, id, v[id], now.form_data))
+    setErrors(old => {
+      const next = { ...old }
+      delete next[id]
+      return next
+    })
+  }
+
+  function report(fields: Record<string, string>) {
+    select(null)
+    setSheet(null)
+    setErrors(fields)
+    const first = d.form_schema.fields.find(f => fields[f.id])
+    if (first) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, (positions.current[first.id] ?? 0) + formTop.current - 12) }))
+  }
+
+  function choose(b: BusinessAction) {
+    if (!verified || !d.my_task_id || !isKnownAction(b) || (b.validate && uploads.uploading > 0)) return
+    setSheet(null)
+    if (b.validate) {
+      const form = activePatch(d, patch)
+      const missing = missingRequired(d.form_schema, { ...d.form_data, ...form }, editable)
+      if (Object.keys(missing).length) {
+        report(Object.fromEntries(Object.entries(missing).map(([id, f]) => [id, t('请填写「{{f}}」', { f })])))
+        return
+      }
+    }
+    setMessage('')
+    select({ id: b.id, task: d.my_task_id })
+  }
+
+  const ready = verified && !!button && !(button.validate && uploads.uploading > 0) &&
+    (button.opinion !== 'required' || !!opinion.trim())
+  async function submitBusiness() {
+    if (!selection || !ready || lock.current) return
+    const result = businessRequest(d, selection.task, selection.id, opinion, patch)
+    if (!result.ok) {
+      if (result.reason === 'missing') return report(result.missing)
+      return setMessage(result.reason === 'gone' ? t('操作不可用') : t('请填写意见'))
+    }
+    lock.current = true
+    setMessage('')
+    try {
+      await act.mutateAsync(result.body)
+      if (!alive.current) return
+      select(null)
+      toast.success(t('操作成功'))
+      if (router.canGoBack()) router.back()
+    } catch (error) {
+      if (!alive.current) return
+      const fields = fieldErrors(error)
+      if (fields) return report(fields)
+      setMessage(uncertain(error) ? t('未收到办理结果，可重试。') : error instanceof Error ? error.message : t('操作不可用'))
+    } finally {
+      lock.current = false
+    }
+  }
+  const reason = !button && selection ? (message && !uncertain(act.error) ? message : t('任务已变化，请重新查看。')) : message
+  const danger = button && (button.style === 'danger' || button.target === 'cancel' || button.target === 'reject')
+
   const nameOf = (id: string) => pickedUsers.data?.find((u) => u.id === id)?.nickname ?? '…'
   const primary = PRIMARY.flatMap((a) => caps.filter((c) => c.action === a))
   const more = caps.filter((c) => !PRIMARY.includes(c.action))
@@ -220,17 +316,18 @@ function Detail({
     : undefined
   const canRestart =
     !!me && d.instance.initiator_id === me && (d.instance.status === 'rejected' || d.instance.status === 'withdrawn')
-  const showBar = caps.length > 0 || canRestart
+  const showBar = caps.length > 0 || canRestart || !!group.primary
 
   return (
     <View className="bg-background flex-1">
-      <ScrollView
+      {failure ?? <>
+      <ScrollView ref={scroll}
         contentContainerClassName="pb-6"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
       >
         <Summary d={d} />
         {d.business_status ? <Notice text={t('业务状态') + ' · ' + d.business_status} /> : null}
-        {custom ? <Notice text={t('此任务包含业务按钮，请使用新版 Web 办理。')} /> : null}
+        {unsupported ? <Notice text={t('请更新客户端或在网页端办理。')} /> : null}
 
         {resubmit ? (
           <View className="mx-4 mt-3 gap-1 rounded-2xl bg-amber-500/15 px-4 py-3" testID="wf-sent-back">
@@ -247,17 +344,18 @@ function Detail({
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : !custom && editable.size > 0 ? (
+        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : editableHere && editable.size > 0 ? (
+          <View onLayout={e => { formTop.current = e.nativeEvent.layout.y }}>
           <WorkflowForm {...uploads}
             schema={d.form_schema}
             value={merged}
             perms={d.field_perms}
             files={d.files}
-            // 🔴 只记真改过的字段（#403，同 web）：把可填的全带上，会签时会把别人刚改的值静默盖回去
-            onChange={(v, id) => {
-              if (editable.has(id)) setPatch((p) => editPatch(p, id, v[id], serverForm.current))
-            }}
+            onChange={change}
+            errors={errors}
+            onPosition={(id, y) => { positions.current[id] = y }}
           />
+          </View>
         ) : (
           <FormFields
             RecordField={RecordField}
@@ -303,7 +401,7 @@ function Detail({
           style={{ paddingBottom: Math.max(insets.bottom, 12) }}
           testID="wf-action-bar"
         >
-          {more.length > 0 ? (
+          {more.length > 0 || group.more.length > 0 ? (
             <Button
               variant="outline"
               className="h-12 rounded-xl px-4"
@@ -314,11 +412,19 @@ function Detail({
               <Icon as={EllipsisIcon} className="size-5" />
             </Button>
           ) : null}
+          {group.primary && (
+            <Button className="h-14 flex-1 rounded-xl" testID={`wf-custom-${group.primary.id}`}
+              variant={group.primary.style === 'danger' ? 'destructive' : 'default'}
+              disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploads.uploading > 0)}
+              onPress={() => choose(group.primary)}>
+              <Text numberOfLines={2} className="text-center font-semibold">{group.primary.name}</Text>
+            </Button>
+          )}
           {primary.map((c) => (
             <Button
               key={c.action}
               variant={c.action === 'approve' ? 'default' : 'outline'}
-              disabled={!c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
+              disabled={!verified || !c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
               className="h-12 flex-1 rounded-xl"
               onPress={() => setSheet(c.action)}
               testID={`wf-action-${c.action}`}
@@ -345,7 +451,36 @@ function Detail({
         </View>
       ) : null}
 
+      </>}
+      {selection && (
+        <Overlay open onClose={() => select(null)} busy={act.isPending} variant="bottom" testID="wf-business-sheet">
+          <ScrollView style={{ maxHeight: 440 }} keyboardShouldPersistTaps="handled" contentContainerClassName="gap-3 pb-2">
+            {button && <>
+              <Text className="text-lg font-semibold">{button.name}</Text>
+              <Text className="text-muted-foreground">
+                {t(BUSINESS_TARGET_TEXT[button.target])}{button.businessStatus ? ' · ' + button.businessStatus : ''}
+              </Text>
+              {!button.validate && Object.keys(patch).length > 0 && <Text>{t('不会提交本次表单修改')}</Text>}
+              {button.opinion !== 'none' && <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
+                <Input multiline maxLength={512} testID="wf-action-opinion" value={opinion}
+                  className="bg-background h-auto min-h-[88px] rounded-xl px-4 py-3"
+                  onChangeText={v => setOpinions(old => ({ ...old, [button.id]: v }))} />
+              </Field>}
+            </>}
+            {!!reason && <Text className="text-destructive" testID="wf-action-error">{reason}</Text>}
+            {button && <Button variant={danger ? 'destructive' : 'default'} testID="wf-action-submit"
+              disabled={!ready || act.isPending} onPress={() => void submitBusiness()}>
+              {act.isPending && <ActivityIndicator size="small" color="#fff" />}
+              <Text>{t('确认')}</Text>
+            </Button>}
+          </ScrollView>
+        </Overlay>
+      )}
       <MoreSheet
+        buttons={group.more}
+        choose={choose}
+        uploading={uploads.uploading > 0}
+        verified={verified}
         open={sheet === 'more'}
         caps={more}
         onClose={() => setSheet(null)}
@@ -354,6 +489,7 @@ function Detail({
       {sheet && sheet !== 'more' ? (
         <ActionSheet
           key={sheet}
+          act={act} verified={verified} alive={alive} report={report}
           action={sheet}
           uploading={uploads.uploading > 0}
           detail={d}
@@ -437,12 +573,17 @@ function Notice({ text }: { text: string }) {
 
 /** 「更多」：除同意 / 驳回以外的动作。服务端说不能做的画成灰的并写原因 */
 function MoreSheet({
+  buttons, choose, uploading, verified,
   open,
   caps,
   onClose,
   onPick,
 }: {
   open: boolean
+  buttons: BusinessAction[]
+  choose: (button: BusinessAction) => void
+  uploading: boolean
+  verified: boolean
   caps: Capability[]
   onClose: () => void
   onPick: (a: Action) => void
@@ -451,11 +592,20 @@ function MoreSheet({
   return (
     <Overlay open={open} onClose={onClose} variant="bottom" testID="wf-more">
       <Text className="pb-2 text-base font-semibold">{t('更多操作')}</Text>
-      <View className="bg-background overflow-hidden rounded-2xl">
+      <ScrollView className="bg-background rounded-2xl" style={{ maxHeight: 440 }}>
+        {buttons.map(b => {
+          const disabled = !verified || !isKnownAction(b) || (b.validate && uploading)
+          return (
+            <Pressable key={b.id} disabled={disabled} onPress={() => choose(b)} testID={`wf-custom-${b.id}`}
+              className="border-border border-b px-4 py-3.5">
+              <Text className={disabled ? 'text-muted-foreground' : b.style === 'danger' ? 'text-destructive' : ''}>{b.name}</Text>
+            </Pressable>
+          )
+        })}
         {caps.map((c, i) => (
           <Pressable
             key={c.action}
-            disabled={!c.enabled}
+            disabled={!verified || !c.enabled}
             onPress={() => onPick(c.action)}
             testID={`wf-more-${c.action}`}
             className={`active:bg-muted flex-row items-center gap-3 px-4 py-3.5 ${i > 0 ? 'border-border border-t' : ''}`}
@@ -469,13 +619,17 @@ function MoreSheet({
             {c.enabled ? <Icon as={ChevronRightIcon} className="text-muted-foreground size-4" /> : null}
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
     </Overlay>
   )
 }
 
 /** 一个动作的面板：按 `NEED` 收意见 / 选人 / 选退回节点 / 选加签位置，然后提交 */
 function ActionSheet({
+  act,
+  verified,
+  alive,
+  report,
   uploading,
   action,
   detail: d,
@@ -486,6 +640,10 @@ function ActionSheet({
   onClose,
   onDone,
 }: {
+  act: ReturnType<typeof useAct>
+  verified: boolean
+  alive: { current: boolean }
+  report: (fields: Record<string, string>) => void
   action: Action
   uploading: boolean
   detail: InstanceDetail
@@ -497,7 +655,8 @@ function ActionSheet({
   onDone: (a: Action) => void
 }) {
   const { t } = useTranslation()
-  const act = useAct(d.instance.id)
+  const [original] = useState(d.my_task_id)
+  const lock = useRef(false)
   const need = NEED[action]
   const pendingTasks = d.tasks.filter((x) => x.status === 'pending')
 
@@ -511,7 +670,9 @@ function ActionSheet({
   const [signMode, setSignMode] = React.useState<'before' | 'after'>('before')
   const [error, setError] = React.useState<string | null>(null)
 
+  const stale = original !== d.my_task_id || !d.capabilities.some(c => c.action === action && c.enabled)
   const ok =
+    verified && !stale && canRunAction(d, action, node) &&
     !(uploading && (action === 'approve' || (action === 'add_sign' && signMode === 'after'))) &&
     (need.opinion !== 'required' || opinion.trim().length > 0) &&
     (!need.users || users.length > 0) &&
@@ -525,7 +686,7 @@ function ActionSheet({
       : []
 
   async function submit() {
-    if (!ok || act.isPending) return
+    if (!ok || lock.current || act.isPending) return
     setError(null)
     const body: ActBody = { action, opinion: opinion.trim() || undefined }
     if (need.users) body.target_user_ids = users.map((u) => u.id)
@@ -555,14 +716,26 @@ function ActionSheet({
       }
     }
     try {
+      lock.current = true
       await act.mutateAsync(body)
+      if (!alive.current) return
       toast.success(resubmit && action === 'approve' ? t('已重新提交') : t(DONE_TEXT[action]))
       onDone(action)
     } catch (e) {
       // 409「已被他人处理」之类：留在面板里显示原因，详情已经在 `onSettled` 里重取了
+      const fields = fieldErrors(e)
+      if (fields) return report(fields)
       setError(e instanceof ApiError || e instanceof Error ? e.message : t('操作失败，请稍后重试'))
+    } finally {
+      lock.current = false
     }
   }
+
+  if (stale) return (
+    <Overlay open onClose={onClose} variant="bottom">
+      <Text className="text-destructive">{error || t('任务已变化，请重新查看。')}</Text>
+    </Overlay>
+  )
 
   const opinionLabel =
     action === 'transfer' || action === 'reassign' || action === 'add_sign'

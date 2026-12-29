@@ -69,6 +69,7 @@ export function WorkflowForm({
   onChange,
   perms,
   errors,
+  onPosition,
   files,
   ...uploads
 }: UploadProps & {
@@ -78,6 +79,7 @@ export function WorkflowForm({
   onChange: (v: FormData, id: string) => void
   perms?: Record<string, FieldPerm | string>
   errors?: Record<string, string>
+  onPosition?: (id: string, y: number) => void
   /** 已有附件的文件名（详情接口带的）。新上传的由附件控件自己记着 */
   files?: Record<string, { name: string }>
 }) {
@@ -112,7 +114,7 @@ export function WorkflowForm({
         const editable = canEdit(f)
         const error = errors?.[f.id] ?? (editable && formValueProblem(f, value[f.id], t))
         return (
-          <View key={f.id} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
+          <View key={f.id} onLayout={e => onPosition?.(f.id, e.nativeEvent.layout.y)} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
             <View className="flex-row items-center gap-1">
               <Text className="text-muted-foreground text-[13px]">{f.label}</Text>
               {editable && f.required ? <Text className="text-destructive text-[13px]">*</Text> : null}
