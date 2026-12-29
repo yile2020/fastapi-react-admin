@@ -208,25 +208,6 @@
   padding: 20px 8px;
   font-size: var(--font-body);
 }
-/* 列表里的摘要，一项一行 */
-.kv-list {
-  margin-top: 8px;
-}
-.kv {
-  display: flex;
-  font-size: var(--font-secondary);
-  line-height: 1.6;
-}
-.kv-label {
-  flex-shrink: 0;
-  margin-right: 20px;
-  width: 144px;
-  color: var(--muted-foreground);
-}
-.kv-value {
-  flex: 1;
-  min-width: 0;
-}
 /* 待办停在哪一步：比发起人、流程名更要紧，用主色 */
 .item-step {
   color: var(--primary-text);

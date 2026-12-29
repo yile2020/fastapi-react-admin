@@ -16,18 +16,3 @@ export function relativeTime(iso: string): string {
 /** 返回 key，由调用处 `t()` */
 export const accountKind = (u: { is_superuser: boolean; is_staff: boolean }) =>
   u.is_superuser ? '超级管理员' : u.is_staff ? '后台管理员' : '普通用户'
-
-/**
- * 审批单的摘要是服务端拼好的一行「字段：值；字段：值」（`runtime_service._summary`），拆回一项一行才好扫读。
- * 值里自己带「；」时，后半截没有「：」就并回上一项；整段拆不出来返回空数组，调用处原样显示
- */
-export function summaryPairs(summary: string | null | undefined): { label: string; value: string }[] {
-  const out: { label: string; value: string }[] = []
-  for (const part of (summary ?? '').split('；')) {
-    const at = part.indexOf('：')
-    if (at > 0) out.push({ label: part.slice(0, at), value: part.slice(at + 1) })
-    else if (out.length > 0) out[out.length - 1].value += `；${part}`
-    else return []
-  }
-  return out
-}

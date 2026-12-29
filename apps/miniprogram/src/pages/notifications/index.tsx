@@ -10,7 +10,7 @@ import { FileCount } from '@/components/notice'
 import { Screen } from '@/components/screen'
 import { Chevron, Dot, ListFooter } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
-import { relativeTime, summaryPairs } from '@/lib/format'
+import { relativeTime } from '@/lib/format'
 import { confirmDialog, go, toast } from '@/lib/nav'
 import { keys, NOTIFICATION_CATEGORY, noticeIdOf, type Notification, useMarkRead, useUnread } from '@/lib/notices'
 import { workflowIdOf } from '@admin/api'
@@ -18,12 +18,6 @@ import { nextPageParam, uniqueItems } from '@/lib/paging'
 import { useRefresh } from '@/lib/refresh'
 
 import './index.css'
-
-/** 审批通知的正文就是那行「字段：值；字段：值」。这里只要认得出是哪张单，留值、去掉字段名 */
-const summaryText = (n: Notification) => {
-  const pairs = workflowIdOf(n.link) ? summaryPairs(n.content) : []
-  return pairs.length > 1 ? pairs.map((p) => p.value).join(' · ') : n.content
-}
 
 export default function NotificationsPage() {
   const { t } = useTranslation()
@@ -140,7 +134,7 @@ function Notifications() {
                   <Text className='item-time'>{relativeTime(n.created_time)}</Text>
                 </View>
                 <View className={n.read_time ? 'n-title' : 'n-title strong'}>{n.title}</View>
-                <View className='item-body clamp-2'>{summaryText(n)}</View>
+                <View className='item-body clamp-2'>{n.content}</View>
               </View>
               {(noticeIdOf(n.source) || workflowIdOf(n.link)) && <Chevron />}
             </PressRow>

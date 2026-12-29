@@ -237,6 +237,7 @@ test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷
   await mp.at('index')
   await mp.tap('wf-todo')
   await mp.at('workflow')
+  await mp.see('经办人：张三；事由：出差；备注：3 天')
   await mp.tap(`wf-${api.ids.workflow}`)
   await mp.at('workflow-detail')
   await mp.tap('wf-approve')
@@ -545,6 +546,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
   await mp.at('index')
   if (message) {
     mp.go('/pages/notifications/index')
+    await mp.see('请办理：出差；补充说明：周三前确认')
     await mp.tap('n-93')
     await until('催办消息已读', () => api.workflow.notifyRead)
   } else {

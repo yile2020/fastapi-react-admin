@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { FormField, TrackItem } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
-import { relativeTime, summaryPairs } from '@/lib/format'
+import { relativeTime } from '@/lib/format'
 import type { FileDetail } from '@/lib/notices'
 import type { InboxTab, InstanceRow, InstanceStatus } from '@/lib/workflow'
 
@@ -40,7 +40,8 @@ export function ApprovalCard({ row, tab, onClick, disabled }: {
           {row.urgent && <Tag tone='danger'>{t('加急')}</Tag>}
           {tab !== 'todo' && <Tag tone={STATUS_TONE[row.status]}>{t(STATUS_TEXT[row.status])}</Tag>}
         </View>
-        <SummaryLines row={row} />
+        {/* 摘要是未转义的纯文本，标点和人名也可能是字段值。与 App 一样按原文换行。 */}
+        {row.summary && <View className='item-body clamp-2'>{row.summary}</View>}
         <View className='item-foot'>
           <Text className={tab === 'todo' ? 'item-meta item-step ellipsis' : 'item-meta ellipsis'}>
             {tab === 'todo' ? row.node_name : info.join(' · ')}
@@ -49,23 +50,6 @@ export function ApprovalCard({ row, tab, onClick, disabled }: {
         </View>
       </View>
     </PressRow>
-  )
-}
-
-/** 列表里的摘要：一项一行，字段名对齐成一列。和发起人同名的那项不画，标题里已经有他了 */
-export function SummaryLines({ row: r }: { row: Pick<InstanceRow, 'summary' | 'title' | 'initiator_name'> }) {
-  const pairs = summaryPairs(r.summary)
-  if (pairs.length === 0) return r.summary ? <View className='item-body clamp-2'>{r.summary}</View> : null
-  const shown = pairs.filter((p) => !(p.value === r.initiator_name && r.title.includes(p.value)))
-  return (
-    <View className='kv-list'>
-      {shown.map((p, i) => (
-        <View key={i} className='kv'>
-          <Text className='kv-label ellipsis'>{p.label}</Text>
-          <Text className='kv-value ellipsis'>{p.value}</Text>
-        </View>
-      ))}
-    </View>
   )
 }
 

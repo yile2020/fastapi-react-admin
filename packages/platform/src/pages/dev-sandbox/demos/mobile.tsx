@@ -20,6 +20,8 @@ function Phone({ example, app }: { example: KnobValues; app: boolean }) {
   const path = root + 'index.html'
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(example)) params.set(key, String(value))
+  // 更换参数时重建子窗口，避免返回键只退回旧预览、代码和控件仍停在新值。
+  const src = path + '?' + params.toString()
   // 只起 Vite 时，找不到的 HTML 也可能以 200 返回后台入口，不能让 iframe 反复套后台。
   const { data: available, isFetching, refetch } = useQuery({
     queryKey: ['sandbox-preview', path],
@@ -35,8 +37,9 @@ function Phone({ example, app }: { example: KnobValues; app: boolean }) {
       <div className="mx-auto w-fit rounded-[30px] border bg-foreground p-1.5 shadow-sm">
         {available ? (
           <iframe
+            key={src}
             title={app ? '手机 App 网页预览' : '小程序 H5 交互预览'}
-            src={path + '?' + params.toString()}
+            src={src}
             width={Number(example.width)}
             height={440}
             className="block max-w-none rounded-[24px] border-0"
