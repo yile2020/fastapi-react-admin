@@ -236,10 +236,7 @@ src/app/(app)/notifications.tsx 列表：全部 / 未读 · 点一条标已读�
 - `unread-count` 的 `by_category` 的 key 是**分类数值的字符串形式**（`'0'`/`'1'`/`'2'`），
   不是名字
 
-⚠️ `link` 字段是**web 的前端路由**（`/profile`、`/notification?notice=…` 这种），
-移动端没有对应页面，所以只展示不跳。**例外是公告**（#186）：认 `source`
-（`notice:<id>`）推到移动端自己的公告详情屏 —— 认的是来源，**不解析 `link`**，
-链接的形状跟着 web 的路由变。行上的 📎 个数是 `attachment_count`（后端查询时现算）。
+通知行只跳到已知的 App 页面。公告按 `source`（`notice:<id>`）进公告详情，由详情处理确认。审批用 `@admin/api` 的 `workflowIdOf` 严格匹配 `/workflow/inbox?id=<数字>`，先触发标已读，再把原始字符串单号传给审批详情。其他链接只标已读。箭头和点击须用同一判断。长 ID、额外参数和外链由 `tests/workflow.test.mjs`、`workflow-business.test.ts` 覆盖。
 
 ⚠️ 标记已读是**幂等**的（重复标记返回 0 行也算成功），所以列表用了乐观更新（`lib/paging.ts: mapPagedItems`）、
 失败也不回滚 —— 下一次刷新自然会纠正。🔴 但「全部已读」失败要 `toast.error`（#496：原来只有 `onSettled`，断网时转一下就恢复、什么都不说）。

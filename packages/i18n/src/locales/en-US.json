@@ -2197,7 +2197,6 @@
   "正式版只能连 https:// 的服务器：系统不许这个 App 走明文 HTTP": "Release builds can only connect to https:// servers: the system does not allow this app to use plain HTTP",
   "正文": "Body",
   "正文里的图片是公开文件，不登录也能打开；保密材料请放进下面的附件。": "Images in the body are public files that anyone can open without signing in. Put confidential material in the attachments below.",
-  "此任务包含业务按钮，请使用新版 Web 办理。": "Use the latest web app to handle this task with custom actions.",
   "此刻": "Now",
   "每 1 分钟": "Every minute",
   "每 10 秒": "Every 10s",
