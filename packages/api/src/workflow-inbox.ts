@@ -56,8 +56,9 @@ export function createTodoRun(
       const next = await nextTodo(cursor, page => fetchPage(cursor.keyword, page))
       if (advancing !== cursor) return { kind: 'stopped' } as const
       if (!next) return { kind: 'done' } as const
-      if (await readTask(next.id) !== next.task) return { kind: 'changed' } as const
+      const taskNow = await readTask(next.id)
       if (advancing !== cursor) return { kind: 'stopped' } as const
+      if (taskNow !== next.task) return { kind: 'changed' } as const
       advancing = undefined
       current = next
       return { kind: 'next', id: next.id, run: next.run, step: next.task } as const

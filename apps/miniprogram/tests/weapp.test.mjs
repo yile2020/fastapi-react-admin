@@ -177,6 +177,7 @@ function boot({ api, storage, supportsAlert = true }) {
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
+    page: () => stack.at(-1),
     has: (id) => Boolean(find(id)),
     node: id => JSON.stringify(find(id)),
     retry: () => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'link' && n.cn?.some(c => c.v === '重试')).sid, 'tap'),
@@ -1081,6 +1082,49 @@ test('连续办理只提交一次，下一张无旧意见和表单，替换详�
   await mp.tap('nav-back')
   await mp.at('workflow')
   assert.match(mp.node('wf-search'), /采购/)
+})
+
+test('连续办理同一单号的新任务时清空修改，返回时不再询问', async () => {
+  const { api, mp, submit } = await inboxCase(1)
+  const first = api.inbox.rows[0]
+  api.inbox.after = () => api.inbox.rows.push({ ...first, task_id: '900', title: '第二个任务' })
+  await mp.tap('wf-100')
+  await mp.at('workflow-detail')
+  const original = mp.page()
+  await submit()
+  await until('进入新任务', () => mp.page() !== original && mp.text().includes('第二个任务') && mp.has('input-note') && mp.alerts.at(-1) === null)
+  assert.doesNotMatch(mp.node('input-note'), /上张备注/)
+  await mp.tap('wf-approve')
+  await until('新任务意见框', () => mp.has('wf-opinion'))
+  assert.doesNotMatch(mp.node('wf-opinion'), /上张意见/)
+  await mp.tap('wf-return')
+  await until('收起面板', () => !mp.has('sheet'))
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.equal(api.acts.length, 1)
+})
+
+test('连办等待复核时手动返回并打开其他单，迟到的结果不能替换新详情', async () => {
+  const { api, mp, submit } = await inboxCase(3)
+  const gate = Promise.withResolvers()
+  const handle = api.handle
+  api.handle = req => {
+    const result = handle(req)
+    return req.path.endsWith('/instances/101') ? { ...result, gate: gate.promise } : result
+  }
+  await mp.tap('wf-100')
+  await submit()
+  await until('复核第二张', () => api.calls.some(c => c.route.endsWith('/instances/101')))
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  await mp.tap('wf-102')
+  await mp.see('采购申请3')
+  gate.resolve()
+  await mp.tap('wf-approve')
+  await until('第三张意见框', () => mp.has('wf-opinion'))
+  assert.match(mp.text(), /采购申请3/)
+  assert.equal(api.calls.filter(c => c.route.endsWith('/instances/101')).length, 1)
+  assert.equal(api.acts.length, 1)
 })
 
 for (const mode of ['关闭', '末张', '改派', '列表失败']) {

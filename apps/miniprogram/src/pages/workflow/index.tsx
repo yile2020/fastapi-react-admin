@@ -1,6 +1,6 @@
 import { View } from '@tarojs/components'
 import { inboxRowKey } from '@admin/api'
-import Taro, { useReachBottom, useRouter } from '@tarojs/taro'
+import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -37,6 +37,7 @@ function Inbox() {
   const [tab, setTab] = useState<InboxTab>(TABS.find((x) => x.value === asked)?.value ?? 'todo')
   const me = useMe()
   const [run] = useState(newKey)
+  useDidShow(() => todoRun.stop(run))
   useEffect(() => () => todoRun.stop(run), [run])
   const [input, setInput] = useState('')
   const keyword = useDebounced(input.trim())

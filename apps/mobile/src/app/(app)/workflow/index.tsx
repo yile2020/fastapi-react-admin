@@ -1,5 +1,5 @@
 import { ApprovalCard } from '@/components/approval-card'
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native'
@@ -46,6 +46,10 @@ export default function WorkflowInboxScreen() {
   const [input, setInput] = React.useState('')
   const keyword = useDebounced(input.trim())
   const [run] = React.useState(idempotencyKey)
+  const focused = useIsFocused()
+  React.useLayoutEffect(() => {
+    if (focused) todoRun.stop(run)
+  }, [focused, run])
   const [continuous, setContinuous] = React.useState(false)
   const [busy, setBusy] = React.useState(true)
   const preference = 'admin.workflow.continuous'

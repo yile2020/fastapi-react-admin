@@ -223,13 +223,14 @@ function Detail({
   }, [])
   const lock = useRef(false)
   const { run } = useLocalSearchParams<{ run?: string }>()
+  const navigation = useNavigation()
   const [leaving, setLeaving] = useState<{ task: string | null } | null>(null)
   React.useEffect(() => {
     if (!leaving) return
     let cancelled = false
     async function leave(task: string | null) {
       const result = await todoRun.advance(run, context.me, d.instance.id, task).catch(() => ({ kind: 'error' } as const))
-      if (cancelled || !alive.current || result.kind === 'stopped') return
+      if (cancelled || !alive.current || !navigation.isFocused() || result.kind === 'stopped') return
       if (result.kind === 'next') {
         const { id, run, step } = result
         router.replace({ pathname: '/workflow/[id]', params: { id, run, step } })
@@ -243,7 +244,7 @@ function Detail({
     }
     void leave(leaving.task)
     return () => { cancelled = true }
-  }, [leaving, run, context.me, d.instance.id, router, t])
+  }, [leaving, run, context.me, d.instance.id, navigation, router, t])
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, ActionDraft>>>({})
   const [generation, setGeneration] = useState(0)
