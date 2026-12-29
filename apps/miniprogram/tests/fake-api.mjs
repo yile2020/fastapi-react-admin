@@ -2,8 +2,10 @@
  * 假后端：只认「当前有效的那一枚 token / refresh」，和真后端的刷新一样每次轮换。
  * 两端的测试共用，差别只在怎么把请求接进来
  */
-const claims = (n) => Buffer.from(JSON.stringify({ sub: '2048601263834267648', n })).toString('base64url')
+const claims = (n, sub) => Buffer.from(JSON.stringify({ sub, n })).toString('base64url')
 const COOKIE_ATTRS = 'HttpOnly; Path=/api/v1/auth; SameSite=lax'
+// 和后端一样，每次下发或清除都顺带删除旧版根路径上的同名 cookie。
+const CLEAR_LEGACY = 'fba_refresh_token=""; Max-Age=0; Path=/; SameSite=lax'
 
 export function createFakeApi() {
   let n = 0
@@ -11,11 +13,17 @@ export function createFakeApi() {
   let refresh = null
   const calls = []
 
-  const issue = () => {
+  const issue = (username = user.username) => {
+    const id = username === 'admin' ? '2048601263834267648' : '2048601263834267649'
+    user = { ...user, username, id }
     n += 1
-    token = `e30.${claims(n)}.sig`
+    token = `e30.${claims(n, user.id)}.sig`
     refresh = `sid.secret${n}`
-    return { data: { access_token: token }, cookies: [`fba_refresh_token=${refresh}; Expires=Wed, 21 Oct 2037 07:28:00 GMT; ${COOKIE_ATTRS}`] }
+    const expires = new Date(Date.now() + 3_600_000).toUTCString()
+    return {
+      data: { access_token: token },
+      cookies: [`fba_refresh_token=${refresh}; Expires=${expires}; Max-Age=3600; ${COOKIE_ATTRS}`, CLEAR_LEGACY],
+    }
   }
   const denied = { status: 401, code: 401, msg: 'expired' }
 
@@ -76,17 +84,17 @@ export function createFakeApi() {
     'GET /api/v1/auth/captcha': () => ({ data: { is_enabled: false, expire_seconds: 300, uuid: 'u', image: '' } }),
     'POST /api/v1/auth/login': ({ body }) =>
       body.password === 'right'
-        ? issue()
+        ? issue(body.username)
         : body.password === 'mfa'
           ? { data: { mfa_required: true, mfa_setup: false, mfa_token: 'challenge' } }
           : { status: 403, code: 403, msg: '用户名或密码有误' },
     'POST /api/v1/auth/mfa/verify': ({ body }) =>
       body.mfa_token === 'challenge' && body.otp === '123456' ? issue() : { status: 403, code: 403, msg: '动态码不对' },
     'POST /api/v1/auth/refresh': ({ cookie }) =>
-      refresh && cookie.includes(`fba_refresh_token=${refresh}`) ? issue() : denied,
+      refresh && cookie.split('; ').includes(`fba_refresh_token=${refresh}`) ? issue() : denied,
     'POST /api/v1/auth/logout': () => {
       token = refresh = null
-      return { cookies: [`fba_refresh_token=""; Max-Age=0; ${COOKIE_ATTRS}`] }
+      return { cookies: [`fba_refresh_token=""; Max-Age=0; ${COOKIE_ATTRS}`, CLEAR_LEGACY] }
     },
   }
   /** token 不对一律 401 */
@@ -156,6 +164,8 @@ export function createFakeApi() {
     ids: { notice: notice.id, file: FILE.id, workflow: WF, dept: DEPT, user: '2049629108245233711', upload: '2049629108245233712' },
     notice,
     user: () => user,
+    refreshValue: () => refresh,
+    expireSession: () => { token = refresh = null },
     loseNextReply: () => void (loseReply = true),
     /** 让当前 token 失效，下一个请求会先 401，再续期 */
     expireToken: () => void (token = 'expired'),
