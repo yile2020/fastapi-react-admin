@@ -193,7 +193,7 @@ export function isWorkflowMissing(error: unknown): boolean {
 }
 
 /**
- * 没装插件时不重试（默认会再打两次必然的 404，入口要晚好几秒才藏掉）；其余照默认规则。
+ * 审批查询遇到 404 不重试，入口和详情各自处理错误，其余照默认规则。
  * ⚠️ 参数写 `Error` 不写 `unknown`：query 的错误类型是从这里反推的，写成 `unknown` 之后
  * 所有 `.error.message` 都编译不过
  */
@@ -243,6 +243,8 @@ export function useInstance(id: string, enabled = true, viewer?: string) {
   return useQuery({
     queryKey,
     enabled: active,
+    // 详情的 404 表示单据不可见。立即交给页面清空旧编辑，避免重试期间恢复权限又带回旧内容。
+    retry: retryUnlessMissing,
     // 离开时才过期，避免列表刚显示时把将要卸载的详情也顺带刷新。
     ...(viewer !== undefined && { staleTime: Infinity, gcTime: 0, refetchOnWindowFocus: false }),
     queryFn: async ({ signal }) =>

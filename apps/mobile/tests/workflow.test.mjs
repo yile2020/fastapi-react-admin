@@ -42,3 +42,18 @@ test('选择文件占用页面上传入口，重挂不能再选，取消或失�
   change(-1)
   assert.deepEqual(counts, [1, 0, 1, 0])
 })
+
+test('详情重验首次收到 404 就交给页面清除编辑，网络故障仍按默认规则重试', () => {
+  class ApiError extends Error {}
+  const { useInstance } = load('../src/lib/workflow.ts', {
+    '@admin/api': { ApiError },
+    '@/lib/api': {},
+    '@/lib/query': { retry: count => count < 2 },
+    '@tanstack/react-query': { useQuery: options => options, useQueryClient: () => ({}), focusManager: {} },
+    react: { useId: () => 'page', useLayoutEffect: () => {}, useMemo: fn => fn(), useSyncExternalStore: () => true },
+  })
+  const { retry = count => count < 2 } = useInstance('123', true, 'viewer')
+  assert.equal(retry(0, Object.assign(new ApiError(), { httpStatus: 404 })), false)
+  assert.equal(retry(0, new Error('offline')), true)
+  assert.equal(retry(2, new Error('offline')), false)
+})
