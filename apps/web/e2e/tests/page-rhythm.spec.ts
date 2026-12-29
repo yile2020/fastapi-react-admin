@@ -359,6 +359,59 @@ test("4 角色两栏独立滚动，窄屏改为整块滚动", async ({ authedPag
   expect((await edges(page)).extra).toBeGreaterThan(0)
 })
 
+for (const size of [8, 24]) {
+  test(`角色和数据权限工具条到表格的间距（边距 ${size}）`, async ({
+    authedPage: page,
+  }) => {
+    await checkScrollbar(page)
+    if (size !== 8) await padding(page, size)
+
+    async function measure(panel: Locator, frame: Locator, label: string) {
+      await expect(frame).toBeVisible()
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(page.locator(shell)).toHaveCSS("padding-left", size + "px")
+        const bottom = await panel
+          .locator(":scope > :first-child")
+          .evaluate((el) => el.getBoundingClientRect().bottom)
+        const gap =
+          (await frame.evaluate((el) => el.getBoundingClientRect().top)) -
+          bottom
+        const expected = size === 8 ? 8 : 16
+        expect
+          .soft(
+            Math.abs(gap - expected),
+            `${width} 边距 ${size} ${label} 工具条实测 ${gap}，预期 ${expected}`
+          )
+          .toBeLessThanOrEqual(1)
+      }
+    }
+
+    const role = await open(page, "/system/role")
+    await measure(
+      role.getByTestId("perm-matrix"),
+      role.getByTestId("perm-table"),
+      "功能权限"
+    )
+    await role.getByTestId("role-tab-scopes").click()
+    const scopes = role.getByTestId("role-scopes")
+    await expect(scopes.getByRole("checkbox").first()).toBeVisible()
+    await measure(scopes, scopes.locator(":scope > div:last-child"), "数据范围")
+    await role.getByTestId("role-tab-users").click()
+    const usersTable = role.getByTestId("role-users-table")
+    await expect(usersTable).toHaveAttribute("aria-busy", "false")
+    await measure(role.getByTestId("role-users"), usersTable, "角色用户")
+
+    const rules = await open(page, "/system/data-permission")
+    await expect(rules.getByTestId("rule-add")).toBeEnabled()
+    await measure(
+      rules.getByTestId("rules-panel"),
+      rules.getByTestId("rules-table"),
+      "数据权限"
+    )
+  })
+}
+
 async function inset(
   el: Locator,
   size = 16,

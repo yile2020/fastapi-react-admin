@@ -65,7 +65,7 @@ export function RulesPanel({ scope }: { scope: DataScope }) {
   const mixed = hasAnd && hasOr
 
   return (
-    <div className="flex flex-col gap-3 content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="rules-panel">
+    <div className="flex flex-col gap-(--app-block-gap) content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="rules-panel">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <SuperOnly>
           <Button size="sm" disabled={!ready} onClick={() => { setEditing(null); setFormOpen(true) }} data-testid="rule-add">
