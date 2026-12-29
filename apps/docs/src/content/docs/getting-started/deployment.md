@@ -123,6 +123,17 @@ TAG=sha-abc1234 bash prod.sh up
 不要拿 `/healthz` 做外部监控。它是 nginx 自己返回的 `200`，API 和数据库全挂了照样是绿的。同理，经域名访问一个不存在的路径会落到前端的 history fallback，返回 `200` 加 `index.html`——判断时要看响应内容，不能只看状态码。
 :::
 
+### 集中采集
+
+普通生产 Compose 不带 Alloy，API 默认不外发。要收日志、链路和指标，在 `.env.server` 加入以下配置，换成 API 可达的 OTLP/gRPC 地址并重启 API。自带 Alloy 的全栈示例沿用 `fba_alloy:4317`。
+
+```dotenv
+GRAFANA_OTLP_ENABLE=true
+GRAFANA_OTLP_GRPC_ENDPOINT=collector:4317
+```
+
+只需本地日志和指标时设 `GRAFANA_OTLP_ENABLE=false`。健康检查不验证采集端，升级时请先看[旧开关兼容规则](/reference/upgrade/#otlp-外发)。
+
 ## 自行构建镜像
 
 可以，用于服务器访问不了 GHCR 的情况，这时整个仓库要在那台机器上：

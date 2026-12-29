@@ -204,7 +204,7 @@ When you add a credential-like request field, add it to `OPERA_LOG_REDACT_KEYS` 
 
 - **Not recorded**: personal preferences, password history, session start and end (those are in the sign-in log); changes made by raw SQL, migrations or seed data.
 - Failed third-party sign-ins and sign-ins through the Swagger debug endpoint are not in the sign-in log.
-- A client can set the request's trace_id with an `X-Request-ID` header, so the "what this request changed" link is not tamper-proof evidence; the chain protects the data change records themselves.
+- With OTLP export off, the API generates a request ID and ignores incoming `X-Request-ID` values. With export on, an upstream `traceparent` can supply the trace ID. The chain protects the data change records themselves. Request correlation cannot prove who acted.
 - Data change history (chain included) is tested in CI on PostgreSQL and SQL Server; it has not been verified on MySQL.
 - Sign-in and operation log retention is not on the Config page; it is the scheduled task's argument.
 
