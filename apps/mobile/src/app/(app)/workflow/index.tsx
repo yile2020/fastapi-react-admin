@@ -56,7 +56,7 @@ export default function WorkflowInboxScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <HeaderAction label={t('发起')} onPress={() => router.push('/workflow/start')} testID="wf-start-entry" />
+            <HeaderAction label={t('发起审批')} onPress={() => router.push('/workflow/start')} testID="wf-start-entry" />
           ),
         }}
       />

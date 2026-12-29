@@ -1,5 +1,5 @@
 import { mobileTokens } from '@/styles/mobile-tokens'
-import { Sheet } from '@/components/ui/sheet'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { useIsFocused } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ActivityIndicator, FlatList, Pressable, ScrollView, View } from 'react-native'
 
-import { Button, IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { CheckRow, SearchField } from '@/components/ui/grouped'
 import { Input, Textarea } from '@/components/ui/input'
@@ -372,7 +372,7 @@ function OptionSheet({
   const [picked, setPicked] = React.useState(() => new Set(initial))
   return (
     <Sheet open onClose={onClose} variant="bottom" testID="wf-options">
-      <View className="mb-ui-md flex-row items-center">
+      <View className="mb-ui-md flex-row items-center gap-ui-sm">
         <Text className="flex-1 text-ui-body font-semibold">{title}</Text>
         {multiple ? (
           // 保持原选项的顺序，不按点的先后
@@ -380,6 +380,7 @@ function OptionSheet({
             {t('确定')}
           </Button>
         ) : null}
+        <SheetClose onClose={onClose} />
       </View>
       <ScrollView className="shrink" keyboardShouldPersistTaps="handled">
         {options.map(o => {
@@ -668,8 +669,8 @@ function DeptPicker({
     <Sheet open onClose={onClose} variant="full" testID="wf-dept-picker">
       <View className="flex-1">
         <View className="flex-row items-center gap-ui-md px-ui-lg py-ui-md">
-          <IconButton icon={XIcon} label={t('取消')} onPress={onClose} />
           <Text className="flex-1 text-ui-body font-semibold">{t('选择部门')}</Text>
+          <SheetClose onClose={onClose} />
         </View>
         <SearchField className="mx-ui-lg" value={keyword} onChange={setKeyword} placeholder={t('搜索部门')} />
         {q.error && !q.data ? (

@@ -231,6 +231,8 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb shell settings put global hide_error_dialogs 1
+            # #590 即使模拟器报告有硬键盘，也要实际弹出软键盘。
+            adb -s "${ANDROID_SERIAL:-emulator-5554}" shell settings put secure show_ime_with_hard_keyboard 1
             adb install -r apps/mobile/android/app/build/outputs/apk/release/app-release.apk
             # 「登录屏换服务器」那条流程（#406）要第二个能连上同一个后端的地址：模拟器里的 127.0.0.1:8001 → 宿主机 8001
             adb reverse tcp:8001 tcp:8001

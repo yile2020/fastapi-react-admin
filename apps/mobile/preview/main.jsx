@@ -59,6 +59,7 @@ i18next.use(initReactI18next).init({
     'en-US': {
       translation: {
         返回: 'Back',
+        关闭: 'Close',
         更多: 'More',
         更多操作: 'More actions',
         重试: 'Retry',

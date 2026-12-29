@@ -1,13 +1,13 @@
 import { formatDateTime } from '@admin/i18n'
-import { CheckIcon, XIcon } from 'lucide-react-native'
+import { CheckIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
-import { Sheet } from './ui/sheet'
+import { Sheet, SheetClose } from './ui/sheet'
 import { Tag, type Tone as TagTone } from './ui/tag'
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native'
 
 import { AttachmentList } from '@/components/attachment-list'
-import { Button, IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { SearchField } from './ui/grouped'
 import { Text } from '@/components/ui/text'
@@ -328,7 +328,6 @@ export function UserPicker({
     <Sheet open={open} onClose={onClose} variant="full" testID="wf-picker">
       <View className="flex-1">
         <View className="flex-row items-center gap-ui-md px-ui-lg py-ui-md">
-          <IconButton onPress={onClose} icon={XIcon} label={t('取消')} />
           <Text className="flex-1 text-ui-body font-semibold">{title}</Text>
           {multiple ? (
             <Button
@@ -340,6 +339,7 @@ export function UserPicker({
               <Text>{picked.size > 0 ? t('确定（{{n}}）', { n: picked.size }) : t('确定')}</Text>
             </Button>
           ) : null}
+          <SheetClose onClose={onClose} />
         </View>
         <View className="mx-ui-lg flex-row items-center gap-ui-sm">
           <SearchField

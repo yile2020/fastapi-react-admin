@@ -1,4 +1,4 @@
-import { Sheet } from '@/components/ui/sheet'
+import { Sheet, SheetClose } from '@/components/ui/sheet'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -63,9 +63,7 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
           <View className="flex-1 gap-ui-md p-ui-lg">
             <View className="flex-row items-center gap-ui-md">
               <SearchField className="flex-1" value={keyword} onChange={setKeyword} placeholder={t('搜索本人已通过的申请')} />
-              <Button variant="secondary" onPress={() => setOpen(false)}>
-                {t('取消')}
-              </Button>
+              <SheetClose onClose={() => setOpen(false)} />
             </View>
             {search.isPending || search.isFetching ? (
               <ActivityIndicator />

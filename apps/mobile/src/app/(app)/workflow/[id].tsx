@@ -1,6 +1,6 @@
 import { ActionBar } from '@/components/ui/action-bar'
 import { Banner } from '@/components/ui/feedback'
-import { ConfirmSheet, Sheet } from '@/components/ui/sheet'
+import { ConfirmSheet, Sheet, SheetClose } from '@/components/ui/sheet'
 import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
@@ -480,7 +480,10 @@ function Detail({
         </ConfirmSheet>
       ) : (
         <Sheet onClose={() => select(null)} busy={act.isPending} testID="wf-business-sheet">
-          <Text className="text-action-red" testID="wf-action-error">{reason}</Text>
+          <View className="flex-row items-center gap-ui-sm">
+            <Text className="flex-1 text-action-red" testID="wf-action-error">{reason}</Text>
+            <SheetClose onClose={() => select(null)} busy={act.isPending} />
+          </View>
         </Sheet>
       ))}
       <MoreSheet
@@ -730,7 +733,10 @@ function ActionSheet({
 
   if (stale) return (
     <Sheet open onClose={onClose} variant="bottom">
-      <Text className="text-action-red">{error || t('任务已变化，请重新查看。')}</Text>
+      <View className="flex-row items-center gap-ui-sm">
+        <Text className="flex-1 text-action-red">{error || t('任务已变化，请重新查看。')}</Text>
+        <SheetClose onClose={onClose} />
+      </View>
     </Sheet>
   )
 
