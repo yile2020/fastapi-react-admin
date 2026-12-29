@@ -1,6 +1,3 @@
-import { lazy, Suspense, type ComponentProps } from "react"
-import { useTranslation } from "react-i18next"
-
 import type { PageRegistry } from "@admin/platform/shell/tab-outlet"
 import { UserPage } from "@admin/platform/pages/user"
 import { LogLoginPage } from "@admin/platform/pages/log-login"
@@ -20,6 +17,7 @@ import { MonitorServerPage } from "@admin/platform/pages/monitor-server"
 import { ForbiddenPage } from "@admin/platform/pages/forbidden"
 import { PlaygroundQueryPage } from "@admin/platform/pages/playground-query"
 import { PlaygroundTablePage } from "@admin/platform/pages/playground-table"
+import { DevSandboxPage } from "./lazy-sandbox"
 import { EmbeddedPage } from "@admin/platform/pages/embedded"
 import { ProfilePage } from "@admin/platform/pages/profile"
 import { NoticePage } from "@admin/platform/pages/notice"
@@ -40,21 +38,6 @@ import { WorkflowDefinitionPage } from "@admin/platform/pages/workflow-definitio
 import { WorkflowMonitorPage } from "@admin/platform/pages/workflow-monitor"
 import { McpConfirmPage } from "@admin/platform/pages/mcp-confirm"
 import { McpToolLogPage } from "@admin/platform/pages/mcp-tool-log"
-
-// 静态注册入口，隐藏页签也能直接解析。分片错误沿用 TabOutlet 和全局版本错误页。
-const Sandbox = lazy(async () => {
-  const { DevSandboxPage } = await import("@admin/platform/pages/dev-sandbox")
-  return { default: DevSandboxPage }
-})
-
-function DevSandboxPage(props: ComponentProps<typeof Sandbox>) {
-  const { t } = useTranslation()
-  return (
-    <Suspense fallback={<div role="status" className="p-6 text-muted-foreground">{t("加载中…")}</div>}>
-      <Sandbox {...props} />
-    </Suspense>
-  )
-}
 
 /**
  * routeId → 页面组件。
