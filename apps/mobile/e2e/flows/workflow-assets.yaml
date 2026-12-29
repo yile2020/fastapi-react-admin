@@ -1,0 +1,90 @@
+# 管理员通过 setup.mjs 发起两张单，普通账号办理和验收。只按 testID 定位。
+appId: com.fastapireactadmin.mobile
+---
+- runFlow:
+    file: ../subflows/login.yaml
+    env:
+      USERNAME: ${MAESTRO_LIMITED_USERNAME}
+      PASSWORD: ${MAESTRO_E2E_PASSWORD}
+- tapOn:
+    id: tab-apps
+- tapOn:
+    id: module-workflow
+- tapOn:
+    id: ${MAESTRO_LOAN_ROW}
+- assertVisible:
+    id: wf-custom-issue
+- assertNotVisible:
+    id: wf-action-approve
+- assertNotVisible:
+    id: wf-action-reject
+- tapOn:
+    id: wf-custom-issue
+- assertVisible:
+    id: wf-error-tag
+- assertNotVisible:
+    id: wf-action-submit
+- tapOn:
+    id: wf-input-tag
+- inputText: "AT123"
+- hideKeyboard
+- tapOn:
+    id: wf-custom-issue
+- assertVisible:
+    id: wf-action-submit
+- assertNotVisible:
+    id: wf-action-opinion
+- doubleTapOn:
+    id: wf-action-submit
+    delay: 50
+# 只退一层。同一实例仍在待办，已进入归还节点，资产编号只读。
+- assertVisible:
+    id: wf-tab-todo
+- tapOn:
+    id: ${MAESTRO_LOAN_ROW}
+- assertVisible:
+    id: wf-custom-receive
+- assertVisible:
+    id: wf-field-tag
+- assertNotVisible:
+    id: wf-input-tag
+- tapOn:
+    id: wf-custom-receive
+- tapOn:
+    id: wf-action-submit
+- assertVisible:
+    id: wf-tab-todo
+- assertNotVisible:
+    id: ${MAESTRO_LOAN_ROW}
+
+# 驳回免填编号，仍须输入意见并确认。
+- tapOn:
+    id: ${MAESTRO_REJECTION_ROW}
+- tapOn:
+    id: wf-action-more
+- tapOn:
+    id: wf-custom-decline
+- assertVisible:
+    id: wf-action-submit
+    enabled: false
+- tapOn:
+    id: wf-action-opinion
+- inputText: "Unavailable"
+- hideKeyboard
+- tapOn:
+    id: wf-action-submit
+- assertVisible:
+    id: wf-tab-todo
+- assertNotVisible:
+    id: ${MAESTRO_REJECTION_ROW}
+- tapOn:
+    id: wf-tab-done
+- tapOn:
+    id: ${MAESTRO_REJECTION_ROW}
+- assertVisible:
+    id: wf-summary-rejected
+- back
+- tapOn:
+    id: ${MAESTRO_LOAN_ROW}
+- assertVisible:
+    id: wf-summary-approved

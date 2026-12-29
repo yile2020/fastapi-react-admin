@@ -1,3 +1,5 @@
+import { useIsFocused } from 'expo-router'
+import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
 import {
   CalendarIcon,
@@ -21,6 +23,7 @@ import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { Overlay, ReadonlyValue, UserPicker } from '@/components/workflow'
+import { uploadGate } from '@/lib/workflow-upload'
 import { formatBytes } from '@/lib/attachments'
 import {
   uploadWorkflowFile,
@@ -53,20 +56,39 @@ import { RecordField } from './workflow-form-record'
  * 联动（`lib/workflow-form.ts`）：显示条件不成立的字段不画；自动计算的字段只读、显示当场算出来的值。
  * `onChange` 回去的值里**不含**算出来的值 —— 提交时服务端自己算。
  */
+export function useUploads(generation = 0) {
+  // 选择器可能引起表单重挂。以仍在前台的这张单及其任务为准，不以字段组件为准。
+  const focused = useIsFocused()
+  const current = React.useRef<number | null>(null)
+  React.useLayoutEffect(() => {
+    current.current = focused ? generation : null
+    return () => { current.current = null }
+  }, [focused, generation])
+  const isCurrent = () => current.current === generation
+  const [uploading, setUploading] = React.useState(0)
+  const [onUploading] = React.useState(() => uploadGate(setUploading))
+  return { uploading, onUploading, isCurrent }
+}
+
+type UploadProps = ReturnType<typeof useUploads>
+
 export function WorkflowForm({
   schema,
   value,
   onChange,
   perms,
   errors,
+  onPosition,
   files,
-}: {
+  ...uploads
+}: UploadProps & {
   schema: FormSchema
   value: FormData
   /** `id` = 这次改的是哪个字段 */
   onChange: (v: FormData, id: string) => void
   perms?: Record<string, FieldPerm | string>
   errors?: Record<string, string>
+  onPosition?: (id: string, y: number) => void
   /** 已有附件的文件名（详情接口带的）。新上传的由附件控件自己记着 */
   files?: Record<string, { name: string }>
 }) {
@@ -101,7 +123,7 @@ export function WorkflowForm({
         const editable = canEdit(f)
         const error = errors?.[f.id] ?? (editable && formValueProblem(f, value[f.id], t))
         return (
-          <View key={f.id} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
+          <View key={f.id} onLayout={e => onPosition?.(f.id, e.nativeEvent.layout.y)} className={`gap-1.5 py-3 ${border}`} testID={`wf-field-${f.id}`}>
             <View className="flex-row items-center gap-1">
               <Text className="text-muted-foreground text-[13px]">{f.label}</Text>
               {editable && f.required ? <Text className="text-destructive text-[13px]">*</Text> : null}
@@ -113,7 +135,7 @@ export function WorkflowForm({
               f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={editable ? (v) => set(f.id, v) : undefined} />
                 : <Text>{t('记录来源不可用')}</Text>
             ) : editable ? (
-              <FieldInput field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} />
+              <FieldInput {...uploads} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} />
             ) : (
               <ReadonlyValue field={f} value={value[f.id]} files={files ?? {}} />
             )}
@@ -150,7 +172,8 @@ function FieldInput({
   value,
   onChange,
   files,
-}: {
+  ...uploads
+}: UploadProps & {
   field: FormField
   value: unknown
   onChange: (v: unknown) => void
@@ -210,11 +233,11 @@ function FieldInput({
     case 'dept':
       return <DeptField id={f.id} value={value} onChange={onChange} placeholder={placeholder ?? t('请选择部门')} />
     case 'table':
-      return <TableInput field={f} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} />
+      return <TableInput {...uploads} field={f} value={(value as Record<string, unknown>[]) ?? []} onChange={onChange} />
     case 'attachment':
-      return <AttachmentInput image={f.widget === 'image'} id={f.id} ids={(value as string[]) ?? []} onChange={onChange} files={files} />
+      return <AttachmentInput {...uploads} image={f.widget === 'image'} id={f.id} ids={(value as string[]) ?? []} onChange={onChange} files={files} />
     default:
-      return null
+      return <Text className="text-muted-foreground">{t('这个字段暂不支持在这里填写')}</Text>
   }
 }
 
@@ -711,7 +734,8 @@ function TableInput({
   field: f,
   value,
   onChange,
-}: {
+  ...uploads
+}: UploadProps & {
   field: FormField
   value: Record<string, unknown>[]
   onChange: (v: unknown) => void
@@ -739,7 +763,7 @@ function TableInput({
                 <Text className="text-muted-foreground text-xs">{c.label}</Text>
                 {c.required ? <Text className="text-destructive text-xs">*</Text> : null}
               </View>
-              <FieldInput
+              <FieldInput {...uploads}
                 field={{ ...c, id: `${f.id}-${i}-${c.id}` }}
                 value={row[c.id]}
                 onChange={(v) => onChange(value.map((r, j) => (j === i ? { ...r, [c.id]: v } : r)))}
@@ -769,7 +793,8 @@ function AttachmentInput({
   ids,
   onChange,
   files,
-}: {
+  uploading, onUploading, isCurrent,
+}: UploadProps & {
   image: boolean
   id: string
   ids: string[]
@@ -778,34 +803,52 @@ function AttachmentInput({
 }) {
   const { t } = useTranslation()
   const [uploaded, setUploaded] = React.useState<Record<string, { name: string; size: number }>>({})
-  const [busy, setBusy] = React.useState(0)
+  const busy = uploading > 0
   // 上传是异步的、一个个传：用 ref 拿最新的值，别让后回来的覆盖先回来的（同 web）
   const latestRef = useLatest(ids)
   const unknown = ids.filter((x) => !uploaded[x] && !files?.[x])
   const details = useFileDetails(unknown)
 
-  async function pick() {
-    const res = await DocumentPicker.getDocumentAsync({
-      multiple: true, copyToCacheDirectory: true,
-      type: image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : '*/*',
-    })
-    if (res.canceled) return
-    if (image && res.assets.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
-      toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
-      return
+  async function choose(album: boolean) {
+    if (!album) {
+      const res = await DocumentPicker.getDocumentAsync({
+        multiple: true, copyToCacheDirectory: true,
+        type: image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : '*/*',
+      })
+      return res.assets ?? []
     }
-    for (const a of res.assets) {
-      setBusy((n) => n + 1)
-      try {
-        const meta = await uploadWorkflowFile({ uri: a.uri, name: a.name, mimeType: a.mimeType })
-        setUploaded((u) => ({ ...u, [meta.id]: { name: meta.name || a.name, size: meta.size } }))
-        latestRef.current = [...latestRef.current, meta.id]
-        onChange(latestRef.current)
-      } catch (e) {
-        toast.error(`${a.name}：${e instanceof Error ? e.message : t('上传失败，请稍后重试')}`)
-      } finally {
-        setBusy((n) => n - 1)
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] })
+    return (result.assets ?? []).map(({ uri, mimeType, fileName }) => {
+      const ext = mimeType?.split('/')[1]
+      return { uri, mimeType, name: ext ? `image.${ext}` : fileName || uri.split('/').pop() || '' }
+    })
+  }
+
+  async function pick(album = false) {
+    if (!onUploading(1)) return
+    try {
+      const assets = await choose(album)
+      if (!isCurrent()) return
+      if (image && assets.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
+        toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
+        return
       }
+      for (const a of assets) {
+        try {
+          const meta = await uploadWorkflowFile({ uri: a.uri, name: a.name, mimeType: a.mimeType })
+          if (!isCurrent()) return
+          setUploaded((u) => ({ ...u, [meta.id]: { name: meta.name || a.name, size: meta.size } }))
+          latestRef.current = [...latestRef.current, meta.id]
+          onChange(latestRef.current)
+        } catch (e) {
+          if (!isCurrent()) return
+          toast.error(`${a.name}：${e instanceof Error ? e.message : t('上传失败，请稍后重试')}`)
+        }
+      }
+    } catch (e) {
+      if (isCurrent()) toast.error(e instanceof Error ? e.message : t('上传失败，请稍后重试'))
+    } finally {
+      onUploading(-1)
     }
   }
 
@@ -826,6 +869,7 @@ function AttachmentInput({
             {size !== undefined ? <Text className="text-muted-foreground text-xs">{formatBytes(size)}</Text> : null}
             <Pressable
               hitSlop={10}
+              disabled={busy}
               accessibilityLabel={t('移除附件')}
               onPress={() => onChange(ids.filter((x) => x !== fid))}
             >
@@ -838,13 +882,19 @@ function AttachmentInput({
         variant="outline"
         size="sm"
         className="self-start"
-        disabled={busy > 0}
+        disabled={busy}
         onPress={() => void pick()}
         testID={`wf-files-add-${id}`}
       >
-        {busy > 0 ? <ActivityIndicator size="small" /> : <Icon as={PlusIcon} className="size-4" />}
-        <Text>{busy > 0 ? t('上传中…') : image ? t('选择图片') : t('添加附件')}</Text>
+        {busy ? <ActivityIndicator size="small" /> : <Icon as={PlusIcon} className="size-4" />}
+        <Text>{busy ? t('上传中…') : image ? t('选择图片') : t('添加附件')}</Text>
       </Button>
+      {image && (
+        <Button variant="outline" size="sm" className="self-start" disabled={busy}
+          onPress={() => void pick(true)} testID={`wf-album-${id}`}>
+          <Text>{t('从相册选择')}</Text>
+        </Button>
+      )}
     </View>
   )
 }

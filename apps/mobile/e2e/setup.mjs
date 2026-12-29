@@ -131,6 +131,51 @@ const delUser = await findUser(delName)
 const limitedName = `e2e_limited_${stamp}`
 await createUser(limitedName, 'E2E Limited')
 
+// 新业务从空白定义发布。管理员发起，办理人只需登录，不依赖管理权限。
+async function seedAssets(handlerId) {
+  const code = `asset_${stamp}`
+  const node = {
+    type: 'approval', mode: 'any', onEmpty: 'reject', actions: [],
+    assignee: { kind: 'user', user_ids: [handlerId] },
+  }
+  const lend = {
+    ...node, id: 'lend', name: '办理借用', taskKind: 'handle',
+    fieldPerms: { tag: 'editable' }, requiredFields: ['tag'],
+    businessActions: [
+      { id: 'issue', name: '交付资产', target: 'next', style: 'primary', opinion: 'none', validate: true, businessStatus: '已借出' },
+      { id: 'decline', name: '拒绝借用', target: 'reject', style: 'danger', opinion: 'required', validate: false, businessStatus: '未借出' },
+    ],
+    next: {
+      ...node, id: 'collect', name: '核对归还', taskKind: 'confirm',
+      fieldPerms: { tag: 'readonly' }, next: null,
+      businessActions: [
+        { id: 'receive', name: '确认归还', target: 'next', style: 'primary', opinion: 'optional', validate: true, businessStatus: '已归还' },
+      ],
+    },
+  }
+  const base = '/api/v1/sys/workflow'
+  const definition = (await call('POST', base + '/definitions', {
+    code, name: '资产借用归还',
+    form: { schemaVersion: 1, fields: [
+      { id: 'asset', type: 'text', label: '资产名称', required: true },
+      { id: 'tag', type: 'text', label: '资产编号' },
+    ] },
+    model: { schemaVersion: 1, trigger: 'manual', root: { id: 'start', type: 'start', fieldPerms: { tag: 'hidden' }, next: lend } },
+  })).data
+  const result = (await call('POST', `${base}/definitions/${definition.id}/publish`, {})).data
+  if (!result.published) fail(`资产借用发布失败 ${JSON.stringify(result.issues)}`)
+
+  async function start(asset) {
+    const { instance_id } = (await call('POST', base + '/instances', { code, form: { asset }, key: crypto.randomUUID() })).data
+    const detail = (await call('GET', `${base}/instances/${instance_id}`)).data
+    if (!detail.tasks.some(t => t.status === 'pending' && t.assignee_id === handlerId)) fail('资产借用未生成指定办理人的待办')
+    return instance_id
+  }
+  return { loan: await start('显示器'), rejection: await start('投影仪') }
+}
+
+const { loan, rejection } = await seedAssets((await findUser(limitedName)).id)
+
 // 第二页第一条：只有翻过页它才会出现在屏上。用 App 自己的分页参数去问，顺序才对得上
 const page2 = (await call('GET', `/api/v1/sys/users?page=2&size=${PAGE_SIZE}`)).data
 if (!page2.items.length) fail(`用户总数 ${page2.total}，凑不出第二页`)
@@ -138,6 +183,8 @@ log(`共 ${page2.total} 个用户，第二页第一条是 ${page2.items[0].usern
 
 // 🔴 ID 是雪花 ID，全程当字符串用（根 CLAUDE.md 硬纪律 6）
 const out = {
+  MAESTRO_LOAN_ROW: `wf-row-${loan}`,
+  MAESTRO_REJECTION_ROW: `wf-row-${rejection}`,
   MAESTRO_PAGE2_ROW: `user-row-${page2.items[0].id}`,
   MAESTRO_DEL_USERNAME: delName,
   MAESTRO_DEL_ROW: `user-row-${delUser.id}`,

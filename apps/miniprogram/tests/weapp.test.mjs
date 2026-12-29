@@ -23,6 +23,8 @@ function boot({ api, storage }) {
   const stack = []
   const files = new Map()
   const opened = []
+  const scrolls = []
+  const toasts = []
 
   const send = (method, url, header, body, file) =>
     api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body, file })
@@ -52,15 +54,19 @@ function boot({ api, storage }) {
     uploadFile(o) {
       // 真机上文件名就是路径的末段，没有别的地方能给
       const res = send('POST', o.url, o.header, undefined, o.filePath.split('/').pop())
-      later(o, { statusCode: res.status, data: res.text })
+      const reply = () => later(o, { statusCode: res.status, data: res.text })
+      if (res.gate) res.gate.then(reply)
+      else reply()
       return task()
     },
     // Taro 只接 `wx` 上真有的接口，这里没列的在它那边就是「不支持」
     onAppShow() {}, onAppHide() {}, stopPullDownRefresh() {},
     ...Object.fromEntries(
-      ['showToast', 'setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
+      ['setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
     chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
+    showToast: (o) => { toasts.push(o.title); later(o, {}) },
+    pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
     showActionSheet: (o) => later(o, { tapIndex: 0 }),
     chooseMessageFile: (o) => later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] }),
     showModal: (o) => later(o, { confirm: true, cancel: false }),
@@ -164,11 +170,12 @@ function boot({ api, storage }) {
   }
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
-    fire, files, opened, text, go: open,
+    fire, files, opened, text, scrolls, toasts, go: open,
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
     has: (id) => Boolean(find(id)),
+    classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
     async tap(id) {
       await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|row-disabled/.test(find(id).cl ?? ''))
@@ -178,6 +185,17 @@ function boot({ api, storage }) {
     at: (page) => until(`到 ${page} 页`, () => stack.at(-1)?.route === `pages/${page}/index`),
   }
 }
+
+test('微信编译器不接受通配符选择器，检查主样式和全部页面产物', () => {
+  const styles = fs.readdirSync(DIST, { recursive: true }).filter(f => f.endsWith('.wxss'))
+  assert.ok(styles.includes('app.wxss'))
+  for (const file of styles) {
+    const css = fs.readFileSync(path.join(DIST, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const [, selector] of css.matchAll(/([^{}]+)\{/g)) {
+      assert.doesNotMatch(selector, /(?:^|[\s,>+~(])\*/, file + '：' + selector)
+    }
+  }
+})
 
 test('小程序：登录 · 续期 · 公告附件 · 审批 · 换头像 · 冷启动恢复 · 登出', async () => {
   const api = createFakeApi()
@@ -488,7 +506,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
       Object.assign(d.field_perms, { ref: 'readonly', empty: 'readonly', private: 'hidden' })
     }
     if (mode === 'custom') {
-      d.business_actions = [{ id: 'finish', name: '办结' }]
+      d.business_actions = [finish]
       d.capabilities = []
     }
     if (mode === 'readonly') {
@@ -510,8 +528,8 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   }
   enter()
   await mp.see('已核准的登记')
-  await mp.see('请使用新版 Web 办理')
-  assert.ok(!mp.has('wf-approve') && !mp.has('wf-reject') && !mp.has('input-note'))
+  await mp.see('办结')
+  assert.ok(!mp.has('wf-approve') && !mp.has('wf-reject') && mp.has('input-note'))
   assert.deepEqual(lookups, [id])
   await mp.tap('nav-back')
   await mp.at('index')
@@ -578,4 +596,358 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   await mp.tap('wf-submit')
   await until('确认后提交', () => api.acts.length === 1)
   assert.deepEqual(api.acts[0].form, { note: '保留未提交编辑' })
+})
+
+const finish = { id: 'finish', name: '办结', style: 'primary', target: 'next', validate: true, opinion: 'optional', businessStatus: '待验收' }
+const cancel = { id: 'stop', name: '取消办理', style: 'danger', target: 'cancel', validate: false, opinion: 'required' }
+
+async function customCase({ buttons = [cancel, finish], message = false, sum = false } = {}) {
+  const api = createFakeApi()
+  api.workflow.buttons = buttons
+  const state = { attempts: [], fail: 0, readFailure: 0 }
+  const handle = api.handle
+  const path = '/api/v1/sys/workflow/instances/' + api.ids.workflow
+  const failure = (code) => ({
+    status: code, cookies: [], text: JSON.stringify({ code, msg: '服务端拒绝' + code, data: code === 400 ? state.fields ?? { note: '备注格式不符' } : null }),
+  })
+  api.handle = req => {
+    if (req.path === path + '/actions') {
+      state.attempts.push(JSON.parse(req.body))
+      if (state.fail) return failure(state.fail)
+    }
+    if (req.path === path && state.readFailure) return failure(state.readFailure)
+    const result = handle(req)
+    if (req.file) return { ...(state.uploadFailure ? failure(503) : result), gate: state.upload?.promise }
+    if (req.path !== path || result.status !== 200) return result
+    const body = JSON.parse(result.text)
+    const d = body.data
+    d.form_schema.fields.push(
+      { id: 'proof', type: 'attachment', label: '凭证' },
+      { id: 'secret', type: 'text', label: '内部字段' },
+      { id: 'extra', type: 'text', label: '附加', visibleWhen: { var: 'note', op: 'eq', value: 'show' } },
+    )
+    if (sum) {
+      d.form_schema.fields.push(
+        { id: 'rows', type: 'table', label: '明细', columns: [{ id: 'amt', type: 'amount', label: '金额' }] },
+        { id: 'total', type: 'amount', label: '合计', calc: { kind: 'sum', field: 'rows', column: 'amt' } },
+      )
+      Object.assign(d.field_perms, { rows: 'editable', total: 'readonly' })
+      d.form_data.rows = [{ amt: '123.45' }, { amt: '6.78' }]
+    }
+    Object.assign(d.field_perms, { proof: 'editable', extra: 'editable', secret: 'hidden' })
+    return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
+  }
+  const mp = boot({ api, storage: new Map() })
+  await until('登录表单', () => mp.has('login'))
+  mp.fire('username', 'input', { value: 'admin' })
+  mp.fire('password', 'input', { value: 'right' })
+  await mp.tap('login')
+  await mp.at('index')
+  if (message) {
+    mp.go('/pages/notifications/index')
+    await mp.tap('n-93')
+    await until('催办消息已读', () => api.workflow.notifyRead)
+  } else {
+    await mp.tap('wf-todo')
+    await mp.tap('wf-' + api.ids.workflow)
+  }
+  await mp.at('workflow-detail')
+  if (!buttons) {
+    await until('普通审批', () => mp.has('wf-approve'))
+    return { api, mp, state }
+  }
+  await until('主操作', () => mp.has('wf-custom-finish'))
+  assert.ok(!mp.has('wf-approve') && !mp.has('wf-reject'))
+  const input = (id, value) => mp.fire('input-' + id, 'input', { value })
+  const open = async () => {
+    input('note', '本次编辑')
+    await mp.tap('wf-custom-finish')
+    await until('弹出确认', () => mp.has('wf-submit'))
+  }
+  const hide = async () => {
+    mp.hide()
+    await until('后台隐藏表单', () => !mp.has('field-note'))
+  }
+  return { api, mp, state, input, open, hide }
+}
+
+test('业务办理：待办、必填定位、条件隐藏、禁止意见、连点只发一次并只返回一层', async () => {
+  const { api, mp, input } = await customCase({ buttons: [{ ...finish, opinion: 'none' }] })
+  await mp.tap('wf-custom-finish')
+  await until('字段标红并滚动', () => mp.has('error-note') && mp.scrolls[0] === '#field-note')
+  assert.ok(!mp.has('sheet') && !api.acts.length)
+  input('note', 'show')
+  await until('联动显示', () => mp.has('input-extra'))
+  input('extra', '不能带')
+  input('note', 'hide')
+  await until('条件隐藏', () => !mp.has('field-extra'))
+  await mp.tap('wf-custom-finish')
+  await mp.see('待验收')
+  assert.ok(!mp.has('wf-opinion'))
+  await mp.tap('wf-submit')
+  mp.fire('wf-submit', 'tap')
+  await mp.at('workflow')
+  assert.equal(api.acts.length, 1)
+  assert.deepEqual(api.acts[0], { action: 'custom', task_id: '9', action_id: 'finish', key: api.acts[0].key, form: { note: 'hide' } })
+})
+
+test('业务办理：消息进详情、上传中禁止校验，危险操作二次确认、必填意见和完全省略 form', async () => {
+  const { api, mp, state, input } = await customCase({ message: true })
+  state.upload = Promise.withResolvers()
+  input('note', '不提交')
+  await mp.tap('file-add-proof')
+  await until('限速上传', () => api.uploads.length === 1 && mp.classes('wf-custom-finish').includes('btn-disabled'))
+  await mp.tap('wf-more')
+  await mp.tap('wf-custom-stop')
+  await mp.see('不会提交本次表单修改')
+  await mp.see('终止流程')
+  assert.match(mp.classes('wf-submit'), /btn-danger/)
+  mp.fire('wf-opinion', 'input', { value: '   ' })
+  mp.fire('wf-submit', 'tap')
+  assert.equal(state.attempts.length, 0)
+  mp.fire('wf-opinion', 'input', { value: '  无需继续  ' })
+  await mp.tap('wf-submit')
+  await mp.at('notifications')
+  state.upload.resolve()
+  assert.deepEqual(api.acts[0], { action: 'custom', task_id: '9', action_id: 'stop', key: api.acts[0].key, opinion: '无需继续' })
+})
+
+test('业务办理：400 挂到字段，前后台保留编辑，401 续期重放原键，成功丢回复由记录确认', async () => {
+  const { api, mp, state, open, hide } = await customCase()
+  await open()
+  state.fail = 400
+  await mp.tap('wf-submit')
+  await mp.see('备注格式不符')
+  assert.ok(mp.has('error-note'))
+  assert.ok(!mp.toasts.some(t => t.includes('未显示')))
+  await hide()
+  state.read = Promise.withResolvers()
+  mp.show()
+  assert.ok(!mp.has('input-note'))
+  state.read.resolve()
+  await until('重验', () => mp.has('input-note'))
+  await mp.tap('wf-custom-finish')
+  state.fail = 0
+  api.expireToken()
+  api.loseNextReply()
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(state.attempts.length, 3)
+  assert.notEqual(state.attempts[0].key, state.attempts[1].key)
+  assert.deepEqual(state.attempts[1], state.attempts[2])
+  assert.equal(api.acts.length, 1)
+  assert.deepEqual(api.acts[0].form, { note: '本次编辑' })
+})
+
+test('业务办理：提交与重取都失败仍保留面板、表单与意见，原键重试', async () => {
+  const { api, mp, state, open } = await customCase()
+  await open()
+  mp.fire('wf-opinion', 'input', { value: '已检查' })
+  state.fail = state.readFailure = 503
+  await mp.tap('wf-submit')
+  await mp.see('未收到办理结果')
+  assert.ok(mp.has('sheet') && mp.has('wf-opinion'))
+  state.fail = state.readFailure = 0
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(state.attempts.length, 2)
+  assert.deepEqual(state.attempts[0], state.attempts[1])
+  assert.equal(api.acts.length, 1)
+  assert.equal(api.acts[0].opinion, '已检查')
+  assert.deepEqual(api.acts[0].form, { note: '本次编辑' })
+})
+
+for (const status of [403, 404, 409]) test('业务办理：失权或改派 ' + status + ' 禁止再提交', async () => {
+  const { api, mp, state, open } = await customCase()
+  await open()
+  mp.fire('wf-opinion', 'input', { value: '旧意见' })
+  state.fail = status
+  api.workflow.task = '10'
+  await mp.tap('wf-submit')
+  await mp.see('服务端拒绝' + status)
+  // 409 的错误文案和重取后的任务分别更新，等面板切到失效状态再检查控件。
+  if (status === 409) await mp.see('操作不可用')
+  assert.ok(!mp.has('wf-submit') && !mp.has('wf-opinion'))
+  if (status !== 409) assert.ok(!mp.has('sheet') && !mp.has('input-note'))
+  assert.equal(state.attempts.length, 1)
+  assert.equal(api.acts.length, 0)
+})
+
+test('业务办理：后台重验换任务，重挂期间不重复选，迟到的附件和旧编辑不进入新任务', async () => {
+  const { api, mp, state, input, hide, open } = await customCase()
+  state.upload = Promise.withResolvers()
+  input('note', '旧任务')
+  await mp.tap('file-add-proof')
+  await until('上传开始', () => api.uploads.length === 1)
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('任务重新加载', () => mp.has('input-note'))
+  assert.match(mp.classes('file-add-proof'), /row-disabled/)
+  state.upload.resolve()
+  await mp.tap('wf-custom-finish')
+  await until('旧值已清空', () => mp.has('error-note'))
+  await open()
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(api.acts[0].task_id, '10')
+  assert.deepEqual(api.acts[0].form, { note: '本次编辑' })
+})
+
+test('业务办理：未知去向只提示更新，禁用业务按钮且不冒充普通同意', async () => {
+  const { mp, state } = await customCase({ buttons: [{ ...finish, target: 'future' }] })
+  await mp.see('请更新客户端')
+  assert.match(mp.classes('wf-custom-finish'), /btn-disabled/)
+  mp.fire('wf-custom-finish', 'tap')
+  assert.ok(!mp.has('sheet') && state.attempts.length === 0)
+})
+
+test('业务办理：后台重验失败不能照旧权限提交', async () => {
+  const { mp, state, open, hide } = await customCase()
+  await open()
+  await hide()
+  state.readFailure = 503
+  mp.show()
+  await mp.see('审批单打不开')
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  mp.fire('wf-submit', 'tap')
+  assert.equal(state.attempts.length, 0)
+})
+
+test('业务办理：409 后重取失败不能提交', async () => {
+  const { mp, state, open } = await customCase()
+  await open()
+  state.fail = 409
+  state.readFailure = 503
+  await mp.tap('wf-submit')
+  await mp.see('服务端拒绝409')
+  assert.match(mp.classes('wf-submit'), /btn-disabled/)
+  assert.equal(state.attempts.length, 1)
+})
+
+test('业务办理：结果不明且重验失败时修改意见不能用旧权限发送新请求', async () => {
+  const { mp, state, open } = await customCase()
+  await open()
+  state.fail = state.readFailure = 503
+  await mp.tap('wf-submit')
+  await mp.see('未收到办理结果')
+  mp.fire('wf-opinion', 'input', { value: '新意见' })
+  await until('不同请求禁用', () => mp.classes('wf-submit').includes('btn-disabled'))
+  mp.fire('wf-submit', 'tap')
+  assert.equal(state.attempts.length, 1)
+})
+
+test('业务办理：未知的次要按钮不阻断其他操作的编辑，连点只上传一次', async () => {
+  const { api, mp, state, open } = await customCase({ buttons: [finish, { ...cancel, target: 'future' }] })
+  state.upload = Promise.withResolvers()
+  await mp.tap('file-add-proof')
+  mp.fire('file-add-proof', 'tap')
+  await until('开始上传', () => api.uploads.length > 0)
+  state.upload.resolve()
+  await open()
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(api.uploads.length, 1)
+  assert.equal(api.acts[0].form.note, '本次编辑')
+  assert.equal(api.acts[0].form.proof.length, 1)
+})
+
+test('普通审批：400 后修改字段再开面板保留意见，换任务清除旧意见', async () => {
+  const { api, mp, state } = await customCase({ buttons: null })
+  mp.fire('input-note', 'input', { value: '初稿' })
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  mp.fire('wf-opinion', 'input', { value: '仅限原任务' })
+  state.fail = 400
+  await mp.tap('wf-submit')
+  await mp.see('备注格式不符')
+  mp.fire('input-note', 'input', { value: '修订' })
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await until('再次拒绝', () => state.attempts.length === 2 && !mp.has('sheet'))
+  assert.equal(state.attempts[1].opinion, '仅限原任务')
+  api.workflow.task = '10'
+  mp.hide()
+  await until('隐藏', () => !mp.has('input-note'))
+  mp.show()
+  await until('新任务', () => mp.has('input-note'))
+  mp.fire('input-note', 'input', { value: '新内容' })
+  state.fail = 0
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.equal(api.acts[0].opinion, undefined)
+})
+
+test('业务办理：编译产物能渲染明细金额合计', async () => {
+  const { mp } = await customCase({ sum: true })
+  await mp.see('130.23')
+})
+
+test('改派后提交被拒，待办和角标刷新，详情只重取一次', async () => {
+  const { api, mp, state, open } = await customCase()
+  await open()
+  const before = api.calls.length
+  state.fail = 409
+  api.workflow.task = '10'
+  await mp.tap('wf-submit')
+  await mp.see('服务端拒绝409')
+  const gets = api.calls.slice(before).map(c => c.route).filter(r => r.startsWith('GET /api/v1/sys/workflow/'))
+  assert.ok(gets.includes('GET /api/v1/sys/workflow/inbox/todo'))
+  assert.ok(gets.includes('GET /api/v1/sys/workflow/inbox/counts'))
+  assert.equal(gets.filter(r => r.endsWith('/instances/' + api.ids.workflow)).length, 1)
+})
+
+test('后台上传失败后，重挂的表单仍显示错误，换任务后清除', async () => {
+  const { api, mp, state, hide } = await customCase()
+  state.upload = Promise.withResolvers()
+  state.uploadFailure = true
+  await mp.tap('file-add-proof')
+  await until('上传开始', () => api.uploads.length === 1)
+  await hide()
+  state.upload.resolve()
+  mp.show()
+  await mp.see('服务端拒绝503')
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('新任务显示', () => mp.has('file-add-proof'))
+  assert.ok(!mp.text().includes('服务端拒绝503'))
+})
+
+for (const mixed of [false, true]) {
+  test(`业务办理：400 的隐藏、条件不成立和缺失字段只给通用提示${mixed ? '，可见错误仍标红定位' : ''}`, async () => {
+    const { mp, state, open, input } = await customCase()
+    await open()
+    state.fail = 400
+    state.fields = { extra: '内部错误一', secret: '内部错误二', absent: '内部错误三' }
+    if (mixed) state.fields.note = '备注格式不符'
+    await mp.tap('wf-submit')
+    await until('通用提示', () => mp.toasts.includes('有未显示的表单项校验失败，请刷新后重试。') && !mp.has('wf-submit'))
+    if (mixed) {
+      await mp.see('备注格式不符')
+      await until('定位到可见字段', () => mp.has('error-note') && mp.scrolls[0] === '#field-note')
+    } else {
+      assert.deepEqual(mp.scrolls, [])
+    }
+    assert.doesNotMatch(mp.text() + mp.toasts.join(''), /内部|附加|extra|secret|absent/)
+    input('note', 'show')
+    await until('条件变化显示附加字段', () => mp.has('input-extra'))
+    assert.ok(!mp.has('error-extra'))
+  })
+}
+
+test('换任务后旧上传才失败，新表单没有旧错误', async () => {
+  const { api, mp, state, hide } = await customCase()
+  state.upload = Promise.withResolvers()
+  state.uploadFailure = true
+  await mp.tap('file-add-proof')
+  await until('上传开始', () => api.uploads.length === 1)
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('新任务显示', () => mp.has('file-add-proof'))
+  state.upload.resolve()
+  await until('上传结束', () => !mp.classes('file-add-proof').includes('row-disabled'))
+  assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
 })

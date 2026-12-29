@@ -85,6 +85,7 @@ export type ProgressTask = {
 }
 
 export type ProgressRecord = {
+  actor_id?: string | null
   id: string
   task_id: string | null
   action: string
@@ -94,7 +95,7 @@ export type ProgressRecord = {
   node_name: string | null
   target_user_name: string | null
   opinion: string | null
-  detail: { to?: string; to_name?: string; mode?: string; name?: string; business_status?: string } | null
+  detail: { action_id?: string; to?: string; to_name?: string; mode?: string; name?: string; business_status?: string } | null
   created_time: string
 }
 

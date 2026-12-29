@@ -67,11 +67,15 @@ Taro 按后缀选文件：`http.ts`（H5，什么都不注入）/ `http.weapp.ts
 - **右上角不放按钮**：那里是微信的胶囊
 - 组件是手写的，没用 NutUI / Taroify：它们的 peer 还停在 React 18（2026-12-22 查），`tdesign-miniprogram` 编不了 H5
 
+微信工具曾因 WXSS 中的通配符选择器拒绝编译整个项目。用明确的类名选中元素，`tests/weapp.test.mjs` 会检查所有编译出的 WXSS。
+
 ## 审批表单（`components/workflow-form.tsx`）
 
 发起、审批时填写、被退回后修改三处共用，口径照[移动端那份](../mobile/src/components/AGENTS.md)；草稿和 AI 标记的取舍用 `@admin/api` 的 `draft-save.ts` / `ai-marks.ts`。
 
-- 🔴 **上传完之前不能提交**（`onUploading`）：文件 ID 传完才进表单，早点一下就是一张**没有附件**的单，而界面上什么都没说
+- 有 `my_task_id` 才展示 `business_actions`，普通动作看 `capabilities`。业务按钮走共享 `businessRequest` 和 `customPayload`，免校验时整个 `form` 都省略，不能套普通操作的 `resume` 默认值。
+- `useAct` 挂在详情层。切后台重验时隐藏表单，重验失败只允许原样重放结果不明的业务请求。任务变化清编辑及意见，保留 409 原因。模拟微信曾复现双 503 后面板卸载、重试换键，现由 `tests/weapp.test.mjs` 检查原键和请求体。
+- `useUploads` 在页面层同步锁住选择器和上传，字段重挂不能并行再选，迟到的结果按任务丢弃。上传中拦发起和依赖表单的动作，免校验按钮仍可用。
 - 🔴 **提交前 `await draft.stop()`**：不停的话迟到的自动保存会把服务端刚删掉的草稿又写回来
 - 🔴 **附件要先拷成原来的名字再传**（`files.weapp.ts`）：`wx.uploadFile` 不能指定文件名，用的是临时路径的末段，而后端按扩展名判类型
 - 🔴 **`Taro.chooseMessageFile` 只能用回调**：类型写着返回 Promise，Taro 4.3.3 的名单里没有它，`.then` 当场报错，用户看到的是点了没反应。
