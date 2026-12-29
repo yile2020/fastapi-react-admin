@@ -1,7 +1,7 @@
 import { ActionBar } from '@/components/ui/action-bar'
 import { Banner } from '@/components/ui/feedback'
 import { ConfirmSheet, Sheet, SheetClose } from '@/components/ui/sheet'
-import { type ActionDraft, hasWorkflowChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { usePreventRemove } from 'expo-router/react-navigation'
@@ -266,8 +266,9 @@ function Detail({
   const [previous, setPrevious] = useState(buttons)
   // 任务 ID 可能没变，但重新取详情时字段已只读或办理权限已收回。
   const [rights, setRights] = useState({ editable, editableHere })
-  const revoked = (rights.editableHere && !editableHere) || [...rights.editable].some(id => !editable.has(id))
-  if (rights.editable !== editable || rights.editableHere !== editableHere) setRights({ editable, editableHere })
+  const confirmed = verified ? { editable, editableHere } : null
+  const revoked = lostWorkflowEditRights(rights, confirmed)
+  if (confirmed && (rights.editable !== editable || rights.editableHere !== editableHere)) setRights(confirmed)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
   if (taskOf !== d.my_task_id || revoked || lost || (selection && !button && !selection.expired)) {
     setTaskChanged(true)
@@ -751,13 +752,11 @@ function ActionSheet({
     if (need.sign) body.sign_mode = sign
     // 「在我之后」加签 = 我这一票是同意：和同意一样要过本节点的必填、带上我改的字段（同 web）
     if (action === 'approve' || (action === 'add_sign' && sign === 'after')) {
-      const missing = missingRequired(d.form_schema, { ...d.form_data, ...patch }, editable)
-      if (Object.keys(missing).length) {
-        setError(t('请先填写：{{f}}', { f: Object.values(missing).join('、') }))
+      const { missing, changes } = approvalChanges(d.form_schema, { ...d.form_data, ...patch }, patch, editable)
+      if (missing.length) {
+        setError(t('请先填写：{{f}}', { f: missing.join('、') }))
         return
       }
-      const { inactive } = formRules(d.form_schema, { ...d.form_data, ...patch })
-      const changes = Object.fromEntries(Object.entries(patch).filter(([id]) => editable.has(id) && !inactive.has(id)))
       if (Object.keys(changes).length) body.form = changes
       if (action === 'approve' && resubmit && (d.select_nodes ?? []).length) {
         const empty = d.select_nodes.filter((n) => !picks[n.id]?.length)

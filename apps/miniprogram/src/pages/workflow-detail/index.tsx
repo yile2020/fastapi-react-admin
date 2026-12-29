@@ -3,7 +3,7 @@ import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { createContext, useContext, type PropsWithChildren, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type ActionDraft, hasWorkflowChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
+import { type ActionDraft, hasWorkflowChanges, lostWorkflowEditRights, approvalChanges, activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { ActionBar, Banner, Button, ConfirmActions, ConfirmSheet, Sheet, Skeleton, StateBlock, Tag, Textarea } from '@/components/mobile'
@@ -192,8 +192,9 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
   const [previous, setPrevious] = useState(buttons)
   // 任务 ID 可能没变，但重新取详情时字段已只读或办理权限已收回。
   const [rights, setRights] = useState({ editable, editableHere })
-  const revoked = (rights.editableHere && !editableHere) || [...rights.editable].some(id => !editable.has(id))
-  if (rights.editable !== editable || rights.editableHere !== editableHere) setRights({ editable, editableHere })
+  const confirmed = verified ? { editable, editableHere } : null
+  const revoked = lostWorkflowEditRights(rights, confirmed)
+  if (confirmed && (rights.editable !== editable || rights.editableHere !== editableHere)) setRights(confirmed)
   const lost = previous.some(old => !buttons.some(b => b.id === old.id && isKnownAction(b) === isKnownAction(old)))
   if (taskOf !== d.my_task_id || revoked || lost || (selection && !button && !selection.expired)) {
     setTaskChanged(true)
@@ -298,10 +299,8 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
 
   /** 同意（和「在我之后」加签）要一起交的内容；还有没填的就抛出要说的话 */
   const formBody = (action: Action): Partial<ActBody> => {
-    const missing = Object.values(missingRequired(d.form_schema, merged, editable))
+    const { missing, changes } = approvalChanges(d.form_schema, merged, patch, editable)
     if (missing.length > 0) throw new Error(t('请先填写：{{f}}', { f: missing.join('、') }))
-    const { inactive } = formRules(d.form_schema, merged)
-    const changes = Object.fromEntries(Object.entries(patch).filter(([id]) => editable.has(id) && !inactive.has(id)))
     const body: Partial<ActBody> = Object.keys(changes).length > 0 ? { form: changes } : {}
     if (action !== 'approve' || nodes.length === 0) return body
     const empty = nodes.filter((n) => !picks[n.id]?.length)

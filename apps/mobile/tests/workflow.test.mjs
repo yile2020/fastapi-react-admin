@@ -205,8 +205,39 @@ test('四栏查询携带关键词，空词与首页共用缓存，抄送已读�
   assert.ok(invalidated.some(key => key.join('/') === 'workflow/inbox/cc'))
 })
 
+const edits = load('../../../packages/api/src/workflow-edits.ts', { './workflow-form': form })
+
+test('同任务重查和目录变化保留备注，明确失权再恢复后必须重填，只提交新备注', () => {
+  const { lostWorkflowEditRights, approvalChanges, hasWorkflowChanges } = edits
+  const schema = { fields: [{ id: 'note', type: 'text', label: '备注', required: true }, { id: 'ref', type: 'relation' }] }
+  const allowed = { editableHere: true, editable: new Set(['note']) }
+  const server = { ref: '9007199254740993123' }
+  let patch = form.editPatch({}, 'note', '旧备注', server)
+  const sent = []
+  const submit = () => {
+    const { missing, changes } = approvalChanges(schema, { ...server, ...patch }, patch, allowed.editable)
+    if (!missing.length) sent.push({ ...changes })
+    return [...missing]
+  }
+  // 重查中、失败或超时都没有新的确认详情。目录变化不影响备注的编辑权限。
+  assert.equal(lostWorkflowEditRights(allowed, null), false)
+  assert.equal(lostWorkflowEditRights(allowed, { ...allowed, editable: new Set(['note']) }), false)
+  assert.equal(patch.note, '旧备注')
+  const readonly = { editableHere: true, editable: new Set() }
+  assert.ok(lostWorkflowEditRights(allowed, { ...allowed, editableHere: false }))
+  if (lostWorkflowEditRights(allowed, readonly)) patch = {}
+  assert.equal(lostWorkflowEditRights(readonly, allowed), false)
+  assert.equal(hasWorkflowChanges(patch, 0, {}, {}, {}, {}), false)
+  assert.equal(patch.note, undefined)
+  assert.deepEqual(submit(), ['备注'])
+  assert.equal(sent.length, 0)
+  patch = form.editPatch(patch, 'note', '新备注', server)
+  assert.deepEqual(submit(), [])
+  assert.deepEqual(sent, [{ note: '新备注' }])
+})
+
 test('离开确认按原值判断，表单改回、意见清空、选人还原和任务清理后可直接返回', () => {
-  const { hasWorkflowChanges } = load('../../../packages/api/src/workflow-edits.ts')
+  const { hasWorkflowChanges } = edits
   const initial = { approver: ['9007199254740993001'] }
   const dirty = ({ patch = {}, uploading = 0, opinions = {}, actions = {}, picks = initial } = {}) =>
     hasWorkflowChanges(patch, uploading, opinions, actions, picks, initial)

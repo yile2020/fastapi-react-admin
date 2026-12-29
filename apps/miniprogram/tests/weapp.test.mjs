@@ -618,6 +618,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   directoryGate = Promise.withResolvers()
   mp.show()
   await until('展示普通审批并已发目录请求', () => mp.has('field-ref') && lookups.length === 2)
+  assert.match(mp.node('input-note'), /保留未提交编辑/)
   masked()
   await hide()
   mode = 'revoked'
@@ -630,6 +631,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   await mp.see('天数')
   directoryGate.resolve()
   await until('仍可填写普通审批', () => mp.has('input-note'))
+  assert.match(mp.node('input-note'), /保留未提交编辑/)
   masked()
   assert.deepEqual(lookups, [id, id])
   assert.equal(api.acts.length, 0)
@@ -651,15 +653,28 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
   assert.deepEqual(lookups, Array(5).fill(id))
   assert.equal(api.acts.length, 0)
 
-  // 同一任务的备注不会因为授权重查而消失。只有主动确认才提交，关联字段不进补丁。
+  // 目录变化不影响可编辑的备注。但详情已明确把它改成只读，恢复权限也不能复用旧值。
   await hide()
   mode = 'ordinary'
   mp.show()
   await mp.see('重新授权的登记')
+  await until('恢复填写备注', () => mp.has('input-note'))
+  assert.doesNotMatch(mp.node('input-note'), /保留未提交编辑/)
+  assert.equal(mp.alerts.at(-1), null)
+  await mp.tap('wf-approve')
+  await mp.tap('wf-submit')
+  await mp.see('请先填写：备注')
+  assert.equal(api.acts.length, 0)
+  await mp.tap('wf-return')
+  await until('关面板重填备注', () => !mp.has('sheet'))
+  mp.fire('input-note', 'input', { value: '重新填写的备注' })
   await mp.tap('wf-approve')
   await mp.tap('wf-submit')
   await until('确认后提交', () => api.acts.length === 1)
-  assert.deepEqual(api.acts[0].form, { note: '保留未提交编辑' })
+  await mp.at('index')
+  assert.equal(api.acts.length, 1)
+  assert.deepEqual(api.acts[0].form, { note: '重新填写的备注' })
+  assert.equal(api.draft(), null)
 })
 
 const finish = { id: 'finish', name: '办结', style: 'primary', target: 'next', validate: true, opinion: 'optional', businessStatus: '待验收' }
