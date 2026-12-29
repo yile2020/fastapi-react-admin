@@ -10,19 +10,18 @@ files:
 下面这些写法在一种方言上是绿的，在另一种上**静默写错数据**或要等到回滚那天才炸，守卫都抓不到。
 完整的踩坑记录见 `apps/api/backend/alembic/AGENTS.md`。
 
-逐条核对新增或改动的迁移（以及 `data_migration.py` 的 helper）：
+逐条核对 PR 涉及的迁移（包括删除和改名）及 `data_migration.py` 的 helper：
 
-1. **进过 tag 的迁移文件不再改。** 修错写一条新迁移。改旧迁移只影响「之后新装的」，已经升过的库对不上而且没人报错（根 `CLAUDE.md`「1.0 起的兼容约定」）。
-   判断：`git tag --contains <最早引入该文件的提交>` 非空，或 `git cat-file -e <最近的 release tag>:<文件路径>` 成功，就是已发布。
-   只有**能证明**还没进过任何 tag 的迁移可以直接改（#557 就是这样，PR 描述里写明了）。要有正面证据，查不到 tag 不等于没发布：
-   - 本 PR 新增的迁移文件（基准分支上还不存在）一定没发布，可以随便改。
-   - 基准分支上已有的迁移：**不管本地有没有 tag，都先 `git fetch --tags --force origin`**。本地 tag 可能不全（只有 `v1.2.0`、缺了真正带上
-     `ba000000mcpintoopen` 的 `v1.3.0`），拿不全的 tag 做否定判断会把已发布的迁移当成未发布。
-     fetch 成功后用 `git tag -l 'v*' --sort=-v:refname | head -1` 取最新 release tag，按上面两条命令判断，两条都不成立才算未发布。
-   - 本地已有的 tag 只能用来**证明已发布**（上面任一条成立就是已发布，不用等 fetch）；不能用来证明未发布。
-   - fetch 失败、仓库是浅克隆（`git rev-parse --is-shallow-repository` 为 `true`，`git tag --contains` 看不到完整历史），
-     或者 fetch 后仍拿不到任何 tag 时，tag 列表是否完整无法确认，**按已发布处理**：照样报这一条，并写明「无法确认 release tag 是否完整，无法确认该迁移是否已发布」，
-     请作者给出未发布的依据（例如引入该文件的提交晚于最新 release tag），不要因为查不到就放行。
+1. **进过任一发布树的迁移都不能改、删、改名或重加。** 修错写新迁移，已经升级的库不会重跑旧迁移。只对 `alembic/versions/*.py` 做此项核验。
+   - 用 `git diff --no-renames --name-only -z <base>...<head>` 收集 PR 变动路径，改名按删除和新增分别查。即使基线没有该文件也要查。例如 v1 有、v2 删除、PR 重加同一路径，仍须报出 v1 和路径。
+   - 在完整仓库用 `git ls-remote --refs --tags <发布仓库> 'refs/tags/v*'` 获取所有版本标签及对象 ID（含预发布，核实远端是上游，不能默认是 fork 的 origin）。与本地同名标签核对，**禁止强制更新、删除或覆盖标签**。
+   - 逐个用 `git ls-tree -r -z --name-only <对象ID>^{commit} -- apps/api/backend/alembic/versions` 比对完整路径。任一树命中即已发布。只看最新标签会漏重加，用提交祖先关系也会误判发布前已删除的文件。只有全部树可读且均未命中才放行本条。
+   - 浅克隆、缺少基线或历史对象、远端不可用、没有版本标签、标签冲突或命令失败时，报「无法判定」及具体原因，要求在完整可信的副本复核，不能静默放行。
+
+   可在仓库根目录用可信版本的只读样例复核（0 通过，1 已发布，2 无法判定）：
+   ```sh
+   node .agents/examples/check-released-migrations.mjs "$BASE_SHA" "$HEAD_SHA" "$UPSTREAM_URL"
+   ```
 
 2. **手拼的 `sa.table(..., sa.column(...))` 里，时间列要带类型。** 没类型时 SQL Server 驱动把带时区的 datetime 按 `datetime2` 绑定，时区被丢掉，东八区快 8 小时，不报错（#557）。
    ```python
