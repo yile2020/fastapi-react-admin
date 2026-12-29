@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+
+import { Button } from '@admin/ui/components/button'
 
 import { b, s, type Demo, type Knob, type KnobSet, type KnobValues } from '../kit'
 
@@ -10,43 +12,46 @@ const device = {
   width: select('屏幕宽度', '390', '320'),
   dark: bool('深色模式'),
   language: select('语言', '中文', 'English'),
-  platform: select('示例代码', '小程序', 'App'),
 }
 
-function Phone({ example }: { example: KnobValues }) {
-  const frame = useRef<HTMLIFrameElement>(null)
-  const [missing, setMissing] = useState(false)
-  const ready = useRef(false)
-  useEffect(() => {
-    const send = () => frame.current?.contentWindow?.postMessage({ type: 'mobile-demo', example }, location.origin)
-    const timeout = window.setTimeout(() => setMissing(!ready.current), 8000)
-    function receive(e: MessageEvent) {
-      if (e.source !== frame.current?.contentWindow || e.origin !== location.origin || e.data?.type !== 'mobile-ready') return
-      window.clearTimeout(timeout)
-      ready.current = true
-      setMissing(false)
-      send()
-    }
-    window.addEventListener('message', receive)
-    send()
-    return () => {
-      window.clearTimeout(timeout)
-      window.removeEventListener('message', receive)
-    }
-  }, [example])
+function Phone({ example, app }: { example: KnobValues; app: boolean }) {
+  const root = app ? '/app-sandbox/' : '/mobile-sandbox/'
+  const path = root + 'index.html'
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(example)) params.set(key, String(value))
+  // 只起 Vite 时，找不到的 HTML 也可能以 200 返回后台入口，不能让 iframe 反复套后台。
+  const { data: available, isFetching, refetch } = useQuery({
+    queryKey: ['sandbox-preview', path],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(path, { signal })
+      return response.ok && (await response.text()).includes(root)
+    },
+    retry: false,
+    staleTime: 30_000,
+  })
   return (
     <div className="w-full overflow-auto">
       <div className="mx-auto w-fit rounded-[30px] border bg-foreground p-1.5 shadow-sm">
-        <iframe
-          ref={frame}
-          title="小程序 H5 交互预览"
-          src="/mobile-sandbox/index.html"
-          width={Number(example.width)}
-          height={440}
-          className="block max-w-none rounded-[24px] border-0"
-        />
+        {available ? (
+          <iframe
+            title={app ? '手机 App 网页预览' : '小程序 H5 交互预览'}
+            src={path + '?' + params.toString()}
+            width={Number(example.width)}
+            height={440}
+            className="block max-w-none rounded-[24px] border-0"
+          />
+        ) : (
+          <div className="flex h-[440px] flex-col items-center justify-center gap-3 rounded-[24px] bg-background p-6 text-center text-sm" style={{ width: Number(example.width) }}>
+            {isFetching ? '正在检查预览…' : <>
+              <strong>预览还没构建</strong>
+              <span>在仓库根目录运行</span>
+              <code className="break-all text-xs">{app ? 'pnpm --filter @admin/mobile preview:build' : 'pnpm --filter @admin/miniprogram catalog:h5'}</code>
+              <span>将 {app ? 'apps/mobile/preview/dist' : 'apps/miniprogram/dist/catalog'} 的内容放到同源 {root}</span>
+              <Button variant="outline" onClick={() => void refetch()}>重新检查</Button>
+            </>}
+          </div>
+        )}
       </div>
-      {missing && <p className="mt-2 text-center text-sm text-muted-foreground">预览未响应，请检查手机端目录是否已构建并部署。</p>}
     </div>
   )
 }
@@ -153,12 +158,19 @@ const entries: MobileDemo[] = [
   },
 ]
 
-export const MOBILE_DEMOS: Demo[] = entries.map((entry) => ({
-  ...entry,
-  id: 'mobile-' + entry.name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
-  group: 'phone',
-  source: 'apps/miniprogram/src/components/mobile.tsx',
-  knobs: { ...device, ...entry.knobs },
-  render: (v) => <Phone example={resolve(entry, v)} />,
-  code: (v) => snippet(resolve(entry, v)),
-}))
+function demos(app: boolean): Demo[] {
+  return entries.map((entry) => ({
+    ...entry,
+    id: 'mobile-' + entry.name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase(),
+    group: ['Button', 'Input', 'Textarea', 'SearchField', 'CheckRow'].includes(entry.name) ? 'form'
+      : ['ConfirmSheet', 'Sheet'].includes(entry.name) ? 'overlay'
+      : ['ActionBar', 'Segmented'].includes(entry.name) ? 'nav' : 'display',
+    source: app ? 'apps/mobile/src/components/' : 'apps/miniprogram/src/components/mobile.tsx',
+    knobs: { ...device, ...entry.knobs },
+    render: (v) => <Phone app={app} example={resolve(entry, v)} />,
+    code: (v) => snippet(resolve(entry, { ...v, platform: app ? 'App' : '小程序' })),
+  }))
+}
+
+export const MOBILE_DEMOS = demos(false)
+export const APP_DEMOS = demos(true)

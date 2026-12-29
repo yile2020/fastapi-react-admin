@@ -2,6 +2,7 @@ const path = require('node:path')
 
 const packages = path.resolve(__dirname, '../../../packages')
 /** `@admin/api` / `@admin/i18n` 导出的是 TS 源码，Taro 默认不编译 src 以外的文件 */
+const demo = process.env.TARO_ENV === 'h5' && process.env.MOBILE_DEMO === '1'
 const catalog = process.env.TARO_ENV === 'h5' && process.env.MOBILE_CATALOG === '1'
 const compile = {
   // @tanstack 发布的是 ES2022（`#私有字段`），低版本微信的 JS 引擎不认，一起转
@@ -15,7 +16,7 @@ const webGlobals = path.join(src, 'platform/web-globals.ts')
  * - 小程序：必须是完整地址，生产要用后台登记过的 HTTPS 合法域名
  * - H5：默认空串 = 同源（refresh cookie 是 `SameSite=Lax`，跨站部署浏览器不带）；开发时由下面的 proxy 转给后端
  */
-const api = process.env.TARO_APP_API_BASE
+const api = demo ? '/mobile-demo' : process.env.TARO_APP_API_BASE
 const isH5 = process.env.TARO_ENV === 'h5'
 const DEV_API = 'http://127.0.0.1:8088'
 
@@ -35,7 +36,7 @@ module.exports = {
   designWidth: 750,
   deviceRatio: { 640: 1.17, 750: 1, 828: 0.905 },
   sourceRoot: catalog ? 'catalog' : 'src',
-  outputRoot: catalog ? 'dist/catalog' : `dist/${process.env.TARO_ENV}`,
+  outputRoot: catalog ? 'dist/catalog' : demo ? 'dist/demo' : `dist/${process.env.TARO_ENV}`,
   framework: 'react',
   // prebundle 没在 React 19 下验过，先关着
   compiler: { type: 'webpack5', prebundle: { enable: false } },
@@ -64,7 +65,7 @@ module.exports = {
         splitChunks: { cacheGroups: { shared: { name: 'shared', chunks: 'async', minChunks: 2, enforce: true, priority: 1 } } },
       })
     },
-    publicPath: catalog ? '/mobile-sandbox/' : '/',
+    publicPath: catalog ? '/mobile-sandbox/' : demo ? '/mobile-demo/' : '/',
     staticDirectory: 'static',
     router: { mode: 'hash' },
     // 根字号封顶：默认 40 会让电脑浏览器里的字和按钮放大到两倍

@@ -55,7 +55,6 @@ export const TIERS = [
     label: '复杂组件',
     hint: '有外部契约：要喂数据源、接状态或注入能力。拿走前先读它的契约。',
   },
-  { id: 'mobile', label: '手机端', hint: '小程序 H5 真实组件，可以切换主题、宽度和代码。' },
   { id: 'token', label: '设计令牌', hint: '不是组件，是主题变量。改 globals.css 一处。' },
 ] as const
 
@@ -71,7 +70,6 @@ export const GROUPS = [
   // ── 复杂组件 ──
   { id: 'table', label: '表格', tier: 'complex' },
   { id: 'composite', label: '成套能力', tier: 'complex' },
-  { id: 'phone', label: '移动组件', tier: 'mobile' },
   // ── 设计令牌 ──
   { id: 'theme', label: '主题', tier: 'token' },
 ] as const satisfies readonly { id: string; label: string; tier: TierId }[]

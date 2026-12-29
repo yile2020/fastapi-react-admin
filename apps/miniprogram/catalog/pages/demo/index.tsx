@@ -1,6 +1,5 @@
 import { View } from '@tarojs/components'
 import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 
 import { ActionBar, Button, ConfirmSheet, Group, Input, ListRow, Sheet, Tag, Textarea } from '@/components/mobile'
 import { Icon } from '@/components/ui'
@@ -27,22 +26,21 @@ type Example = {
 }
 
 export default function CatalogPage() {
-  const [example, update] = useState<Example>()
-  const { i18n } = useTranslation()
-  useEffect(() => {
-    function receive(e: MessageEvent) {
-      if (window.parent === window || e.source !== window.parent || e.origin !== location.origin || e.data?.type !== 'mobile-demo') return
-      const next: Example = e.data.example
-      if (!next || typeof next.name !== 'string') return
-      void i18n.changeLanguage(next.en ? 'en-US' : 'zh-CN')
-      update(next)
-    }
-    window.addEventListener('message', receive)
-    window.parent.postMessage({ type: 'mobile-ready' }, location.origin)
-    return () => window.removeEventListener('message', receive)
-  }, [i18n])
-  // 切换代码、外观或宽度时，保留手机里刚输入的文字。
-  return example && <ExamplePage key={JSON.stringify([example.name, example.value])} {...example} />
+  const query = new URLSearchParams(window.location.search)
+  const props = Object.fromEntries(query)
+  const flag = (name: string) => query.get(name) === 'true'
+  const variant = props.variant
+  const tone = props.tone
+  return (
+    <ExamplePage
+      name={props.name} label={props.label} value={props.value} description={props.description} footer={props.footer}
+      mode={props.mode} more={flag('more')} en={flag('en')} dark={flag('dark')} arrow={flag('arrow')}
+      busy={flag('busy')} disabled={flag('disabled')} invalid={flag('invalid')} danger={flag('danger')}
+      maxLength={Number(props.maxLength) || 128} size={props.size === 'sm' ? 'sm' : 'md'}
+      variant={variant === 'danger' || variant === 'secondary' || variant === 'reject' ? variant : 'primary'}
+      tone={tone === 'danger' || tone === 'success' || tone === 'warning' || tone === 'primary' ? tone : 'neutral'}
+    />
+  )
 }
 
 function ExamplePage(v: Example) {

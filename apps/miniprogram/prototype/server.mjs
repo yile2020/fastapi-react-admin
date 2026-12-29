@@ -215,6 +215,7 @@ async function route({ method, path: p, query, body, who, store }) {
   const s = store
   if (key === 'GET /api/v1/sys/users/me') return { data: s.user }
   if (key === 'GET /api/v1/sys/configs/dev-sandbox-gate') return { data: [
+    { key: 'MOBILE_DEMO', value: 'true' },
     { key: 'DEV_CONFIG_STATUS', value: '1' },
     { key: 'DEV_SANDBOX_ENABLED', value: who === 'staff' ? 'false' : 'true' },
   ] }
@@ -333,15 +334,22 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 function serve(port, dir) {
   const root = path.resolve(dir)
-  const stores = new Map()
+  const webStores = new Map()
   const catalog = fileURLToPath(new URL('../dist/catalog', import.meta.url))
-  const cookieName = 'demo_who_' + port
+  const appPreview = fileURLToPath(new URL('../../mobile/preview/dist', import.meta.url))
+  const demo = fileURLToPath(new URL('../dist/demo', import.meta.url))
+  const mobileStores = new Map()
   createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
+    const mobileApi = url.pathname.startsWith('/mobile-demo/api/')
+    const stores = mobileApi ? mobileStores : webStores
+    const cookieName = (mobileApi ? 'mp_demo_' : 'demo_who_') + port
+    const authPath = (mobileApi ? '/mobile-demo' : '') + '/api/v1/auth'
+    if (mobileApi) url.pathname = url.pathname.slice('/mobile-demo'.length)
     if (!url.pathname.startsWith('/api/')) {
-      const mobile = url.pathname.startsWith('/mobile-sandbox/')
-      const base = mobile ? catalog : root
-      const pathname = mobile ? url.pathname.slice('/mobile-sandbox'.length) : url.pathname
+      const mount = ['/mobile-sandbox', '/app-sandbox', '/mobile-demo'].find(prefix => url.pathname.startsWith(prefix + '/'))
+      const base = mount === '/mobile-sandbox' ? catalog : mount === '/mobile-demo' ? demo : mount ? appPreview : root
+      const pathname = mount ? url.pathname.slice(mount.length) : url.pathname
       const file = path.join(base, path.extname(pathname) ? pathname : 'index.html')
       const buf = file.startsWith(base + path.sep) ? await readFile(file).catch(() => null) : null
       res.writeHead(buf ? 200 : 404, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
@@ -365,10 +373,10 @@ function serve(port, dir) {
     if (out.login) {
       // 每次从登录页进来都是一份新数据，点乱了重新登录就好
       if (url.pathname !== '/api/v1/auth/refresh') stores.set(out.login, seed(out.login))
-      headers['set-cookie'] = `${cookieName}=${out.login}; HttpOnly; Path=/api/v1/auth; SameSite=Lax`
+      headers['set-cookie'] = `${cookieName}=${out.login}; HttpOnly; Path=${authPath}; SameSite=Lax`
       out.data = { access_token: tokenOf(out.login) }
     }
-    if (out.logout) headers['set-cookie'] = `${cookieName}=; Max-Age=0; Path=/api/v1/auth`
+    if (out.logout) headers['set-cookie'] = `${cookieName}=; Max-Age=0; Path=${authPath}`
     const { status = 200, msg = 'ok', data = null } = out
     res.writeHead(status, headers)
     res.end(JSON.stringify({ code: status, msg, data }))

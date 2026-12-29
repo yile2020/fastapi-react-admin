@@ -4,7 +4,6 @@ import { COMPOSITE_DEMOS } from './composite'
 import { DISPLAY_DEMOS } from './display'
 import { FEEDBACK_DEMOS } from './feedback'
 import { FORM_DEMOS } from './form'
-import { MOBILE_DEMOS } from './mobile'
 import { NAV_DEMOS } from './nav'
 import { OVERLAY_DEMOS } from './overlay'
 import { THEME_DEMOS } from './theme'
@@ -41,7 +40,6 @@ export const DEMOS: Demo[] = [
   ...COMPLEX_DEMOS,
   ...COMPOSITE_DEMOS,
   ...THEME_DEMOS,
-  ...MOBILE_DEMOS,
 ]
 
 export const demoById = (id: string | undefined): Demo | undefined =>

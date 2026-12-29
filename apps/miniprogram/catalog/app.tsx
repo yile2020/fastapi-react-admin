@@ -10,7 +10,7 @@ import '@/components/ui.css'
 import '@/components/grouped.css'
 import './demo.css'
 
-initI18n([initReactI18next], 'zh-CN')
+initI18n([initReactI18next], new URLSearchParams(window.location.search).get('en') === 'true' ? 'en-US' : 'zh-CN')
 
 export default function Catalog({ children }: PropsWithChildren) {
   return children
