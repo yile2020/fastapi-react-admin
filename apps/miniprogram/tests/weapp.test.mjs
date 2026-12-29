@@ -184,12 +184,13 @@ function boot({ api, storage }) {
   }
 }
 
-test('微信编译器不接受通配符选择器，检查主样式和全部页面产物', () => {
+test('微信编译器不接受通配符或子组合符后直接接伪类，检查全部样式产物', () => {
   const styles = fs.readdirSync(DIST, { recursive: true }).filter(f => f.endsWith('.wxss'))
   assert.ok(styles.includes('app.wxss'))
   for (const file of styles) {
     const css = fs.readFileSync(path.join(DIST, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     for (const [, selector] of css.matchAll(/([^{}]+)\{/g)) {
+      assert.doesNotMatch(selector, />\s*:/, file + '：' + selector)
       assert.doesNotMatch(selector, /(?:^|[\s,>+~(])\*/, file + '：' + selector)
     }
   }

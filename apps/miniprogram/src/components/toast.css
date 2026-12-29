@@ -1,0 +1,12 @@
+/* 微信原生轻提示由系统绘制，H5 的 Taro 容器有遮罩和提示两项。 */
+.taro__toast > :last-child {
+  padding: var(--space-md) var(--space-lg) !important;
+  border-radius: var(--radius-input) !important;
+  background: var(--foreground) !important;
+  color: var(--card) !important;
+}
+.taro__toast > :last-child > :last-child {
+  color: inherit !important;
+  font-size: var(--font-body) !important;
+  overflow-wrap: anywhere;
+}

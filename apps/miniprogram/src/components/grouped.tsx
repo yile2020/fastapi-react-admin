@@ -50,7 +50,7 @@ export function PressRow({ id, disabled, onClick, onLongPress, children }: Props
     <View
       id={id}
       className={disabled ? 'row row-disabled' : 'row'}
-      hoverClass={disabled ? 'none' : 'row-active'}
+      hoverClass={disabled || (!onClick && !onLongPress) ? 'none' : 'row-active'}
       onClick={disabled ? undefined : onClick}
       onLongPress={onLongPress}
     >

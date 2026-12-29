@@ -15,12 +15,13 @@ export const Spinner = () => <View className='spinner' />
 export const Dot = () => <View className='dot' />
 
 /** 有图出图，没图或图坏了出首字 */
-export function Avatar({ name, src, small }: { name: string; src?: string | null; small?: boolean }) {
+export function Avatar({ name, src, small, size }: { name: string; src?: string | null; small?: boolean; size?: number }) {
   // 记的是「哪个地址坏了」，换了地址自动重新试
   const [broken, setBroken] = useState<string | null>(null)
   const cls = cx('avatar', small && 'avatar-sm')
-  if (src && broken !== src) return <Image className={cls} mode='aspectFill' src={src} onError={() => setBroken(src)} />
-  return <View className={cls}>{(name.trim().slice(0, 1) || '?').toUpperCase()}</View>
+  const style = size ? { width: size + 'px', height: size + 'px', lineHeight: size + 'px' } : undefined
+  if (src && broken !== src) return <Image style={style} className={cls} mode='aspectFill' src={src} onError={() => setBroken(src)} />
+  return <View style={style} className={cls}>{(name.trim().slice(0, 1) || '?').toUpperCase()}</View>
 }
 
 type Tone = 'primary' | 'ok' | 'bad' | 'warn' | 'muted'
@@ -48,8 +49,15 @@ export function Btn({
   onClick: () => void
 }>) {
   const off = disabled || busy
+  const kind = variant === 'secondary' ? 'outline' : variant
   return (
-    <Button id={id} className={cx('btn', `btn-${variant === 'secondary' ? 'outline' : variant}`, size === 'sm' && 'btn-sm', busy ? 'btn-busy' : disabled && 'btn-disabled')} disabled={off} hoverClass={off ? 'none' : 'btn-pressed'} onClick={() => !off && onClick()}>
+    <Button
+      id={id}
+      className={cx('btn', 'btn-' + kind, size === 'sm' && 'btn-sm', busy ? 'btn-busy' : disabled && 'btn-disabled')}
+      disabled={off}
+      hoverClass={off ? 'none' : 'btn-pressed'}
+      onClick={() => !off && onClick()}
+    >
       {busy && <Spinner />}
       <Text className='btn-label'>{children}</Text>
     </Button>
@@ -112,7 +120,7 @@ export function Segmented<T extends string>({
   )
 }
 
-export function SearchField({ id, value, placeholder, onChange }: { id: string; value: string; placeholder: string; onChange: (v: string) => void }) {
+export function SearchField({ id, value, placeholder, onChange }: { id?: string; value: string; placeholder: string; onChange: (v: string) => void }) {
   return (
     <View className='search'>
       <Icon name='search' />

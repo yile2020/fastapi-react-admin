@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 32px calc(var(--page-x) + var(--card-x)) 16px;
+  padding: var(--space-lg) calc(var(--page-x) + var(--card-x)) var(--space-sm);
   color: var(--muted-foreground);
   font-weight: 600;
   font-size: var(--font-body);
@@ -17,7 +17,7 @@
   margin-top: var(--gap);
 }
 .group-note {
-  padding: 16px calc(var(--page-x) + var(--card-x)) 0;
+  padding: var(--space-sm) calc(var(--page-x) + var(--card-x)) 0;
   color: var(--muted-foreground);
   font-size: var(--font-caption);
   line-height: 1.6;

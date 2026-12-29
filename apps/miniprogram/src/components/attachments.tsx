@@ -30,12 +30,26 @@ export function Attachments({ files }: { files: FileDetail[] }) {
   return (
     <>
       {files.map((f) => (
-        <View key={String(f.id)} id={`file-${f.id}`} className='file' hoverClass='pressed' onClick={() => opening === null && void open(f)}>
-          <Icon name='paperclip' />
-          <Text className='file-name ellipsis'>{f.original_name}</Text>
-          {opening === String(f.id) ? <Spinner /> : <Text className='file-size'>{size(f.size)}</Text>}
-        </View>
+        <AttachmentRow key={String(f.id)} file={f} busy={opening === String(f.id)}
+          disabled={opening !== null} onClick={() => void open(f)} />
       ))}
     </>
+  )
+}
+
+export function AttachmentRow({ file, busy, disabled, onClick }: {
+  file: Pick<FileDetail, 'id' | 'original_name' | 'size'>
+  busy?: boolean
+  disabled?: boolean
+  onClick: () => void
+}) {
+  const off = busy || disabled
+  return (
+    <View id={'file-' + file.id} className={disabled && !busy ? 'file row-disabled' : 'file'}
+      hoverClass={off ? 'none' : 'pressed'} onClick={off ? undefined : onClick}>
+      <Icon name='paperclip' />
+      <Text className='file-name ellipsis'>{file.original_name}</Text>
+      {busy ? <Spinner /> : <Text className='file-size'>{size(file.size)}</Text>}
+    </View>
   )
 }

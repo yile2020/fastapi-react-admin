@@ -3,10 +3,11 @@ import { Children, type ComponentProps, type PropsWithChildren, type ReactNode }
 import { useTranslation } from 'react-i18next'
 
 import { PressRow } from './grouped'
-import { Badge, Btn, Chevron, Icon, Sheet } from './ui'
+import { Badge, Btn, Chevron, Empty, ErrorBlock, Icon, Sheet, Skeletons } from './ui'
 
 export { Group } from './grouped'
-export { Sheet } from './ui'
+export { Avatar, SearchField, Segmented, Sheet } from './ui'
+export { toast } from '@/lib/nav'
 
 export function Button(props: Omit<ComponentProps<typeof Btn>, 'variant'> & {
   variant?: 'primary' | 'secondary' | 'reject' | 'danger'
@@ -120,4 +121,68 @@ export function ConfirmSheet({ title, hint, children, ...actions }: ComponentPro
       <ConfirmActions {...actions} />
     </Sheet>
   )
+}
+
+type ClickProps = { disabled?: boolean; onClick: () => void }
+
+export function IconButton({ icon, label, disabled, onClick }: ClickProps & { icon: string; label: string }) {
+  return (
+    <View
+      aria-role='button'
+      aria-label={label}
+      aria-disabled={disabled}
+      className={disabled ? 'icon-button row-disabled' : 'icon-button'}
+      hoverClass={disabled ? 'none' : 'btn-pressed'}
+      onClick={disabled ? undefined : onClick}
+    >
+      <Icon name={icon} />
+    </View>
+  )
+}
+
+export function CheckRow({ title, checked, multiple, ...click }: ClickProps & {
+  title: string
+  checked: boolean
+  multiple?: boolean
+}) {
+  const shape = multiple ? 'check-select check-multiple' : 'check-select'
+  return (
+    <PressRow {...click}>
+      <View className='row-main'>{title}</View>
+      <View
+        aria-role={multiple ? 'checkbox' : 'radio'}
+        aria-checked={checked}
+        aria-label={title}
+        className={checked ? shape + ' check-selected' : shape}
+      >
+        {checked && (multiple ? <Icon name='check' /> : <View className='check-center' />)}
+      </View>
+    </PressRow>
+  )
+}
+
+export const Separator = () => <View className='mobile-separator' />
+export const Skeleton = ({ lines = 3 }: { lines?: number }) => <Skeletons n={lines} />
+
+export function Banner({ tone = 'neutral', title, children }: PropsWithChildren<{
+  title: string
+  tone?: keyof typeof tones
+}>) {
+  return (
+    <View className={'mobile-banner tone-' + tones[tone]}>
+      <View className='mobile-banner-title'>{title}</View>
+      {children}
+    </View>
+  )
+}
+
+export function StateBlock({ kind, title, message, onRetry }: {
+  kind: 'empty' | 'error' | 'loading'
+  title: string
+  message?: string
+  onRetry?: () => void
+}) {
+  if (kind === 'error') return <ErrorBlock title={title} message={message} onRetry={onRetry} />
+  if (kind === 'loading') return <View aria-label={title}><Skeleton /></View>
+  return <Empty icon='inbox' title={title} hint={message} />
 }

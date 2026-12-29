@@ -33,6 +33,7 @@ export default function CatalogPage() {
     function receive(e: MessageEvent) {
       if (window.parent === window || e.source !== window.parent || e.origin !== location.origin || e.data?.type !== 'mobile-demo') return
       const next: Example = e.data.example
+      if (!next || typeof next.name !== 'string') return
       void i18n.changeLanguage(next.en ? 'en-US' : 'zh-CN')
       update(next)
     }
@@ -40,7 +41,8 @@ export default function CatalogPage() {
     window.parent.postMessage({ type: 'mobile-ready' }, location.origin)
     return () => window.removeEventListener('message', receive)
   }, [i18n])
-  return example && <ExamplePage key={JSON.stringify(example)} {...example} />
+  // 切换代码、外观或宽度时，保留手机里刚输入的文字。
+  return example && <ExamplePage key={JSON.stringify([example.name, example.value])} {...example} />
 }
 
 function ExamplePage(v: Example) {
