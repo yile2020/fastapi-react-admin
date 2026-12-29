@@ -31,6 +31,7 @@ function AndroidFrame({ testID, children, full }: FrameProps) {
       onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
     >
       <View
+        testID={top == null ? undefined : 'sheet-keyboard-visible'}
         className={full ? 'flex-1' : 'flex-1 justify-end'}
         style={{ marginBottom: keyboardInset(height, top) }}
       >

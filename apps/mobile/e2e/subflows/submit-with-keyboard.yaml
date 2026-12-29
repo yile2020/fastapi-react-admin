@@ -1,0 +1,19 @@
+# AndroidFrame 收到键盘事件后才会暴露这个标识。提交前不收键盘。
+appId: com.fastapireactadmin.mobile
+---
+- tapOn:
+    id: wf-action-opinion
+- assertVisible:
+    id: sheet-keyboard-visible
+- inputText: ${OPINION}
+- assertVisible:
+    id: sheet-keyboard-visible
+- assertVisible:
+    id: wf-action-submit
+    enabled: true
+- tapOn:
+    id: wf-action-submit
+- assertVisible:
+    id: wf-tab-todo
+- assertNotVisible:
+    id: sheet-keyboard-visible
