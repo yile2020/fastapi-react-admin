@@ -11,9 +11,10 @@
   overflow: hidden;
   padding: 0 200px;
   height: 88px;
+  min-height: 44PX;
   font-weight: 600;
   font-size: 34px;
-  line-height: 88px;
+  line-height: max(88px, 44PX);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -23,8 +24,11 @@
   left: 0;
   display: flex;
   align-items: center;
-  padding: 0 24px;
+  justify-content: center;
+  width: 96px;
+  min-width: 44PX;
   height: 88px;
+  min-height: 44PX;
 }
 .nav-icon {
   width: 48px;

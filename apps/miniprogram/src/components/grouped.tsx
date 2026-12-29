@@ -12,7 +12,15 @@ export const GroupHeader = ({ children, extra }: PropsWithChildren<{ extra?: Rea
   </View>
 )
 
-export const Group = ({ children }: PropsWithChildren) => <View className='group'>{children}</View>
+export function Group({ title, footer, children }: PropsWithChildren<{ title?: ReactNode; footer?: ReactNode }>) {
+  return (
+    <>
+      {title && <GroupHeader>{title}</GroupHeader>}
+      <View className='group'>{children}</View>
+      {footer && <GroupNote>{footer}</GroupNote>}
+    </>
+  )
+}
 
 export const GroupNote = ({ children, bad }: PropsWithChildren<{ bad?: boolean }>) => (
   <View className={bad ? 'group-note bad' : 'group-note'}>{children}</View>
@@ -20,7 +28,7 @@ export const GroupNote = ({ children, bad }: PropsWithChildren<{ bad?: boolean }
 
 /** 表单的一行：左标签右输入 */
 export const FieldRow = ({ label, children }: PropsWithChildren<{ label: string }>) => (
-  <View className='row'>
+  <View className='row row-field'>
     <Text className='row-label'>{label}</Text>
     {children}
   </View>

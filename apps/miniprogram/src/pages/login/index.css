@@ -15,12 +15,15 @@
 /* 点图换一张。图比行高小，点按范围补到整行，行不变高 */
 .captcha-tap {
   flex-shrink: 0;
-  margin: -20px 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 44PX;
   padding: 10px 0 10px 16px;
 }
 .captcha {
   display: block;
-  width: 184px;
+  width: 156px;
   height: 68px;
   border-radius: 10px;
 }

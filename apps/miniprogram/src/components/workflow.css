@@ -19,7 +19,7 @@
   color: var(--muted-foreground);
   font-size: 26px;
   /* 和右边 30 的字同一行高，首行对得齐 */
-  line-height: 45px;
+  line-height: 1.73;
   word-break: break-word;
 }
 .field-value {
@@ -84,7 +84,8 @@
 }
 .field-col {
   flex-shrink: 0;
-  width: 180px;
+  width: 168px;
+  word-break: break-word;
   color: var(--muted-foreground);
 }
 .field-val {
@@ -183,7 +184,7 @@
 .step-opinion {
   margin-top: 6px;
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--muted);
   color: var(--muted-foreground);
   line-height: 1.5;
@@ -203,12 +204,10 @@
 .picker-row {
   display: flex;
   align-items: center;
+  box-sizing: border-box;
+  min-height: 44PX;
   padding: 20px 8px;
   font-size: 30px;
-}
-.sheet-actions {
-  display: flex;
-  margin-top: 32px;
 }
 /* 列表里的摘要，一项一行 */
 .kv-list {

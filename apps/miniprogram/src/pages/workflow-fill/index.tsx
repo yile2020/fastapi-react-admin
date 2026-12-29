@@ -289,7 +289,7 @@ function Filler({
       <View className='bottom-bar'>
         <View className='column bottom-bar-body fill-bar'>
           <View className='fill-side'>
-            <View id='fill-urgent' className='fill-urgent hit' onClick={() => setUrgent(!urgent)}>
+            <View id='fill-urgent' className='fill-urgent' onClick={() => setUrgent(!urgent)}>
               <View className={urgent ? 'check-box check-box-on' : 'check-box'}>{urgent && <Icon name='check' />}</View>
               <Text>{t('加急')}</Text>
             </View>

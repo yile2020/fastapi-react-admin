@@ -241,7 +241,7 @@ function LoginForm({ notice }: { notice: string | null }) {
             {error && <GroupNote bad>{error}</GroupNote>}
             <View className='actions'>
               <Btn id='login' busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
-                {busy ? t('登录中') : t('登录')}
+                {t('登录')}
               </Btn>
             </View>
           </>

@@ -1,57 +1,15 @@
-/*
- * 令牌的值抄自 `apps/mobile/src/styles/global.css`，那边改了这里要跟着改，不会自己报错。
- * 尺寸按 750 设计稿写，是移动端 dp 的两倍。
- */
 page,
 body {
-  --background: #f4f2fa;
-  --foreground: #171523;
-  --card: #fff;
-  --muted: #eeecf4;
-  --muted-foreground: #6b6580;
-  --border: #eeecf4;
-  --input-line: #d5d0e3;
-  --primary: #4630db;
-  --primary-foreground: #eef2ff;
-  --primary-soft: rgba(70, 48, 219, 0.1);
-  --destructive: #ff3b30;
-  --ok: #047857;
-  --warn: #b45309;
-  --brand-tint: #e9e3ff;
-  --brand-mark: #4630db;
-
   /* 页面左边只有两条线：卡片外沿和页面大标题 `--page-x`，卡片里的字和分组标题再加一个 `--card-x` */
-  --page-x: 32px;
-  --card-x: 32px;
+  --page-x: var(--space-lg);
+  --card-x: var(--space-lg);
   /* 卡片、横幅、骨架块、筛选条之间 */
-  --gap: 24px;
+  --gap: var(--space-md);
 
   background: var(--background);
   color: var(--foreground);
-  font-size: 28px;
+  font-size: var(--font-body);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-}
-/* 小程序没开 `darkmode`，这一段只在 H5 生效 */
-@media (prefers-color-scheme: dark) {
-  page,
-  body {
-    --background: #000;
-    --foreground: #fff;
-    --card: #1c1c1e;
-    --muted: #2c2c2e;
-    --muted-foreground: #8e8e93;
-    --border: #2c2c2e;
-    --input-line: #48484a;
-    --primary: #6b57ff;
-    --primary-foreground: #fff;
-    --primary-soft: rgba(107, 87, 255, 0.18);
-    --destructive: #ff453a;
-    --ok: #34d399;
-    --warn: #fbbf24;
-    --brand-tint: #000;
-    --brand-mark: #fff;
-    color-scheme: dark;
-  }
 }
 /* 底色要页面自己铺：H5 的页面容器 `.taro_page` 自带白底，只写在 body 上看不见 */
 .page {
@@ -81,7 +39,7 @@ body {
 .big-title {
   display: block;
   font-weight: 700;
-  font-size: 60px;
+  font-size: var(--font-page);
   line-height: 1.2;
   letter-spacing: -1.8px;
 }
@@ -109,9 +67,9 @@ body {
 }
 .bottom-bar-body {
   display: flex;
-  padding: 16px var(--page-x);
+  padding: var(--space-sm) var(--space-lg);
   /* 有安全区时只让安全区，不再叠一份自己的边距；不认 `max()` 的老内核用上一行 */
-  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-bottom: max(var(--space-sm), env(safe-area-inset-bottom));
 }
 /* H5 的页签栏和确认弹窗是 Taro 自己画的，配色写死在元素上；小程序的是微信原生的，样式管不到 */
 @media (prefers-color-scheme: dark) {

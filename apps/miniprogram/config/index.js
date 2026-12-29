@@ -2,9 +2,10 @@ const path = require('node:path')
 
 const packages = path.resolve(__dirname, '../../../packages')
 /** `@admin/api` / `@admin/i18n` 导出的是 TS 源码，Taro 默认不编译 src 以外的文件 */
+const catalog = process.env.TARO_ENV === 'h5' && process.env.MOBILE_CATALOG === '1'
 const compile = {
   // @tanstack 发布的是 ES2022（`#私有字段`），低版本微信的 JS 引擎不认，一起转
-  include: [(file) => file.startsWith(packages + path.sep) || /[\\/]@tanstack[\\/]/.test(file)],
+  include: [(file) => (catalog && file.startsWith(src + path.sep)) || file.startsWith(packages + path.sep) || /[\\/]@tanstack[\\/]/.test(file)],
 }
 const src = path.resolve(__dirname, '../src')
 const webGlobals = path.join(src, 'platform/web-globals.ts')
@@ -33,8 +34,8 @@ module.exports = {
   date: '2026-12-22',
   designWidth: 750,
   deviceRatio: { 640: 1.17, 750: 1, 828: 0.905 },
-  sourceRoot: 'src',
-  outputRoot: `dist/${process.env.TARO_ENV}`,
+  sourceRoot: catalog ? 'catalog' : 'src',
+  outputRoot: catalog ? 'dist/catalog' : `dist/${process.env.TARO_ENV}`,
   framework: 'react',
   // prebundle 没在 React 19 下验过，先关着
   compiler: { type: 'webpack5', prebundle: { enable: false } },
@@ -63,7 +64,7 @@ module.exports = {
         splitChunks: { cacheGroups: { shared: { name: 'shared', chunks: 'async', minChunks: 2, enforce: true, priority: 1 } } },
       })
     },
-    publicPath: '/',
+    publicPath: catalog ? '/mobile-sandbox/' : '/',
     staticDirectory: 'static',
     router: { mode: 'hash' },
     // 根字号封顶：默认 40 会让电脑浏览器里的字和按钮放大到两倍

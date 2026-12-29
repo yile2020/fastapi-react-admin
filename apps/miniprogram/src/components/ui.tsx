@@ -34,22 +34,24 @@ export const Count = ({ n }: { n: number }) => (n > 0 ? <Text className='count'>
 export function Btn({
   id,
   variant = 'primary',
+  size = 'md',
   disabled,
   busy,
   onClick,
   children,
 }: PropsWithChildren<{
   id?: string
-  variant?: 'primary' | 'outline' | 'danger'
+  size?: 'md' | 'sm'
+  variant?: 'primary' | 'secondary' | 'outline' | 'reject' | 'danger'
   disabled?: boolean
   busy?: boolean
   onClick: () => void
 }>) {
   const off = disabled || busy
   return (
-    <Button id={id} className={cx('btn', `btn-${variant}`, busy ? 'btn-busy' : disabled && 'btn-disabled')} disabled={off} onClick={() => !off && onClick()}>
+    <Button id={id} className={cx('btn', `btn-${variant === 'secondary' ? 'outline' : variant}`, size === 'sm' && 'btn-sm', busy ? 'btn-busy' : disabled && 'btn-disabled')} disabled={off} hoverClass={off ? 'none' : 'btn-pressed'} onClick={() => !off && onClick()}>
       {busy && <Spinner />}
-      {children}
+      <Text className='btn-label'>{children}</Text>
     </Button>
   )
 }

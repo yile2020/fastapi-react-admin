@@ -9,6 +9,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -196,6 +197,9 @@ const captcha = readFile(new URL('./captcha.jpg', import.meta.url)).then((b) => 
 
 async function route({ method, path: p, query, body, who, store }) {
   const key = `${method} ${p}`
+  if (key === 'GET /api/v1/auth/login-hints') return { data: { demo_username: 'demo', demo_password: '123456', contact_url: '', contact_url_en: '' } }
+  if (key === 'GET /api/v1/oauth2/oidc/enabled' || key === 'GET /api/v1/auth/passkey/enabled') return { data: { enabled: false } }
+  if (key === 'GET /api/v1/sys/notices/public') return { data: [] }
   if (key === 'GET /api/v1/auth/captcha') return { data: { is_enabled: true, expire_seconds: 300, uuid: 'u', image: await captcha } }
   if (key === 'POST /api/v1/auth/login') {
     await wait(1000) // 留出可见的提交中状态
@@ -210,6 +214,14 @@ async function route({ method, path: p, query, body, who, store }) {
 
   const s = store
   if (key === 'GET /api/v1/sys/users/me') return { data: s.user }
+  if (key === 'GET /api/v1/sys/configs/dev-sandbox-gate') return { data: [
+    { key: 'DEV_CONFIG_STATUS', value: '1' },
+    { key: 'DEV_SANDBOX_ENABLED', value: who === 'staff' ? 'false' : 'true' },
+  ] }
+  if (key === 'GET /api/v1/sys/menus/sidebar') return { data: [] }
+  if (key === 'GET /api/v1/sys/notices/feed/popups') return { data: [] }
+  if (key === 'GET /api/v1/sys/users/me/preferences/dashboard.layout') return { data: { value: null } }
+  if (p === '/api/v1/auth/heartbeat') return {}
   if (key === 'GET /api/v1/auth/codes') return { data: [] }
   if (who === 'slow') await wait(600_000)
   if (who === 'error') return fail(500, '服务器内部错误，请稍后再试')
@@ -322,11 +334,16 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 function serve(port, dir) {
   const root = path.resolve(dir)
   const stores = new Map()
+  const catalog = fileURLToPath(new URL('../dist/catalog', import.meta.url))
+  const cookieName = 'demo_who_' + port
   createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     if (!url.pathname.startsWith('/api/')) {
-      const file = path.join(root, url.pathname === '/' ? 'index.html' : path.normalize(url.pathname))
-      const buf = file.startsWith(root) ? await readFile(file).catch(() => null) : null
+      const mobile = url.pathname.startsWith('/mobile-sandbox/')
+      const base = mobile ? catalog : root
+      const pathname = mobile ? url.pathname.slice('/mobile-sandbox'.length) : url.pathname
+      const file = path.join(base, path.extname(pathname) ? pathname : 'index.html')
+      const buf = file.startsWith(base + path.sep) ? await readFile(file).catch(() => null) : null
       res.writeHead(buf ? 200 : 404, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
       return res.end(buf ?? 'not found')
     }
@@ -334,8 +351,11 @@ function serve(port, dir) {
     for await (const c of req) chunks.push(c)
     const raw = Buffer.concat(chunks).toString()
     const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1]
-    const cookie = /demo_who=([\w%-]+)/.exec(req.headers.cookie ?? '')?.[1]
-    const who = bearer ? JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString()).who : url.pathname.startsWith('/api/v1/auth/') ? cookie : undefined
+    const cookie = req.headers.cookie?.split('; ').find((item) => item.startsWith(cookieName + '='))?.split('=')[1]
+    let who = url.pathname.startsWith('/api/v1/auth/') ? cookie : undefined
+    if (bearer) {
+      try { who = JSON.parse(Buffer.from(bearer.split('.')[1], 'base64url').toString()).who } catch { who = undefined }
+    }
     if (who && !stores.has(who)) stores.set(who, seed(who))
     let body = {}
     try { body = JSON.parse(raw) } catch { /* 上传文件不是 JSON */ }
@@ -345,10 +365,10 @@ function serve(port, dir) {
     if (out.login) {
       // 每次从登录页进来都是一份新数据，点乱了重新登录就好
       if (url.pathname !== '/api/v1/auth/refresh') stores.set(out.login, seed(out.login))
-      headers['set-cookie'] = `demo_who=${out.login}; HttpOnly; Path=/api/v1/auth; DemoeSite=Lax`
+      headers['set-cookie'] = `${cookieName}=${out.login}; HttpOnly; Path=/api/v1/auth; SameSite=Lax`
       out.data = { access_token: tokenOf(out.login) }
     }
-    if (out.logout) headers['set-cookie'] = 'demo_who=; Max-Age=0; Path=/api/v1/auth'
+    if (out.logout) headers['set-cookie'] = `${cookieName}=; Max-Age=0; Path=/api/v1/auth`
     const { status = 200, msg = 'ok', data = null } = out
     res.writeHead(status, headers)
     res.end(JSON.stringify({ code: status, msg, data }))

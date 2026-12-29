@@ -8,6 +8,7 @@ import { formatDateTime } from '@admin/i18n'
 
 import { GroupHeader } from '@/components/grouped'
 import { Screen } from '@/components/screen'
+import { ActionBar, ConfirmActions } from '@/components/mobile'
 import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
 import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
@@ -332,39 +333,31 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       </View>
 
       {(primary.length > 0 || more.length > 0 || canRestart || !!group.primary) && (
-        <View className='bottom-bar'>
-          <View className='column bottom-bar-body wf-bar'>
-            {(more.length > 0 || group.more.length > 0) && (
-              <View id='wf-more' className={!group.primary && primary.length === 0 && !canRestart ? 'wf-more wf-more-only' : 'wf-more'} hoverClass='pressed' onClick={() => setOpen('more')}>
-                <Icon name='ellipsis' className='fg' />
-                {!group.primary && primary.length === 0 && !canRestart && <Text>{t('更多操作')}</Text>}
-              </View>
-            )}
-            {group.primary && (
-              <Btn id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' ? 'danger' : 'primary'}
-                disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploading > 0)}
-                onClick={() => choose(group.primary)}>
-                <Text className='wf-primary-name'>{group.primary.name}</Text>
-              </Btn>
-            )}
-            {primary.map((c) => (
-              <Btn
-                key={c.action}
-                id={`wf-${c.action}`}
-                variant={c.action === 'approve' ? 'primary' : 'outline'}
-                disabled={!verified || !c.enabled || (c.action === 'approve' && uploading > 0)}
-                onClick={() => setOpen(c.action)}
-              >
-                {c.action !== 'approve' ? <Text className={c.enabled ? 'danger-text' : ''}>{t(ACTION_TEXT[c.action])}</Text> : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
-              </Btn>
-            ))}
-            {canRestart && (
-              <Btn id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
-                {t('重新发起')}
-              </Btn>
-            )}
-          </View>
-        </View>
+        <ActionBar more={more.length > 0 || group.more.length > 0 ? () => setOpen('more') : undefined}>
+          {group.primary && (
+            <Btn id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' || group.primary.target === 'cancel' || group.primary.target === 'reject' ? 'reject' : 'primary'}
+              disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploading > 0)}
+              onClick={() => choose(group.primary)}>
+              {group.primary.name}
+            </Btn>
+          )}
+          {primary.map((c) => (
+            <Btn
+              key={c.action}
+              id={`wf-${c.action}`}
+              variant={c.action === 'approve' ? 'primary' : 'reject'}
+              disabled={!verified || !c.enabled || (c.action === 'approve' && uploading > 0)}
+              onClick={() => setOpen(c.action)}
+            >
+              {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
+            </Btn>
+          ))}
+          {canRestart && (
+            <Btn id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
+              {t('重新发起')}
+            </Btn>
+          )}
+        </ActionBar>
       )}
 
       </>}
@@ -383,10 +376,10 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
             )}
           </>}
           {!!reason && <View className='sheet-error'>{reason}</View>}
-          {button && <View className='sheet-actions'>
-            <Btn id='wf-submit' variant={danger ? 'danger' : 'primary'} busy={act.isPending}
-              disabled={!ready} onClick={() => void submitBusiness()}>{t('确认')}</Btn>
-          </View>}
+          {button && (
+            <ConfirmActions confirmText={button.name} tone={danger ? 'danger' : 'default'} busy={act.isPending} disabled={!ready}
+              onClose={() => select(null)} onConfirm={() => void submitBusiness()} />
+          )}
         </Sheet>
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
@@ -594,11 +587,8 @@ function ActionSheet({
         </Field>
       )}
       {error && <View className='sheet-error'>{error}</View>}
-      <View className='sheet-actions'>
-        <Btn id='wf-submit' variant={DANGER.includes(action) ? 'danger' : 'primary'} busy={act.isPending} disabled={!ok} onClick={() => void submit()}>
-          {resubmit ? t('确认重新提交') : t('确认{{a}}', { a: t(ACTION_TEXT[action]) })}
-        </Btn>
-      </View>
+      <ConfirmActions confirmText={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} tone={DANGER.includes(action) ? 'danger' : 'default'}
+        busy={act.isPending} disabled={!ok} onClose={onClose} onConfirm={() => void submit()} />
     </Sheet>
   )
 }
