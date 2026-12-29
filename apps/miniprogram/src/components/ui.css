@@ -12,10 +12,9 @@
   background: var(--primary);
 }
 .chevron {
-  margin-left: 12px;
-  width: 32px;
-  height: 32px;
-  opacity: 0.4;
+  margin-left: var(--space-md);
+  width: var(--space-lg);
+  height: var(--space-lg);
 }
 .spinner {
   flex-shrink: 0;
@@ -327,6 +326,7 @@
   line-height: normal;
 }
 .placeholder,
+.textarea .taro-textarea::placeholder,
 .input .weui-input::placeholder {
   color: var(--muted-foreground);
   opacity: 1;

@@ -1,5 +1,5 @@
-import { Button, Image, Input, Text, View } from '@tarojs/components'
-import { type PropsWithChildren, type ReactNode, useState } from 'react'
+import { Button, Image, Input, PageContainer, Text, View } from '@tarojs/components'
+import { type PropsWithChildren, type ReactNode, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 
@@ -138,15 +138,42 @@ export function SearchField({ id, disabled, value, placeholder, onChange }: { id
 }
 
 /** 底部弹出的面板。`busy` 时点遮罩不关 */
-export function Sheet({ title, hint, busy, onClose, children }: PropsWithChildren<{ title: string; hint?: string; busy?: boolean; onClose: () => void }>) {
+export function Sheet({ title, hint, busy, onClose, children, showClose = true }: PropsWithChildren<{
+  title: string
+  hint?: string
+  busy?: boolean
+  onClose: () => void
+  showClose?: boolean
+}>) {
+  const { t } = useTranslation()
+  const [backKey, resetBack] = useState(0)
+  // H5 只拦可取消的同文档返回，不写额外历史记录或干扰正式提交后的路由跳转。
+  useEffect(() => {
+    if (process.env.TARO_ENV !== 'h5') return
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation
+    const back = (event: Event & { navigationType?: string; destination?: { sameDocument?: boolean }; userInitiated?: boolean }) => {
+      if (event.navigationType !== 'traverse' || !event.cancelable || !event.destination?.sameDocument || !event.userInitiated) return
+      event.preventDefault()
+      if (!busy) onClose()
+    }
+    navigation?.addEventListener('navigate', back)
+    return () => navigation?.removeEventListener('navigate', back)
+  }, [busy, onClose])
   return (
-    <View className='sheet-mask' catchMove onClick={() => !busy && onClose()}>
+    <View id='sheet-mask' className='sheet-mask' catchMove onClick={() => !busy && onClose()}>
+      {process.env.TARO_ENV === 'weapp' && (
+        <PageContainer key={backKey} show overlay={false} duration={0}
+          onAfterLeave={() => busy ? resetBack(key => key + 1) : onClose()} />
+      )}
       <View id='sheet' className='sheet column' onClick={(e) => e.stopPropagation()}>
         <View className='sheet-head'>
           <View className='sheet-title'>{title}</View>
-          <View id='sheet-close' className={busy ? 'sheet-close muted' : 'sheet-close'} hoverClass='pressed' onClick={() => !busy && onClose()}>
-            <Icon name='x' />
-          </View>
+          {showClose && (
+            <View id='sheet-close' aria-role='button' aria-label={t('关闭')} aria-disabled={busy}
+              className={busy ? 'sheet-close muted' : 'sheet-close'} hoverClass={busy ? 'none' : 'pressed'} onClick={() => !busy && onClose()}>
+              <Icon name='x' />
+            </View>
+          )}
         </View>
         {hint && <View className='sheet-hint'>{hint}</View>}
         {children}

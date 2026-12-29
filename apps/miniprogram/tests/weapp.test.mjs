@@ -583,6 +583,7 @@ test('业务办理：待办、必填定位、条件隐藏、禁止意见、连�
   await until('条件隐藏', () => !mp.has('field-extra'))
   await mp.tap('wf-custom-finish')
   await mp.see('待验收')
+  assert.ok(!mp.has('sheet-close'))
   await mp.tap('wf-return')
   await until('返回不提交且保留编辑', () => !mp.has('sheet') && !api.acts.length && !mp.has('input-extra'))
   await mp.tap('wf-custom-finish')
@@ -602,6 +603,7 @@ test('业务办理：消息进详情、上传中禁止校验，危险操作二�
   await mp.tap('file-add-proof')
   await until('限速上传', () => api.uploads.length === 1 && mp.classes('wf-custom-finish').includes('btn-disabled'))
   await mp.tap('wf-more')
+  await until('更多面板有关闭按钮', () => mp.has('sheet-close'))
   await mp.tap('wf-custom-stop')
   await mp.see('不会提交本次表单修改')
   await mp.see('终止流程')
@@ -763,6 +765,7 @@ test('普通审批：400 后修改字段再开面板保留意见，换任务清�
   mp.fire('input-note', 'input', { value: '初稿' })
   await mp.tap('wf-approve')
   await until('意见框', () => mp.has('wf-opinion'))
+  assert.ok(!mp.has('sheet-close'))
   mp.fire('wf-opinion', 'input', { value: '仅限原任务' })
   state.fail = 400
   await mp.tap('wf-submit')
@@ -770,7 +773,9 @@ test('普通审批：400 后修改字段再开面板保留意见，换任务清�
   mp.fire('input-note', 'input', { value: '修订' })
   await mp.tap('wf-approve')
   await mp.tap('wf-submit')
-  await until('再次拒绝', () => state.attempts.length === 2 && !mp.has('sheet'))
+  // 400 后会重验详情，期间也会卸载输入框。等它重新出现再 hide，
+  // 否则会把重验误当成隐藏完成，hide / show 在同一轮被合并，根本没有重取新任务。
+  await until('再次拒绝并重验完成', () => state.attempts.length === 2 && !mp.has('sheet') && mp.has('input-note'))
   assert.equal(state.attempts[1].opinion, '仅限原任务')
   api.workflow.task = '10'
   mp.hide()

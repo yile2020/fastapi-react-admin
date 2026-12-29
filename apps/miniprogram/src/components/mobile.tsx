@@ -123,7 +123,7 @@ export function ConfirmActions({ confirmText, tone, busy, disabled, onClose, onC
 
 export function ConfirmSheet({ title, hint, children, ...actions }: ComponentProps<typeof Sheet> & Confirmation) {
   return (
-    <Sheet title={title} hint={hint} busy={actions.busy} onClose={actions.onClose}>
+    <Sheet title={title} showClose={false} hint={hint} busy={actions.busy} onClose={actions.onClose}>
       {children}
       <ConfirmActions {...actions} />
     </Sheet>

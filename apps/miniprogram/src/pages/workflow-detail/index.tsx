@@ -142,6 +142,21 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   }, [])
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
+  // 微信的 page-container 会先消费一次返回。等面板卸载并写入视图后再退详情页。
+  const leaveAfterClose = useRef(false)
+  useEffect(() => {
+    if (!open && !selection && leaveAfterClose.current) {
+      leaveAfterClose.current = false
+      if (process.env.TARO_ENV === 'h5') return goBack()
+      // 微信的 nextTick 早于原生面板真正收起，留出收起时间。
+      // 若用户已经离开，不能误退新打开的页。
+      const page = Taro.getCurrentPages().at(-1)
+      const timer = setTimeout(() => {
+        if (alive.current && Taro.getCurrentPages().at(-1) === page) goBack()
+      }, 250)
+      return () => clearTimeout(timer)
+    }
+  }, [open, selection])
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -232,9 +247,9 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     try {
       await act.mutateAsync(result.body)
       if (!alive.current) return
+      leaveAfterClose.current = true
       select(null)
       toast(t('操作成功'))
-      goBack()
     } catch (error) {
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
@@ -363,7 +378,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
 
       </>}
       {selection && (
-        <Sheet title={button?.name ?? t('操作不可用')} busy={act.isPending} onClose={() => select(null)}>
+        <Sheet title={button?.name ?? t('操作不可用')} showClose={!button} busy={act.isPending} onClose={() => select(null)}>
           {button && <>
             <View className='sheet-hint'>
               {t(BUSINESS_TARGET_TEXT[button.target])}{button.businessStatus ? ' · ' + button.businessStatus : ''}
@@ -385,7 +400,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} />}
+          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => { leaveAfterClose.current = true }} />}
     </>
   )
 }
@@ -426,7 +441,7 @@ function MoreSheet({ buttons, choose, uploading, verified, caps, onClose, onPick
 }
 
 function ActionSheet({
-  opinion, setOpinion,
+  opinion, setOpinion, onLeave,
   act,
   verified,
   alive,
@@ -450,6 +465,7 @@ function ActionSheet({
   resubmit: boolean
   uploading: boolean
   formBody: (action: Action) => Partial<ActBody>
+  onLeave: () => void
   onClose: () => void
 }) {
   const { t } = useTranslation()
@@ -491,8 +507,8 @@ function ActionSheet({
       if (!alive.current) return
       setOpinion('')
       toast(resubmit ? t('已重新提交') : t(DONE_TEXT[action]))
+      if (LEAVE_AFTER.includes(action)) onLeave()
       onClose()
-      if (LEAVE_AFTER.includes(action)) goBack()
     } catch (err) {
       // 「已被他人处理」之类：留在面板里说原因，详情已经重取了
       const fields = fieldErrors(err)
