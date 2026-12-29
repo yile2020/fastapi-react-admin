@@ -99,3 +99,4 @@ export { createSerialQueue, persistDraft, type DraftIO, type Persisted } from '.
 
 export * from './workflow-business'
 export * from './workflow-send'
+export * from './workflow-inbox'

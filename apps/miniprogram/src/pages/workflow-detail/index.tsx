@@ -15,7 +15,7 @@ import { FormFields, type Picked, PickNodes, UserPicker } from '@/components/wor
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
-import { go, goBack, toast } from '@/lib/nav'
+import { go, goBack, replace, toast } from '@/lib/nav'
 import { useMe } from '@/lib/session'
 import {
   type ActBody,
@@ -25,6 +25,7 @@ import {
   type Capability,
   DONE_TEXT,
   type InstanceDetail,
+  todoRun,
   useAct,
   useInstance,
   useMarkInstanceRead,
@@ -33,12 +34,12 @@ import {
 import './index.css'
 
 export default function WorkflowDetailPage() {
-  const id = useRouter().params.id ?? ''
+  const { id, step } = useRouter().params
   const me = useMe()
   const { t } = useTranslation()
   return (
     <Screen title={t('审批详情')}>
-      <Loader key={`${me?.id}:${id}`} />
+      <Loader key={`${me?.id}:${id}:${step ?? ''}`} />
     </Screen>
   )
 }
@@ -143,20 +144,28 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   const lock = useRef(false)
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   // 微信的 page-container 会先消费一次返回。等面板卸载并写入视图后再退详情页。
-  const leaveAfterClose = useRef(false)
+  const { run } = useRouter().params
+  const [leaving, setLeaving] = useState<{ task: string | null } | null>(null)
   useEffect(() => {
-    if (!open && !selection && leaveAfterClose.current) {
-      leaveAfterClose.current = false
-      if (process.env.TARO_ENV === 'h5') return goBack()
-      // 微信的 nextTick 早于原生面板真正收起，留出收起时间。
-      // 若用户已经离开，不能误退新打开的页。
-      const page = Taro.getCurrentPages().at(-1)
-      const timer = setTimeout(() => {
-        if (alive.current && Taro.getCurrentPages().at(-1) === page) goBack()
-      }, 250)
-      return () => clearTimeout(timer)
+    if (!leaving) return
+    let cancelled = false
+    const page = Taro.getCurrentPages().at(-1)
+    async function leave(task: string | null) {
+      const result = await todoRun.advance(run, context.me, i.id, task).catch(() => ({ kind: 'error' } as const))
+      if (cancelled || !alive.current || Taro.getCurrentPages().at(-1) !== page || result.kind === 'stopped') return
+      if (result.kind === 'next') {
+        const { id, run, step } = result
+        replace('workflow-detail', { id, run, step })
+        return
+      }
+      if (result.kind === 'done') toast(t('当前待办已全部办完'))
+      if (result.kind === 'changed') toast(t('任务已变化，请重新查看。'))
+      if (result.kind === 'error') toast(t('无法获取下一张待办，请刷新列表'))
+      goBack()
     }
-  }, [open, selection])
+    const timer = setTimeout(() => void leave(leaving.task), process.env.TARO_ENV === 'h5' ? 0 : 250)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [leaving, run, context.me, i.id, t])
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
@@ -247,7 +256,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     try {
       await act.mutateAsync(result.body)
       if (!alive.current) return
-      leaveAfterClose.current = true
+      setLeaving({ task: selection.task })
       select(null)
       toast(t('操作成功'))
     } catch (error) {
@@ -275,6 +284,8 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     if (empty.length > 0) throw new Error(t('请选择审批人：{{n}}', { n: empty.map((n) => n.name).join('、') }))
     return { ...body, selected: picks }
   }
+
+  if (leaving) return <Skeleton lines={3} />
 
   // 标题多半就是「谁的什么申请」，标题里有的不再说一遍
   const who = [i.initiator_name, i.definition_name].filter((x) => x && !i.title.includes(x)).join(' · ')
@@ -400,7 +411,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => { leaveAfterClose.current = true }} />}
+          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => setLeaving({ task: d.my_task_id })} />}
     </>
   )
 }

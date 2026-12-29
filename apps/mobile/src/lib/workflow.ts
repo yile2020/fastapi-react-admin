@@ -1,5 +1,5 @@
 import { focusManager, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ApiError, createIdempotentSender, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormField, type FormData as FormValues } from '@admin/api'
+import { ApiError, createIdempotentSender, createTodoRun, type BusinessAction, type CustomRequest, sendWorkflowAction, type FormField, type FormData as FormValues } from '@admin/api'
 import { useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { api } from '@/lib/api'
@@ -155,15 +155,15 @@ const PAGE_SIZE = 20
 
 export const workflowKeys = {
   all: ['workflow'] as const,
-  inbox: (tab: InboxTab) => ['workflow', 'inbox', tab] as const,
+  inbox: (tab: InboxTab, keyword = '') => ['workflow', 'inbox', tab, keyword] as const,
   counts: ['workflow', 'counts'] as const,
   detail: (id: string) => ['workflow', 'detail', id] as const,
   directory: (keyword: string) => ['workflow', 'directory', keyword] as const,
 }
 
 /** 四个收件箱。路径是字面量，openapi 的路径推断要求每个都写全 —— 不要拼字符串 */
-function fetchInbox(tab: InboxTab, page: number) {
-  const query = { query: { page, size: PAGE_SIZE } }
+function fetchInbox(tab: InboxTab, page: number, keyword: string) {
+  const query = { query: { page, size: PAGE_SIZE, keyword: keyword || undefined } }
   switch (tab) {
     case 'todo':
       return api.GET('/api/v1/sys/workflow/inbox/todo', { params: query })
@@ -175,6 +175,14 @@ function fetchInbox(tab: InboxTab, page: number) {
       return api.GET('/api/v1/sys/workflow/inbox/cc', { params: query })
   }
 }
+
+export const todoRun = createTodoRun(
+  async (keyword, page) => (await fetchInbox('todo', page, keyword)) as PageData<InstanceRow>,
+  async id => {
+    const d = (await api.GET('/api/v1/sys/workflow/instances/{pk}', { params: { path: { pk: id } } })) as InstanceDetail
+    return d.my_task_id
+  },
+)
 
 /**
  * 服务端**没装审批插件**（`plugin/workflow` 是插件）：这些路由根本不存在，审批接口一律 HTTP 404。
@@ -201,12 +209,12 @@ function retryUnlessMissing(count: number, error: Error): boolean {
   return !isWorkflowMissing(error) && retry(count, error)
 }
 
-export function useInbox(tab: InboxTab) {
+export function useInbox(tab: InboxTab, keyword = '') {
   return useInfiniteQuery({
-    queryKey: workflowKeys.inbox(tab),
+    queryKey: workflowKeys.inbox(tab, keyword),
     retry: retryUnlessMissing,
     initialPageParam: 1,
-    queryFn: async ({ pageParam }) => (await fetchInbox(tab, pageParam)) as PageData<InstanceRow>,
+    queryFn: async ({ pageParam }) => (await fetchInbox(tab, pageParam, keyword)) as PageData<InstanceRow>,
     // 终点判据用 `total_pages`，不用 `items.length < size`（同 `lib/users.ts`）
     getNextPageParam: (last) => (last.page < last.total_pages ? last.page + 1 : undefined),
   })
@@ -368,7 +376,7 @@ export function useMarkRead() {
       if (v.kind === 'task') void qc.invalidateQueries({ queryKey: workflowKeys.detail(v.id) })
       if (v.kind === 'cc') {
         void qc.invalidateQueries({ queryKey: workflowKeys.counts })
-        void qc.invalidateQueries({ queryKey: workflowKeys.inbox('cc') })
+        void qc.invalidateQueries({ queryKey: [...workflowKeys.all, 'inbox', 'cc'] })
       }
     },
   })

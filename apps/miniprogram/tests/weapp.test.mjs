@@ -175,6 +175,9 @@ function boot({ api, storage }) {
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
     has: (id) => Boolean(find(id)),
+    node: id => JSON.stringify(find(id)),
+    retry: () => fire([...walk(stack.at(-1).tree.root)].find(n => n.cl === 'link' && n.cn?.some(c => c.v === '重试')).sid, 'tap'),
+    bottom: () => stack.at(-1).onReachBottom?.(),
     classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
     async tap(id) {
@@ -967,3 +970,116 @@ test('换任务后旧上传才失败，新表单没有旧错误', async () => {
   await until('上传结束', () => !mp.classes('file-add-proof').includes('row-disabled'))
   assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
 })
+
+async function inboxCase(count = 2, continuous = true) {
+  const api = createFakeApi()
+  const storage = new Map()
+  api.inbox.rows = Array.from({ length: count }, (_, i) => ({
+    id: String(100 + i), task_id: String(500 + i), title: '采购申请' + (i + 1), summary: '项目' + (i + 1),
+    definition_name: '采购', initiator_name: '员工甲', status: 'running', arrived_time: '2026-12-01T00:00:00Z',
+  }))
+  const mp = boot({ api, storage })
+  await login(mp)
+  await mp.tap('wf-todo')
+  await until('搜索框', () => mp.has('wf-search'))
+  if (continuous) {
+    await mp.tap('wf-continuous')
+    await until('记住开关', () => storage.get('admin.workflow.continuous') === '1' && mp.node('wf-continuous').includes('"ariaChecked":true'))
+  }
+  const search = value => mp.fire('wf-search', 'input', { value })
+  const submit = async () => {
+    await until('表单', () => mp.has('input-note'))
+    mp.fire('input-note', 'input', { value: '上张备注' })
+    await mp.tap('wf-approve')
+    await until('意见框', () => mp.has('wf-opinion'))
+    mp.fire('wf-opinion', 'input', { value: '上张意见' })
+    await mp.tap('wf-submit')
+    mp.fire('wf-submit', 'tap')
+  }
+  return { api, mp, search, submit }
+}
+
+test('四栏搜索第 21 条标题与摘要，旧响应不覆盖，清空恢复，返回保留关键词，翻页插单去重', async () => {
+  const { api, mp, search } = await inboxCase(21, false)
+  assert.ok(!mp.has('wf-120'))
+  const slow = Promise.withResolvers()
+  api.inbox.delays.set('项目1', slow.promise)
+  search('项目1')
+  await until('慢搜索已发出', () => api.inbox.requests.some(r => r.keyword === '项目1'))
+  search('采购申请2')
+  search('  采购申请21  ')
+  await mp.see('采购申请21')
+  slow.resolve()
+  await until('新词唯一', () => !mp.has('wf-100') && mp.has('wf-120'))
+  assert.ok(!api.inbox.requests.some(r => r.keyword === '采购申请2'))
+  await mp.tap('wf-120')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.match(mp.node('wf-search'), /采购申请21/)
+  search('项目21')
+  for (const tab of ['todo', 'done', 'initiated', 'cc']) {
+    await mp.tap('tab-' + tab)
+    await until(tab, () => api.inbox.requests.some(r => r.tab === tab && r.keyword === '项目21' && r.number === 1))
+    await mp.see('采购申请21')
+    assert.equal(mp.has('wf-continuous'), tab === 'todo')
+  }
+  await mp.tap('tab-todo')
+  search('')
+  await mp.see('采购申请1')
+  api.inbox.rows.unshift({ ...api.inbox.rows[0], id: '800', task_id: '800' })
+  mp.bottom()
+  await mp.see('采购申请21')
+  assert.equal(mp.text().split('采购申请20').length, 2)
+  assert.equal(mp.scrolls.length, 0)
+})
+
+test('审批搜索区分空数据、未命中和断网，可重试', async () => {
+  const { api, mp, search } = await inboxCase(0, false)
+  await mp.see('没有待你审批的单子')
+  search('无匹配')
+  await mp.see('没有搜到匹配的审批单')
+  api.inbox.offline = true
+  search('网络')
+  await mp.see('审批单拉取失败')
+  assert.doesNotMatch(mp.text(), /没有搜到/)
+  api.inbox.offline = false
+  mp.retry()
+  await mp.see('没有搜到匹配的审批单')
+})
+
+test('连续办理只提交一次，下一张无旧意见和表单，替换详情后返回列表', async () => {
+  const { api, mp, search, submit } = await inboxCase(3)
+  api.inbox.rows[1].title = '其他流程'
+  search('采购')
+  await until('关键词生效', () => mp.has('wf-100') && !mp.has('wf-101'))
+  await mp.tap('wf-100')
+  await submit()
+  await mp.see('采购申请3')
+  assert.equal(api.acts.length, 1)
+  assert.equal(api.acts[0].opinion, '上张意见')
+  assert.equal(api.acts[0].form.note, '上张备注')
+  assert.doesNotMatch(mp.node('input-note'), /上张备注/)
+  await mp.tap('wf-approve')
+  await until('意见框', () => mp.has('wf-opinion'))
+  assert.doesNotMatch(mp.node('wf-opinion'), /上张意见/)
+  await mp.tap('sheet-mask')
+  await mp.tap('nav-back')
+  await mp.at('workflow')
+  assert.match(mp.node('wf-search'), /采购/)
+})
+
+for (const mode of ['关闭', '末张', '改派', '列表失败']) {
+  test('连续办理停在列表：' + mode, async () => {
+    const { api, mp, submit } = await inboxCase(mode === '末张' ? 1 : 2, mode !== '关闭')
+    if (mode === '改派') api.inbox.reassigned.add('101')
+    if (mode === '列表失败') api.inbox.after = () => { api.inbox.offline = true }
+    await mp.tap('wf-100')
+    await submit()
+    await mp.at('workflow')
+    assert.equal(api.acts.length, 1)
+    if (mode === '末张') assert.ok(mp.toasts.includes('当前待办已全部办完'))
+    if (mode === '改派') assert.ok(mp.toasts.includes('任务已变化，请重新查看。'))
+    if (mode === '列表失败') assert.ok(mp.toasts.includes('无法获取下一张待办，请刷新列表'))
+    if (mode === '关闭') assert.ok(!api.calls.some(c => c.route.endsWith('/instances/101')))
+  })
+}

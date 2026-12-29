@@ -8,7 +8,7 @@ import { ChevronRightIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-nati
 import { useTranslation } from 'react-i18next'
 import { useState, useRef, useLayoutEffect } from 'react'
 import * as React from 'react'
-import { Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, RefreshControl, ScrollView, View } from 'react-native'
 
 import { GroupHeader, CheckRow, ListRow } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -25,6 +25,7 @@ import { useSession } from '@/lib/session'
 import {
   ACTION_TEXT,
   DONE_TEXT,
+  todoRun,
   useAct,
   useDirectoryUsersByIds,
   useInstance,
@@ -96,9 +97,9 @@ const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'ad
 const PRIMARY: Action[] = ['approve', 'reject']
 
 export default function WorkflowDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { id, step } = useLocalSearchParams<{ id: string; step?: string }>()
   const { user } = useSession()
-  return <Loader key={`${user?.id}:${id}`} id={id} me={user ? String(user.id) : null} />
+  return <Loader key={`${user?.id}:${id}:${step ?? ''}`} id={id} me={user ? String(user.id) : null} />
 }
 
 function Loader({ id, me }: { id: string; me: string | null }) {
@@ -220,6 +221,28 @@ function Detail({
     return () => { alive.current = false }
   }, [])
   const lock = useRef(false)
+  const { run } = useLocalSearchParams<{ run?: string }>()
+  const [leaving, setLeaving] = useState<{ task: string | null } | null>(null)
+  React.useEffect(() => {
+    if (!leaving) return
+    let cancelled = false
+    async function leave(task: string | null) {
+      const result = await todoRun.advance(run, context.me, d.instance.id, task).catch(() => ({ kind: 'error' } as const))
+      if (cancelled || !alive.current || result.kind === 'stopped') return
+      if (result.kind === 'next') {
+        const { id, run, step } = result
+        router.replace({ pathname: '/workflow/[id]', params: { id, run, step } })
+        return
+      }
+      if (result.kind === 'done') toast.info(t('当前待办已全部办完'))
+      if (result.kind === 'changed') toast.info(t('任务已变化，请重新查看。'))
+      if (result.kind === 'error') toast.warning(t('无法获取下一张待办，请刷新列表'))
+      if (router.canGoBack()) router.back()
+      else setLeaving(null)
+    }
+    void leave(leaving.task)
+    return () => { cancelled = true }
+  }, [leaving, run, context.me, d.instance.id, router, t])
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
   const [generation, setGeneration] = useState(0)
@@ -318,7 +341,7 @@ function Detail({
       if (!alive.current) return
       select(null)
       toast.success(t('操作成功'))
-      if (router.canGoBack()) router.back()
+      setLeaving({ task: selection.task })
     } catch (error) {
       if (!alive.current) return
       if (generation !== latest.current.generation && uncertain(error)) return
@@ -341,6 +364,7 @@ function Detail({
     : undefined
   const canRestart =
     !!me && d.instance.initiator_id === me && (d.instance.status === 'rejected' || d.instance.status === 'withdrawn')
+  if (leaving) return <ActivityIndicator />
   const showBar = caps.length > 0 || canRestart || !!group.primary
 
   return (
@@ -511,9 +535,7 @@ function Detail({
           onClose={() => setSheet(null)}
           onDone={(a) => {
             setSheet(null)
-            if (LEAVE_AFTER.includes(a)) {
-              if (router.canGoBack()) router.back()
-            }
+            if (LEAVE_AFTER.includes(a)) setLeaving({ task: d.my_task_id })
           }}
         />
       ) : null}

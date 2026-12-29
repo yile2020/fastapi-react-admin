@@ -120,12 +120,13 @@ export function Segmented<T extends string>({
   )
 }
 
-export function SearchField({ id, disabled, value, placeholder, onChange }: { id?: string; disabled?: boolean; value: string; placeholder: string; onChange: (v: string) => void }) {
+export function SearchField({ id, disabled, value, placeholder, onChange, maxLength }: { maxLength?: number; id?: string; disabled?: boolean; value: string; placeholder: string; onChange: (v: string) => void }) {
   return (
     <View className='search'>
       <Icon name='search' />
       <Input
         id={id}
+        maxlength={maxLength}
         disabled={disabled}
         className='input'
         placeholder={placeholder}

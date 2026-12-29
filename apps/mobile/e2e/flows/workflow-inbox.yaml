@@ -1,0 +1,48 @@
+# 搜索限定一张单。审批后同一单号进入新任务，业务办理仍须人工确认。
+appId: com.fastapireactadmin.mobile
+---
+- runFlow:
+    file: ../subflows/login.yaml
+    env:
+      USERNAME: ${MAESTRO_LIMITED_USERNAME}
+      PASSWORD: ${MAESTRO_E2E_PASSWORD}
+- tapOn:
+    id: tab-apps
+- tapOn:
+    id: module-workflow
+- tapOn:
+    id: wf-search
+- inputText: "InboxNext"
+- hideKeyboard
+- assertVisible:
+    id: ${MAESTRO_INBOX_ROW}
+- assertNotVisible:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}
+- tapOn:
+    id: wf-continuous
+- assertVisible:
+    id: wf-continuous
+    checked: true
+- tapOn:
+    id: ${MAESTRO_INBOX_ROW}
+- tapOn:
+    id: wf-action-approve
+- tapOn:
+    id: wf-action-opinion
+- inputText: "First"
+- hideKeyboard
+- tapOn:
+    id: wf-action-submit
+- tapOn:
+    id: wf-custom-finish
+- assertVisible:
+    id: wf-action-submit
+    enabled: false
+- back
+- back
+- assertVisible:
+    id: wf-search
+- assertVisible:
+    id: ${MAESTRO_INBOX_ROW}
+- assertNotVisible:
+    id: ${MAESTRO_KEYBOARD_APPROVE_ROW}

@@ -48,7 +48,7 @@ test('选择文件占用页面上传入口，重挂不能再选，取消或失�
 test('详情重验首次收到 404 就交给页面清除编辑，网络故障仍按默认规则重试', () => {
   class ApiError extends Error {}
   const { useInstance } = load('../src/lib/workflow.ts', {
-    '@admin/api': { ApiError },
+    '@admin/api': { ...load('../../../packages/api/src/workflow-inbox.ts'), ApiError },
     '@/lib/api': {},
     '@/lib/query': { retry: count => count < 2 },
     '@tanstack/react-query': { useQuery: options => options, useQueryClient: () => ({}), focusManager: {} },
@@ -141,4 +141,66 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
       assert.deepEqual(messages, route !== 'same' || saved ? [] : [stage === 'choose' ? '选择失败' : 'a.pdf：上传失败'])
     }
   }
+})
+
+const inbox = load('../../../packages/api/src/workflow-inbox.ts')
+const todo = task => ({ id: '1', task_id: task })
+
+test('连续办理按任务跨页接续，跳过重复与刚办的任务，末尾绕回，空列表停止', async () => {
+  const cursor = { task: 'b', position: 1, keyword: '采购' }
+  const next = pages => inbox.nextTodo(cursor, page => ({ items: pages[page - 1].map(todo), total_pages: pages.length }))
+  assert.equal((await next([['a', 'b'], ['a', 'c']])).task, 'c')
+  assert.equal((await next([['a', 'c']])).position, 1)
+  assert.equal((await next([['a', 'b']])).task, 'a')
+  assert.equal(await next([['b']]), undefined)
+})
+
+test('只有本次列表、本人、原任务可以连办，改派停止，迟到结果和连点不再前进', async () => {
+  const gate = Promise.withResolvers()
+  let calls = 0
+  const run = inbox.createTodoRun(async (keyword, page) => {
+    assert.equal(keyword, '采购')
+    assert.equal(page, 1)
+    calls++
+    return { items: [todo('b')], total_pages: 1 }
+  }, () => gate.promise)
+  run.start('r', 'me', '采购', 0, todo('a'))
+  for (const args of [[undefined, 'me', '1', 'a'], ['r', 'other', '1', 'a'], ['r', 'me', '1', 'new']]) {
+    assert.equal((await run.advance(...args)).kind, 'back')
+  }
+  const advance = () => run.advance('r', 'me', '1', 'a')
+  const first = advance()
+  assert.equal((await advance()).kind, 'back')
+  run.stop('r')
+  gate.resolve('b')
+  assert.equal((await first).kind, 'stopped')
+  assert.equal(calls, 1)
+  const changed = inbox.createTodoRun(async () => ({ items: [todo('b')], total_pages: 1 }), async () => null)
+  changed.start('r', 'me', '采购', 0, todo('a'))
+  assert.equal((await changed.advance('r', 'me', '1', 'a')).kind, 'changed')
+})
+
+test('四栏查询携带关键词，空词与首页共用缓存，抄送已读按整栏刷新', async () => {
+  const calls = []
+  const invalidated = []
+  const { useInbox, useMarkRead, workflowKeys } = load('../src/lib/workflow.ts', {
+    '@admin/api': inbox,
+    '@/lib/api': { api: { GET: (url, opts) => calls.push([url, opts.params.query]) } },
+    '@/lib/query': {},
+    '@tanstack/react-query': {
+      useInfiniteQuery: opts => opts, useMutation: opts => opts,
+      useQueryClient: () => ({ invalidateQueries: opts => invalidated.push([...opts.queryKey]) }),
+    },
+    react: {},
+  })
+  for (const tab of ['todo', 'done', 'cc', 'initiated']) {
+    const query = useInbox(tab, '采购')
+    assert.notDeepEqual(query.queryKey, useInbox(tab).queryKey)
+    assert.deepEqual(useInbox(tab).queryKey, workflowKeys.inbox(tab, ''))
+    await query.queryFn({ pageParam: 1 })
+    assert.equal(calls.at(-1)[0], '/api/v1/sys/workflow/inbox/' + tab)
+    assert.equal(calls.at(-1)[1].keyword, '采购')
+  }
+  useMarkRead().onSuccess(undefined, { kind: 'cc' })
+  assert.ok(invalidated.some(key => key.join('/') === 'workflow/inbox/cc'))
 })
