@@ -110,17 +110,28 @@ test('选人面板：整页不可选自动加载，触底失败留住列表，�
   render(first.map(u => u.id))
   assert.equal(requests, 1)
   assert.equal(list.ListEmptyComponent, null)
+  // 缓存的两行不够一屏，触底事件发生在后台刷新中。刷新后仍能手动续取。
+  const manyExcluded = first.slice(0, 18).map(u => u.id)
+  q.isFetching = true
+  render(manyExcluded)
+  list.onEndReached()
+  assert.equal(requests, 1)
+  q.isFetching = false
+  buttons.clear()
+  render(manyExcluded)
+  buttons.get('wf-picker-more')()
+  assert.equal(requests, 2)
   render()
   buttons.get('wf-picker-user-1')()
   list.onEndReached()
-  assert.equal(requests, 2)
+  assert.equal(requests, 3)
   q.isFetchNextPageError = true
   render()
   assert.equal(list.data.length, 20)
   list.onEndReached()
-  assert.equal(requests, 2)
-  buttons.get('wf-picker-retry')()
   assert.equal(requests, 3)
+  buttons.get('wf-picker-retry')()
+  assert.equal(requests, 4)
   q.isFetchNextPageError = q.hasNextPage = false
   q.data = { pages: [first, rows.slice(20)] }
   render()

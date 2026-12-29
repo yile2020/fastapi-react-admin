@@ -374,9 +374,14 @@ export function UserPicker({
             onEndReached={() => {
               if (canLoad) void fetchNextPage({ cancelRefetch: false })
             }}
-            ListFooterComponent={isFetchNextPageError ? (
-              <Button variant="secondary" size="sm" onPress={() => void fetchNextPage({ cancelRefetch: false })} testID="wf-picker-retry">
-                <Text>{t('加载更多失败')} · {t('重试')}</Text>
+            ListFooterComponent={hasNextPage && !isFetching ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onPress={() => void fetchNextPage({ cancelRefetch: false })}
+                testID={isFetchNextPageError ? 'wf-picker-retry' : 'wf-picker-more'}
+              >
+                <Text>{isFetchNextPageError ? `${t('加载更多失败')} · ${t('重试')}` : t('加载更多')}</Text>
               </Button>
             ) : null}
             keyExtractor={(u) => u.id}

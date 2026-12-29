@@ -78,7 +78,7 @@ export function UserSelect({
     if (open && skipPage && hasNextPage && !isFetching && !isFetchNextPageError) {
       void fetchNextPage({ cancelRefetch: false })
     }
-  }, [open, skipPage, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
+  }, [open, skipPage, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, search.data])
 
   const nameOf = React.useMemo(() => {
     const m = new Map<string, PickUser>()
