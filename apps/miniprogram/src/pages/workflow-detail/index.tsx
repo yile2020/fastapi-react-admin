@@ -1,4 +1,4 @@
-import { Text, Textarea, View } from '@tarojs/components'
+import { Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useDidShow, useRouter } from '@tarojs/taro'
 import { type PropsWithChildren, type ReactElement, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,11 +6,12 @@ import { useTranslation } from 'react-i18next'
 import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, type FormData, isEmpty, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
+import { ActionBar, Banner, Button, ConfirmActions, ConfirmSheet, Sheet, Skeleton, StateBlock, Tag, Textarea } from '@/components/mobile'
+import { Progress, STATUS_TEXT, STATUS_TONE } from '@/components/mobile-workflow'
 import { GroupHeader } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { ActionBar, ConfirmActions } from '@/components/mobile'
-import { Badge, Btn, Chevron, ErrorBlock, Icon, Sheet, Skeletons } from '@/components/ui'
-import { FormFields, type Picked, PickNodes, Track, UserPicker } from '@/components/workflow'
+import { Chevron, Icon } from '@/components/ui'
+import { FormFields, type Picked, PickNodes, UserPicker } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { errorText } from '@/lib/api'
@@ -24,8 +25,6 @@ import {
   type Capability,
   DONE_TEXT,
   type InstanceDetail,
-  STATUS_TEXT,
-  STATUS_TONE,
   useAct,
   useInstance,
   useMarkInstanceRead,
@@ -68,10 +67,10 @@ function Loader() {
   const problem = denied ?? q.error
   const refresh = async () => (await q.refetch({ throwOnError: true })).data!
   const failure = problem ? (
-    <ErrorBlock title={t('审批单打不开')} message={problem.message}
+    <StateBlock kind='error' title={t('审批单打不开')} message={problem.message}
       onRetry={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} />
   ) : null
-  if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeletons n={3} />
+  if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeleton lines={3} />
   return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
     retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)} failure={failure}
     context={{ me: me ? String(me.id) : null, refresh, deny }} />
@@ -273,7 +272,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
           </View>
           {/* 审批走到哪和业务办到哪是两件事：徽标只说审批，业务状态自带名字跟在后面 */}
           <View className='wf-status'>
-            <Badge tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Badge>
+            <Tag tone={STATUS_TONE[i.status]}>{t(STATUS_TEXT[i.status])}</Tag>
             {d.business_status && (
               <Text className='wf-business'>
                 <Text className='muted'>{t('业务状态')} </Text>
@@ -294,19 +293,18 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
           )}
         </View>
 
-        {unsupported && <View className='banner wf-gap'>{t('请更新客户端或在网页端办理。')}</View>}
+        {unsupported && <Banner className='wf-gap'>{t('请更新客户端或在网页端办理。')}</Banner>}
         {resubmit ? (
-          <View id='wf-sent-back' className='banner banner-warn wf-gap'>
-            <View className='banner-title'>{t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}</View>
+          <Banner id='wf-sent-back' className='wf-gap' tone='warning' title={t('{{n}} 退回了你的申请', { n: sentBack?.actor_name ?? '' })}>
             {sentBack?.opinion && <View>{sentBack.opinion}</View>}
             <View>{t('改好之后点「重新提交」，审批从头开始')}</View>
-          </View>
+          </Banner>
         ) : !custom && editable.size > 0 ? (
-          <View className='banner wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</View>
+          <Banner className='wf-gap'>{t('带输入框的字段由你在这一步填写，同意时一起提交')}</Banner>
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeletons n={1} /> : editableHere && editable.size > 0 ? (
+        {!verified ? <Skeleton lines={1} /> : editableHere && editable.size > 0 ? (
           <WorkflowForm
             fields={d.form_schema.fields}
             value={merged}
@@ -329,20 +327,20 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
         <PickNodes nodes={nodes} picks={picks} onChange={(id, users) => setPicks((old) => ({ ...old, [id]: users }))} />
 
         <GroupHeader>{t('审批进度')}</GroupHeader>
-        <Track items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
+        <Progress items={progressItems(d, t, { audience: resubmit ? 'starter' : 'viewer', formatTime: formatDateTime })} />
       </View>
 
       {(primary.length > 0 || more.length > 0 || canRestart || !!group.primary) && (
         <ActionBar more={more.length > 0 || group.more.length > 0 ? () => setOpen('more') : undefined}>
           {group.primary && (
-            <Btn id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' || group.primary.target === 'cancel' || group.primary.target === 'reject' ? 'reject' : 'primary'}
+            <Button id={`wf-custom-${group.primary.id}`} variant={group.primary.style === 'danger' || group.primary.target === 'cancel' || group.primary.target === 'reject' ? 'reject' : 'primary'}
               disabled={!verified || !isKnownAction(group.primary) || (group.primary.validate && uploading > 0)}
               onClick={() => choose(group.primary)}>
               {group.primary.name}
-            </Btn>
+            </Button>
           )}
           {primary.map((c) => (
-            <Btn
+            <Button
               key={c.action}
               id={`wf-${c.action}`}
               variant={c.action === 'approve' ? 'primary' : 'reject'}
@@ -350,12 +348,12 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
               onClick={() => setOpen(c.action)}
             >
               {c.action !== 'approve' ? t(ACTION_TEXT[c.action]) : uploading > 0 ? t('上传中…') : resubmit ? t('重新提交') : t('同意')}
-            </Btn>
+            </Button>
           ))}
           {canRestart && (
-            <Btn id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
+            <Button id='wf-restart' onClick={() => go('workflow-fill', { code: i.definition_code, from: i.id })}>
               {t('重新发起')}
-            </Btn>
+            </Button>
           )}
         </ActionBar>
       )}
@@ -370,8 +368,8 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
             {!button.validate && Object.keys(patch).length > 0 && <View className='sheet-hint'>{t('不会提交本次表单修改')}</View>}
             {button.opinion !== 'none' && (
               <Field label={t('审批意见') + (button.opinion === 'required' ? ' *' : '')}>
-                <Textarea id='wf-opinion' className='textarea' fixed maxlength={512} value={opinion}
-                  onInput={e => { const v = e.detail.value; setOpinions(old => ({ ...old, ['custom:' + button.id]: v })) }} />
+                <Textarea id='wf-opinion' fixed maxLength={512} value={opinion}
+                  onChange={v => setOpinions(old => ({ ...old, ['custom:' + button.id]: v }))} />
               </Field>
             )}
           </>}
@@ -527,7 +525,9 @@ function ActionSheet({
     action === 'approve' ? t('审批意见') : action === 'send_back' ? t('退回原因') : need.opinion === 'required' ? t('原因') : t('说明')
 
   return (
-    <Sheet title={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])} busy={act.isPending} onClose={onClose}>
+    <ConfirmSheet title={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} hint={HINT[action] && t(HINT[action])}
+      confirmText={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} tone={DANGER.includes(action) ? 'danger' : 'default'}
+      busy={act.isPending} disabled={!ok} onClose={onClose} onConfirm={() => void submit()}>
       {need.node && (
         <>
           <Field label={t('退回到')}>
@@ -576,20 +576,16 @@ function ActionSheet({
         <Field label={need.opinion === 'required' ? `${opinionLabel} *` : opinionLabel}>
           <Textarea
             id='wf-opinion'
-            className='textarea'
             fixed
-            maxlength={512}
+            maxLength={512}
             placeholder={action === 'reject' ? t('驳回时请写明原因') : need.opinion === 'required' ? t('必填') : t('选填')}
-            placeholderClass='placeholder'
             value={opinion}
-            onInput={(e) => setOpinion(e.detail.value)}
+            onChange={setOpinion}
           />
         </Field>
       )}
       {error && <View className='sheet-error'>{error}</View>}
-      <ConfirmActions confirmText={resubmit ? t('重新提交') : t(ACTION_TEXT[action])} tone={DANGER.includes(action) ? 'danger' : 'default'}
-        busy={act.isPending} disabled={!ok} onClose={onClose} onConfirm={() => void submit()} />
-    </Sheet>
+    </ConfirmSheet>
   )
 }
 

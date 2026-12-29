@@ -3,11 +3,11 @@
 }
 .notice-title {
   font-weight: 700;
-  font-size: 36px;
+  font-size: var(--font-button);
   line-height: 1.4;
 }
 .notice-time {
   margin-top: 8px;
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-caption);
 }

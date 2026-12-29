@@ -4,7 +4,7 @@
   box-sizing: border-box;
   padding: 0 24px;
   min-height: max(88px, 44PX);
-  border-radius: 20px;
+  border-radius: var(--radius-small);
   background: var(--background);
 }
 .control-text {
@@ -15,7 +15,7 @@
   min-height: max(88px, 44PX);
   padding: 16px 0;
   min-width: 0;
-  font-size: 30px;
+  font-size: var(--font-body);
   line-height: 1.6;
   word-break: break-all;
 }
@@ -40,15 +40,15 @@
 }
 .field-error {
   margin-top: 12px;
-  color: var(--destructive);
-  font-size: 26px;
+  color: var(--action-red);
+  font-size: var(--font-secondary);
   line-height: 1.5;
   word-break: break-all;
 }
 .table-row {
   margin-bottom: 16px;
   padding: 8px 24px 24px;
-  border-radius: 20px;
+  border-radius: var(--radius-small);
   background: var(--muted);
 }
 .table-row .control,
@@ -61,17 +61,7 @@
 .add-row {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
-  min-height: 44PX;
-  padding: 6PX 0;
-  color: var(--primary);
-  font-weight: 500;
-  font-size: 14PX;
-  line-height: 32PX;
-}
-.add-row .icon,
-.add-row .spinner {
-  margin: 0 12px 0 0;
+  min-height: var(--height-touch);
 }
 .cal-head {
   display: flex;
@@ -88,7 +78,7 @@
 .cal-month {
   flex: 1;
   font-weight: 600;
-  font-size: 30px;
+  font-size: var(--font-body);
   text-align: center;
 }
 .cal-grid {
@@ -109,7 +99,7 @@
   height: 60px;
   min-height: 0;
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-caption);
 }
 .cal-inside {
   background: var(--primary-soft);
@@ -118,12 +108,12 @@
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  font-size: 30px;
+  font-size: var(--font-body);
   line-height: 72px;
   text-align: center;
 }
 .cal-today {
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 600;
 }
 .cal-on {
@@ -131,26 +121,10 @@
   color: var(--primary-foreground);
   font-weight: 600;
 }
-.banner {
-  margin: 0 var(--page-x) var(--gap);
-  padding: 20px var(--card-x);
-  border-radius: 24px;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  font-size: 26px;
-  line-height: 1.6;
-}
-.banner-warn {
-  background: rgba(245, 158, 11, 0.15);
-  color: var(--warn);
-}
-.banner-title {
-  font-weight: 600;
-}
 .form-help {
   margin-top: 12px;
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: var(--font-secondary);
   line-height: 1.5;
   word-break: break-all;
 }

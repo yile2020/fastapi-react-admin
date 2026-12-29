@@ -11,8 +11,10 @@ import { type Uploaded, WORKFLOW_UPLOAD } from '@/lib/workflow-start'
 import { decimalInput } from '@/platform/decimal'
 import { pickFiles } from '@/platform/files'
 
-import { Btn, Empty, ErrorBlock, Icon, SearchField, Sheet, Spinner } from './ui'
-import { FieldBody, type Files, FormSection, ReadonlyLine, useFieldText, UserPicker } from './workflow'
+import { Button, IconButton, SearchField, Sheet } from './mobile'
+import { ReadonlyField } from './mobile-workflow'
+import { Empty, ErrorBlock, Icon, Spinner } from './ui'
+import { FieldBody, type Files, FormSection, useFieldText, UserPicker } from './workflow'
 import { RecordField } from './workflow-form-record'
 
 /** 总是指向最新的值，给异步回调读。回调自己改了值也要顺手写回去 */
@@ -93,9 +95,9 @@ export function WorkflowForm({
       {shown.map((f) => f.type === 'description' ? (
         f.widget === 'section' ? <FormSection key={f.id} id={f.id}>{f.label}</FormSection> : <View key={f.id} className='form-text'>{f.content ?? f.label}</View>
       ) : !canEdit(f) && f.type !== 'relation' && !errors?.[f.id] ? (
-        <ReadonlyLine key={f.id} field={f} label={f.calc && <>{f.label}<View className='field-auto'>{t('自动计算')}</View></>}>
+        <ReadonlyField key={f.id} field={f} label={f.calc && <>{f.label}<View className='field-auto'>{t('自动计算')}</View></>}>
           {isEmpty(ruled.data[f.id]) ? <View className='field-text'>—</View> : <FieldBody field={f} value={ruled.data[f.id]} text={text} files={files} />}
-        </ReadonlyLine>
+        </ReadonlyField>
       ) : (
         <View key={f.id} id={`field-${f.id}`} className='field'>
           <View className='field-label'>
@@ -226,15 +228,14 @@ function NumberInput({ value, onChange, ...rest }: { id: string; placeholder: st
 
 /** 点开弹层的那种字段：看起来像输入框，有值时右边可以清掉 */
 function PickerBox({ id, text, placeholder, onOpen, onClear }: { id: string; text: string; placeholder: string; onOpen: () => void; onClear: () => void }) {
+  const { t } = useTranslation()
   return (
     <View className='control'>
       <View id={`input-${id}`} className={text ? 'control-text' : 'control-text control-empty'} hoverClass='pressed' onClick={onOpen}>
         {text || placeholder}
       </View>
       {text ? (
-        <View id={`clear-${id}`} className='control-action' hoverClass='pressed' onClick={onClear}>
-          <Icon name='x' />
-        </View>
+        <IconButton id={`clear-${id}`} icon='x' label={t('清除')} onClick={onClear} />
       ) : (
         <Icon name='chevron-right' className='chevron' />
       )}
@@ -290,9 +291,9 @@ function OptionInput({ id, field: f, value, onChange }: PickerProps) {
           </View>
           {multiple && (
             <View className='sheet-actions'>
-              <Btn id='options-done' onClick={() => setOpen(false)}>
+              <Button id='options-done' onClick={() => setOpen(false)}>
                 {t('确定')}
-              </Btn>
+              </Button>
             </View>
           )}
         </Sheet>
@@ -394,9 +395,9 @@ function Calendar({ title, range, initial, onClose, onDone }: { title: string; r
       </View>
       {range && (
         <View className='sheet-actions'>
-          <Btn id='cal-done' disabled={!to} onClick={() => onDone(picked)}>
+          <Button id='cal-done' disabled={!to} onClick={() => onDone(picked)}>
             {t('确定')}
-          </Btn>
+          </Button>
         </View>
       )}
     </Sheet>
@@ -498,9 +499,9 @@ function DeptInput({ id, field: f, value, onChange }: PickerProps) {
           </ScrollView>
           {f.multiple && (
             <View className='sheet-actions'>
-              <Btn id='dept-done' onClick={() => setOpen(false)}>
+              <Button id='dept-done' onClick={() => setOpen(false)}>
                 {t('确定')}
-              </Btn>
+              </Button>
             </View>
           )}
         </Sheet>
@@ -512,9 +513,8 @@ function DeptInput({ id, field: f, value, onChange }: PickerProps) {
 /* ── 明细表 / 附件 ── */
 
 const AddRow = ({ id, busy, onClick, children }: PropsWithChildren<{ id: string; busy?: boolean; onClick: () => void }>) => (
-  <View id={id} className={busy ? 'add-row row-disabled' : 'add-row'} hoverClass='pressed' onClick={() => !busy && onClick()}>
-    {busy ? <Spinner /> : <Icon name='plus' className='on' />}
-    <Text>{children}</Text>
+  <View className='add-row'>
+    <Button id={id} size='sm' variant='secondary' busy={busy} onClick={onClick}>{children}</Button>
   </View>
 )
 
@@ -529,9 +529,7 @@ function TableInput({ id, field: f, value, onChange, ...rest }: InputProps) {
         <View key={i} className='table-row'>
           <View className='item-line'>
             <Text className='item-meta'>{t('第 {{n}} 行', { n: i + 1 })}</Text>
-            <View id={`row-del-${id}-${i}`} className='control-action' hoverClass='pressed' onClick={() => onChange(rows.filter((_, j) => j !== i))}>
-              <Icon name='trash-2' />
-            </View>
+            <IconButton id={`row-del-${id}-${i}`} icon='trash-2' label={t('删除')} onClick={() => onChange(rows.filter((_, j) => j !== i))} />
           </View>
           {(f.columns ?? []).map((c) => (
             <View key={c.id} className='table-cell'>
@@ -625,13 +623,11 @@ function AttachmentInput({
         <View key={fid} className='file'>
           <Icon name='paperclip' />
           <Text className='file-name ellipsis'>{nameOf(fid)}</Text>
-          <View id={`file-del-${fid}`} className='control-action' hoverClass='pressed' onClick={() => !busy && onChange(ids.filter((x) => x !== fid))}>
-            <Icon name='x' />
-          </View>
+          <IconButton id={`file-del-${fid}`} icon='x' label={t('移除附件')} disabled={busy} onClick={() => onChange(ids.filter((x) => x !== fid))} />
         </View>
       ))}
       <AddRow id={`file-add-${id}`} busy={busy} onClick={() => void add()}>
-        {busy ? t('上传中…') : image ? t('选择图片') : t('添加附件')}
+        {image ? t('选择图片') : t('添加附件')}
       </AddRow>
       {failed.map((line) => (
         <View key={line} className='field-error'>

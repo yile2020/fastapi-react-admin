@@ -1,12 +1,12 @@
 .hello {
   margin-bottom: 4px;
-  font-size: 26px;
+  font-size: var(--font-secondary);
 }
 .tiles {
   display: flex;
   margin: 0 var(--page-x);
   padding: 0;
-  border-radius: 38px;
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .tile {
@@ -35,20 +35,20 @@
   text-align: center;
   word-break: break-word;
   color: var(--muted-foreground);
-  font-size: 24px;
+  font-size: var(--font-caption);
 }
 .gap-top {
   margin-top: var(--gap);
 }
-/* 不叫 `.banner`：审批页有个同名的，它的灰字会串过来 */
+/* 紧急公告包含阅读和关闭两个动作。 */
 .alert {
   display: flex;
   align-items: center;
   margin: 0 var(--page-x) var(--gap);
   padding: 20px var(--card-x);
-  border-radius: 38px;
+  border-radius: var(--radius-card);
   background: var(--card);
-  font-size: 30px;
+  font-size: var(--font-body);
 }
 .alert-text {
   flex: 1;

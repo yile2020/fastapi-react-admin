@@ -1,12 +1,13 @@
 import { Text, View } from '@tarojs/components'
 import { useTranslation } from 'react-i18next'
 
+import { Group, ListRow, Skeleton, StateBlock, Tag } from '@/components/mobile'
 import { BrandTop } from '@/components/brand-top'
-import { Group, GroupHeader, LinkRow, PressRow } from '@/components/grouped'
+import { GroupHeader, PressRow } from '@/components/grouped'
 import { NoticeMeta } from '@/components/notice'
 import { Screen } from '@/components/screen'
 import { useTabBar } from '@/components/tab-bar'
-import { Badge, Chevron, Count, Dot, ErrorBlock, Icon, Skeletons } from '@/components/ui'
+import { Chevron, Count, Dot, Icon } from '@/components/ui'
 import { errorText } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 import { go, toast } from '@/lib/nav'
@@ -93,9 +94,9 @@ function Home() {
             ))}
           </Group>
         ) : feed.isError ? (
-          <ErrorBlock title={t('公告拉取失败')} message={feed.error.message} onRetry={() => void feed.refetch()} />
+          <StateBlock kind='error' title={t('公告拉取失败')} message={feed.error.message} onRetry={() => void feed.refetch()} />
         ) : (
-          <Skeletons n={1} />
+          <Skeleton lines={1} />
         )}
 
         {!noWorkflow && (
@@ -116,7 +117,7 @@ function Home() {
             </View>
             {todo.isError && !todos ? (
               <View className='gap-top'>
-                <ErrorBlock title={t('审批单拉取失败')} message={todo.error.message} onRetry={() => void todo.refetch()} />
+                <StateBlock kind='error' title={t('审批单拉取失败')} message={todo.error.message} onRetry={() => void todo.refetch()} />
               </View>
             ) : (
               todos &&
@@ -128,7 +129,7 @@ function Home() {
                         <View className='item'>
                           <View className='item-line'>
                             <Text className='item-title ellipsis'>{r.title}</Text>
-                            {r.urgent && <Badge tone='bad'>{t('加急')}</Badge>}
+                            {r.urgent && <Tag tone='danger'>{t('加急')}</Tag>}
                           </View>
                           <View className='item-body ellipsis'>
                             {[!r.title.includes(r.initiator_name ?? '') && r.initiator_name, r.node_name, r.arrived_time && relativeTime(r.arrived_time)]
@@ -148,10 +149,10 @@ function Home() {
 
         <GroupHeader>{t('入口')}</GroupHeader>
         <Group>
-          <LinkRow
+          <ListRow arrow
             id='home-notifications'
             icon='bell'
-            label={t('通知')}
+            title={t('通知')}
             strong={total > 0}
             value={unread.isSuccess && (total > 0 ? t('{{n}} 条未读', { n: total }) : t('没有未读'))}
             onClick={() => go('notifications')}

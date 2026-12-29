@@ -10,7 +10,7 @@
   align-items: center;
   margin-bottom: 24px;
   color: var(--muted-foreground);
-  font-size: 22px;
+  font-size: var(--font-caption);
 }
 /* 路径和 web / 移动端的 TenonMark 逐字一致；小程序没有 svg 组件，用遮罩上色 */
 .tenon {
@@ -27,7 +27,7 @@
 }
 .brand-hero .brand-line {
   margin-bottom: 40px;
-  font-size: 26px;
+  font-size: var(--font-secondary);
 }
 .brand-hero .tenon {
   width: 56px;

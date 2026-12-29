@@ -13,7 +13,7 @@
   height: 88px;
   min-height: 44PX;
   font-weight: 600;
-  font-size: 34px;
+  font-size: var(--font-title);
   line-height: max(88px, 44PX);
   text-overflow: ellipsis;
   white-space: nowrap;

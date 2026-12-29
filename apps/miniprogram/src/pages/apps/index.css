@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   margin: 0 var(--page-x);
   padding: 12px 8px;
-  border-radius: 38px;
+  border-radius: var(--radius-card);
   background: var(--card);
 }
 .app {
@@ -21,7 +21,7 @@
   justify-content: center;
   width: 104px;
   height: 104px;
-  border-radius: 24px;
+  border-radius: var(--radius-input);
 }
 .app-icon .icon {
   width: 48px;
@@ -33,9 +33,13 @@
   right: -8px;
 }
 .app-label {
-  margin-top: 16px;
+  margin-top: var(--space-sm);
+  box-sizing: border-box;
   max-width: 100%;
-  font-size: 26px;
+  padding: 0 var(--space-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+  font-size: var(--font-secondary);
 }
 .app-orange {
   background: var(--category-orange-bg);

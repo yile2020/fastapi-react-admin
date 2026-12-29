@@ -2,7 +2,8 @@ import { View } from '@tarojs/components'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { CheckRow, Group, GroupHeader, GroupNote } from '@/components/grouped'
+import { CheckRow, Group } from '@/components/mobile'
+import { GroupHeader, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
 import { api, errorText } from '@/lib/api'
 import { reloadMe, useMe } from '@/lib/session'
@@ -50,7 +51,7 @@ export default function TimezonePage() {
           <>
             <GroupHeader>{t('当前')}</GroupHeader>
             <Group>
-              <CheckRow label={current} checked />
+              <CheckRow title={current} checked />
             </Group>
             <GroupNote>{t('这个时区不在下面的常用列表里，是在 web 端设置的。')}</GroupNote>
           </>
@@ -61,9 +62,9 @@ export default function TimezonePage() {
             <CheckRow
               key={z.id}
               id={`tz-${z.id}`}
-              label={t(z.label)}
-              hint={z.id}
-              extra={z.offset}
+              title={t(z.label)}
+              description={z.id}
+              value={z.offset}
               checked={z.id === current}
               busy={z.id === saving}
               disabled={saving !== null}

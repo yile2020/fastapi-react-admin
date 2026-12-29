@@ -1,8 +1,6 @@
 import { Text, View } from '@tarojs/components'
 import type { PropsWithChildren, ReactNode } from 'react'
 
-import { Chevron, Icon } from './ui'
-
 
 /** iOS 分组列表，形状和尺寸同 `apps/mobile/src/components/grouped.tsx` */
 export const GroupHeader = ({ children, extra }: PropsWithChildren<{ extra?: ReactNode }>) => (
@@ -56,32 +54,6 @@ export function PressRow({ id, disabled, onClick, onLongPress, children }: Props
     >
       {children}
     </View>
-  )
-}
-
-/** 最常见的入口行：图标 · 文字 · 右侧的值 · 箭头。图标永远单色，状态写在值上 */
-export function LinkRow({ icon, label, value, strong, ...press }: PressProps & { icon?: string; label: string; value?: ReactNode; strong?: boolean }) {
-  return (
-    <PressRow {...press}>
-      {icon && <Icon name={icon} className='row-icon' />}
-      <Text className='row-main'>{label}</Text>
-      {value && <View className={strong ? 'row-value row-value-strong' : 'row-value'}>{value}</View>}
-      <Chevron />
-    </PressRow>
-  )
-}
-
-/** 单选的一行，选中打勾 */
-export function CheckRow({ label, hint, checked, busy, extra, ...press }: PressProps & { label: string; hint?: string; checked: boolean; busy?: boolean; extra?: string }) {
-  return (
-    <PressRow {...press}>
-      <View className='row-main'>
-        <View>{label}</View>
-        {hint && <View className='row-sub'>{hint}</View>}
-      </View>
-      {extra && <Text className='row-value mono'>{extra}</Text>}
-      {busy ? <View className='spinner' /> : checked ? <Icon name='check' className='on' /> : null}
-    </PressRow>
   )
 }
 

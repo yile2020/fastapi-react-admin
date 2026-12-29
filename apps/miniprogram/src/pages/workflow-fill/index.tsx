@@ -19,10 +19,12 @@ import {
 } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
+import { ActionBar, Avatar, Banner, Button, Skeleton, StateBlock } from '@/components/mobile'
+import { Progress } from '@/components/mobile-workflow'
 import { GroupHeader, GroupNote } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Avatar, Btn, ErrorBlock, Icon, Skeletons, Spinner } from '@/components/ui'
-import { type Files, PickNodes, Track } from '@/components/workflow'
+import { Icon, Spinner } from '@/components/ui'
+import { type Files, PickNodes } from '@/components/workflow'
 import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { errorText } from '@/lib/api'
 import { useDebounced } from '@/lib/debounce'
@@ -64,8 +66,8 @@ function Loader() {
   const draft = useDraft(code, from === '')
 
   const failed = [start, ...(from ? [old] : [])].find((q) => q.isError && !q.data)
-  if (failed) return <ErrorBlock title={t('表单拉取失败')} message={failed.error?.message} onRetry={() => void failed.refetch()} />
-  if (!start.data || (from ? !old.data : draft.isPending)) return <Skeletons n={3} />
+  if (failed) return <StateBlock kind='error' title={t('表单拉取失败')} message={failed.error?.message} onRetry={() => void failed.refetch()} />
+  if (!start.data || (from ? !old.data : draft.isPending)) return <Skeleton lines={3} />
   return from ? (
     <Filler code={code} start={start.data} initial={old.data!.form_data} files={old.data!.files} fromOld />
   ) : (
@@ -231,21 +233,21 @@ function Filler({
         </View>
 
         {fromOld ? (
-          <View className='banner'>{t('内容复制自原来那张单，改好再提交。')}</View>
+          <Banner>{t('内容复制自原来那张单，改好再提交。')}</Banner>
         ) : showRestored ? (
-          <View id='draft-restored' className='banner'>
+          <Banner id='draft-restored'>
             {t('已恢复你 {{at}} 没提交的内容', { at: formatDateTime(restored?.updated_time) })}
             <View id='draft-clear' className='link' hoverClass='pressed' onClick={() => !busy && uploading === 0 && void clear()}>
               {t('清空重填')}
             </View>
-          </View>
+          </Banner>
         ) : draftFailed ? (
-          <View className='banner banner-warn'>{t('上次的草稿没读出来，可以照常填写')}</View>
+          <Banner tone='warning'>{t('上次的草稿没读出来，可以照常填写')}</Banner>
         ) : null}
         {unchecked.length > 0 && (
-          <View className='banner banner-warn'>
+          <Banner tone='warning'>
             {t('有 {{n}} 项是网页端 AI 帮你填的，还没核对。到网页端逐项核对后才能提交（在这里改过的那一项算核对过）', { n: unchecked.length })}
-          </View>
+          </Banner>
         )}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
@@ -271,7 +273,7 @@ function Filler({
 
         <GroupHeader extra={preview.isFetching && <Spinner />}>{t('审批流程')}</GroupHeader>
         {steps ? (
-          <Track
+          <Progress
             items={[
               { key: 'start', kind: 'start', title: t('发起申请'), state: 'done', people: [{ name: me?.nickname ?? '' }] },
               ...forecastItems(steps, t, 'starter'),
@@ -279,27 +281,25 @@ function Filler({
             ]}
           />
         ) : preview.isError ? (
-          <ErrorBlock title={t('流程试算失败')} message={preview.error.message} onRetry={() => void preview.refetch()} />
+          <StateBlock kind='error' title={t('流程试算失败')} message={preview.error.message} onRetry={() => void preview.refetch()} />
         ) : (
-          <Skeletons n={1} />
+          <Skeleton lines={1} />
         )}
         <GroupNote>{t('按你当前填写的内容推算，改了条件相关的字段会跟着变')}</GroupNote>
       </View>
 
-      <View className='bottom-bar'>
-        <View className='column bottom-bar-body fill-bar'>
-          <View className='fill-side'>
-            <View id='fill-urgent' className='fill-urgent' onClick={() => setUrgent(!urgent)}>
-              <View className={urgent ? 'check-box check-box-on' : 'check-box'}>{urgent && <Icon name='check' />}</View>
-              <Text>{t('加急')}</Text>
-            </View>
-            {status && <View className={draft.status === 'error' ? 'fill-draft danger-text' : 'fill-draft'}>{status}</View>}
+      <ActionBar className='fill-bar'>
+        <View className='fill-side'>
+          <View id='fill-urgent' className='fill-urgent' onClick={() => setUrgent(!urgent)}>
+            <View className={urgent ? 'check-box check-box-on' : 'check-box'}>{urgent && <Icon name='check' />}</View>
+            <Text>{t('加急')}</Text>
           </View>
-          <Btn id='fill-submit' busy={busy} disabled={uploading > 0} onClick={() => void submit()}>
-            {uploading > 0 ? t('上传中…') : t('提交')}
-          </Btn>
+          {status && <View className={draft.status === 'error' ? 'fill-draft danger-text' : 'fill-draft'}>{status}</View>}
         </View>
-      </View>
+        <Button id='fill-submit' busy={busy} disabled={uploading > 0} onClick={() => void submit()}>
+          {uploading > 0 ? t('上传中…') : t('提交')}
+        </Button>
+      </ActionBar>
     </>
   )
 }

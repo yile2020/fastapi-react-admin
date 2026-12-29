@@ -1,14 +1,15 @@
-import { Image, Input, Text, View } from '@tarojs/components'
+import { Image, Text, View } from '@tarojs/components'
 import Taro, { useRouter } from '@tarojs/taro'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SESSION_END_MESSAGE, shouldReloadCaptcha } from '@admin/api'
 
+import { Button, Group, Input } from '@/components/mobile'
 import { BrandTop } from '@/components/brand-top'
-import { FieldRow, Group, GroupNote } from '@/components/grouped'
+import { FieldRow, GroupNote } from '@/components/grouped'
 import { SessionPending } from '@/components/screen'
-import { Btn, Spinner } from '@/components/ui'
+import { Spinner } from '@/components/ui'
 import { api, errorText } from '@/lib/api'
 import { HOME } from '@/lib/nav'
 import { finishLogin, useSession } from '@/lib/session'
@@ -157,9 +158,9 @@ function LoginForm({ notice }: { notice: string | null }) {
               {t('管理员要求这个账号开启二次验证。请先在电脑上用网页登录一次，按提示用认证器扫码绑定；之后在这里输入认证器上的动态码即可登录。')}
             </GroupNote>
             <View className='actions'>
-              <Btn variant='outline' onClick={leaveMfa}>
+              <Button variant='secondary' onClick={leaveMfa}>
                 {t('返回')}
-              </Btn>
+              </Button>
             </View>
           </>
         ) : mfa ? (
@@ -168,11 +169,10 @@ function LoginForm({ notice }: { notice: string | null }) {
               <FieldRow label={t('动态码')}>
                 <Input
                   id='otp'
-                  className='input'
+                  inline
                   placeholder='123456'
-                  placeholderClass='placeholder'
                   value={otp}
-                  onInput={(e) => setOtp(e.detail.value)}
+                  onChange={setOtp}
                   onConfirm={() => void submitOtp()}
                 />
               </FieldRow>
@@ -180,9 +180,9 @@ function LoginForm({ notice }: { notice: string | null }) {
             <GroupNote>{t('这个账号开启了二次验证。输入认证器上的 6 位动态码；手机不在身边时可以用一个恢复码。')}</GroupNote>
             {error && <GroupNote bad>{error}</GroupNote>}
             <View className='actions'>
-              <Btn id='otp-submit' busy={busy} disabled={otp.trim().length < 6} onClick={() => void submitOtp()}>
+              <Button id='otp-submit' busy={busy} disabled={otp.trim().length < 6} onClick={() => void submitOtp()}>
                 {t('验证')}
-              </Btn>
+              </Button>
             </View>
             <View className='login-back'>
               <Text className='link' onClick={leaveMfa}>
@@ -197,22 +197,20 @@ function LoginForm({ notice }: { notice: string | null }) {
               <FieldRow label={t('用户名')}>
                 <Input
                   id='username'
-                  className='input'
+                  inline
                   placeholder={t('请输入用户名')}
-                  placeholderClass='placeholder'
                   value={username}
-                  onInput={(e) => setUsername(e.detail.value)}
+                  onChange={setUsername}
                 />
               </FieldRow>
               <FieldRow label={t('密码')}>
                 <Input
                   id='password'
-                  className='input'
+                  inline
                   password
                   placeholder={t('请输入密码')}
-                  placeholderClass='placeholder'
                   value={password}
-                  onInput={(e) => setPassword(e.detail.value)}
+                  onChange={setPassword}
                   onConfirm={() => void submit()}
                 />
               </FieldRow>
@@ -231,7 +229,7 @@ function LoginForm({ notice }: { notice: string | null }) {
               )}
               {captcha.kind === 'ready' && (
                 <FieldRow label={t('验证码')}>
-                  <Input id='captcha' className='input' placeholder={t('请输入验证码')} placeholderClass='placeholder' value={code} onInput={(e) => setCode(e.detail.value)} onConfirm={() => void submit()} />
+                  <Input id='captcha' inline placeholder={t('请输入验证码')} value={code} onChange={setCode} onConfirm={() => void submit()} />
                   <View className='captcha-tap' onClick={() => void loadCaptcha()}>
                     <Image className='captcha' src={captcha.image} />
                   </View>
@@ -240,9 +238,9 @@ function LoginForm({ notice }: { notice: string | null }) {
             </Group>
             {error && <GroupNote bad>{error}</GroupNote>}
             <View className='actions'>
-              <Btn id='login' busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
+              <Button id='login' busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
                 {t('登录')}
-              </Btn>
+              </Button>
             </View>
           </>
         )}

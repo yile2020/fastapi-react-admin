@@ -1,9 +1,9 @@
 import { View } from '@tarojs/components'
 import { useTranslation } from 'react-i18next'
 
-import { Group, GroupHeader, GroupNote, ValueRow } from '@/components/grouped'
+import { Button, Group } from '@/components/mobile'
+import { GroupHeader, GroupNote, ValueRow } from '@/components/grouped'
 import { Screen } from '@/components/screen'
-import { Btn } from '@/components/ui'
 import { accountKind } from '@/lib/format'
 import { go } from '@/lib/nav'
 import { useMe } from '@/lib/session'
@@ -41,9 +41,9 @@ function Info() {
       </Group>
       <GroupNote>{t('手机号和邮箱要收验证码，请在网页端修改。')}</GroupNote>
       <View className='actions'>
-        <Btn id='profile-edit' onClick={() => go('profile-edit')}>
+        <Button id='profile-edit' onClick={() => go('profile-edit')}>
           {t('编辑资料')}
-        </Btn>
+        </Button>
       </View>
     </View>
   )

@@ -5,6 +5,6 @@
 }
 .edit-note {
   flex: 1;
-  font-size: 26px;
+  font-size: var(--font-secondary);
   line-height: 1.5;
 }

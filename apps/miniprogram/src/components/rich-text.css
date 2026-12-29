@@ -1,7 +1,7 @@
 .rt {
   flex: 1;
   min-width: 0;
-  font-size: 30px;
+  font-size: var(--font-body);
   line-height: 1.7;
   word-break: break-word;
 }
@@ -17,15 +17,15 @@
 }
 .rt-h1 {
   font-weight: 700;
-  font-size: 36px;
+  font-size: var(--font-button);
 }
 .rt-h2 {
   font-weight: 600;
-  font-size: 34px;
+  font-size: var(--font-title);
 }
 .rt-h3 {
   font-weight: 600;
-  font-size: 30px;
+  font-size: var(--font-body);
 }
 .rt-b {
   font-weight: 600;
@@ -43,14 +43,14 @@
   text-decoration: underline line-through;
 }
 .rt-a {
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: underline;
 }
 .rt-c {
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   background: var(--muted);
-  font-size: 26px;
+  font-size: var(--font-secondary);
 }
 .rt-item {
   display: flex;
@@ -63,7 +63,7 @@
   margin-right: 16px;
   min-width: 32px;
   color: var(--muted-foreground);
-  font-size: 30px;
+  font-size: var(--font-body);
   line-height: 1.7;
 }
 .rt-quote {
@@ -74,9 +74,9 @@
 .rt-code {
   overflow-x: auto;
   padding: 20px 24px;
-  border-radius: 20px;
+  border-radius: var(--radius-small);
   background: var(--muted);
-  font-size: 24px;
+  font-size: var(--font-caption);
   white-space: pre;
 }
 .rt-rule {
@@ -86,16 +86,16 @@
 .rt-img {
   display: block;
   width: 100%;
-  border-radius: 20px;
+  border-radius: var(--radius-small);
 }
 .rt-noimg {
   display: flex;
   align-items: center;
   padding: 24px;
-  border-radius: 20px;
+  border-radius: var(--radius-small);
   background: var(--muted);
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: var(--font-secondary);
 }
 .rt-noimg .icon {
   margin-right: 16px;

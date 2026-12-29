@@ -1,10 +1,10 @@
 .login-notice {
   margin: 0 var(--page-x) var(--gap);
   padding: 24px var(--card-x);
-  border-radius: 38px;
+  border-radius: var(--radius-card);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: var(--font-secondary);
   line-height: 1.5;
 }
 .login-back {
@@ -25,12 +25,12 @@
   display: block;
   width: 156px;
   height: 68px;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
 }
 .captcha-error {
   flex: 1;
   margin-right: 16px;
   min-width: 0;
-  color: var(--destructive);
-  font-size: 26px;
+  color: var(--action-red);
+  font-size: var(--font-secondary);
 }
