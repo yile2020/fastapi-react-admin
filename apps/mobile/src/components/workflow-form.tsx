@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import * as ImagePicker from 'expo-image-picker'
 import * as DocumentPicker from 'expo-document-picker'
 import {
@@ -55,10 +56,18 @@ import { RecordField } from './workflow-form-record'
  * 联动（`lib/workflow-form.ts`）：显示条件不成立的字段不画；自动计算的字段只读、显示当场算出来的值。
  * `onChange` 回去的值里**不含**算出来的值 —— 提交时服务端自己算。
  */
-export function useUploads() {
+export function useUploads(generation = 0) {
+  // 选择器可能引起表单重挂。以仍在前台的这张单及其任务为准，不以字段组件为准。
+  const focused = useIsFocused()
+  const current = React.useRef<number | null>(null)
+  React.useLayoutEffect(() => {
+    current.current = focused ? generation : null
+    return () => { current.current = null }
+  }, [focused, generation])
+  const isCurrent = () => current.current === generation
   const [uploading, setUploading] = React.useState(0)
   const [onUploading] = React.useState(() => uploadGate(setUploading))
-  return { uploading, onUploading }
+  return { uploading, onUploading, isCurrent }
 }
 
 type UploadProps = ReturnType<typeof useUploads>
@@ -784,7 +793,7 @@ function AttachmentInput({
   ids,
   onChange,
   files,
-  uploading, onUploading,
+  uploading, onUploading, isCurrent,
 }: UploadProps & {
   image: boolean
   id: string
@@ -819,6 +828,7 @@ function AttachmentInput({
     if (!onUploading(1)) return
     try {
       const assets = await choose(album)
+      if (!isCurrent()) return
       if (image && assets.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
         toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
         return
@@ -826,15 +836,17 @@ function AttachmentInput({
       for (const a of assets) {
         try {
           const meta = await uploadWorkflowFile({ uri: a.uri, name: a.name, mimeType: a.mimeType })
+          if (!isCurrent()) return
           setUploaded((u) => ({ ...u, [meta.id]: { name: meta.name || a.name, size: meta.size } }))
           latestRef.current = [...latestRef.current, meta.id]
           onChange(latestRef.current)
         } catch (e) {
+          if (!isCurrent()) return
           toast.error(`${a.name}：${e instanceof Error ? e.message : t('上传失败，请稍后重试')}`)
         }
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t('上传失败，请稍后重试'))
+      if (isCurrent()) toast.error(e instanceof Error ? e.message : t('上传失败，请稍后重试'))
     } finally {
       onUploading(-1)
     }

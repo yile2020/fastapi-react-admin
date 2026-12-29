@@ -24,6 +24,7 @@ function boot({ api, storage }) {
   const files = new Map()
   const opened = []
   const scrolls = []
+  const toasts = []
 
   const send = (method, url, header, body, file) =>
     api.handle({ method, path: url.replace(/^https?:\/\/[^/]+/, ''), headers: header, body, file })
@@ -61,9 +62,10 @@ function boot({ api, storage }) {
     // Taro 只接 `wx` 上真有的接口，这里没列的在它那边就是「不支持」
     onAppShow() {}, onAppHide() {}, stopPullDownRefresh() {},
     ...Object.fromEntries(
-      ['showToast', 'setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
+      ['setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
     chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
+    showToast: (o) => { toasts.push(o.title); later(o, {}) },
     pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
     showActionSheet: (o) => later(o, { tapIndex: 0 }),
     chooseMessageFile: (o) => later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] }),
@@ -168,7 +170,7 @@ function boot({ api, storage }) {
   }
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
-    fire, files, opened, text, scrolls, go: open,
+    fire, files, opened, text, scrolls, toasts, go: open,
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
@@ -505,7 +507,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
   const handle = api.handle
   const path = '/api/v1/sys/workflow/instances/' + api.ids.workflow
   const failure = (code) => ({
-    status: code, cookies: [], text: JSON.stringify({ code, msg: '服务端拒绝' + code, data: code === 400 ? { note: '备注格式不符' } : null }),
+    status: code, cookies: [], text: JSON.stringify({ code, msg: '服务端拒绝' + code, data: code === 400 ? state.fields ?? { note: '备注格式不符' } : null }),
   })
   api.handle = req => {
     if (req.path === path + '/actions') {
@@ -520,6 +522,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
     const d = body.data
     d.form_schema.fields.push(
       { id: 'proof', type: 'attachment', label: '凭证' },
+      { id: 'secret', type: 'text', label: '内部字段' },
       { id: 'extra', type: 'text', label: '附加', visibleWhen: { var: 'note', op: 'eq', value: 'show' } },
     )
     if (sum) {
@@ -530,7 +533,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
       Object.assign(d.field_perms, { rows: 'editable', total: 'readonly' })
       d.form_data.rows = [{ amt: '123.45' }, { amt: '6.78' }]
     }
-    Object.assign(d.field_perms, { proof: 'editable', extra: 'editable' })
+    Object.assign(d.field_perms, { proof: 'editable', extra: 'editable', secret: 'hidden' })
     return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
   }
   const mp = boot({ api, storage: new Map() })
@@ -615,6 +618,7 @@ test('业务办理：400 挂到字段，前后台保留编辑，401 续期重放
   await mp.tap('wf-submit')
   await mp.see('备注格式不符')
   assert.ok(mp.has('error-note'))
+  assert.ok(!mp.toasts.some(t => t.includes('未显示')))
   await hide()
   state.read = Promise.withResolvers()
   mp.show()
@@ -808,4 +812,41 @@ test('后台上传失败后，重挂的表单仍显示错误，换任务后清�
   mp.show()
   await until('新任务显示', () => mp.has('file-add-proof'))
   assert.ok(!mp.text().includes('服务端拒绝503'))
+})
+
+for (const mixed of [false, true]) {
+  test(`业务办理：400 的隐藏、条件不成立和缺失字段只给通用提示${mixed ? '，可见错误仍标红定位' : ''}`, async () => {
+    const { mp, state, open, input } = await customCase()
+    await open()
+    state.fail = 400
+    state.fields = { extra: '内部错误一', secret: '内部错误二', absent: '内部错误三' }
+    if (mixed) state.fields.note = '备注格式不符'
+    await mp.tap('wf-submit')
+    await until('通用提示', () => mp.toasts.includes('有未显示的表单项校验失败，请刷新后重试。') && !mp.has('wf-submit'))
+    if (mixed) {
+      await mp.see('备注格式不符')
+      await until('定位到可见字段', () => mp.has('error-note') && mp.scrolls[0] === '#field-note')
+    } else {
+      assert.deepEqual(mp.scrolls, [])
+    }
+    assert.doesNotMatch(mp.text() + mp.toasts.join(''), /内部|附加|extra|secret|absent/)
+    input('note', 'show')
+    await until('条件变化显示附加字段', () => mp.has('input-extra'))
+    assert.ok(!mp.has('error-extra'))
+  })
+}
+
+test('换任务后旧上传才失败，新表单没有旧错误', async () => {
+  const { api, mp, state, hide } = await customCase()
+  state.upload = Promise.withResolvers()
+  state.uploadFailure = true
+  await mp.tap('file-add-proof')
+  await until('上传开始', () => api.uploads.length === 1)
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('新任务显示', () => mp.has('file-add-proof'))
+  state.upload.resolve()
+  await until('上传结束', () => !mp.classes('file-add-proof').includes('row-disabled'))
+  assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
 })

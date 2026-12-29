@@ -1,4 +1,4 @@
-import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
+import { activePatch, businessRequest, BUSINESS_TARGET_TEXT, canRunAction, deniedDetail, fieldErrors, isKnownAction, splitActions, uncertain, visibleWorkflowErrors, type BusinessAction, ApiError, editPatch, formRules, missingRequired, progressItems } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router'
 import { ChevronRightIcon, EllipsisIcon, InfoIcon, TriangleAlertIcon } from 'lucide-react-native'
@@ -202,7 +202,6 @@ function Detail({
     [d.field_perms],
   )
   // 审批人 / 被退回的发起人改的字段：只存改了的那几个，同意时一起提交
-  const uploads = useUploads()
   const [patch, setPatch] = React.useState<FormData>({})
   const merged = React.useMemo(() => ({ ...d.form_data, ...patch }), [d.form_data, patch])
   // 被退回后重新提交：「发起人自选」节点的人（预填上次选的）
@@ -223,6 +222,7 @@ function Detail({
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, string>>>({})
   const [generation, setGeneration] = useState(0)
+  const uploads = useUploads(generation)
   const [opinions, setOpinions] = useState<Record<string, string>>({})
   const [message, setMessage] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -231,6 +231,7 @@ function Detail({
   const unsupported = buttons.some(b => !isKnownAction(b)) ||
     (!!d.my_task_id && !custom && !d.capabilities.some(c => c.action === 'approve'))
   const editableHere = !!d.my_task_id && (custom ? buttons.some(isKnownAction) : !unsupported)
+  const showForm = editableHere && editable.size > 0
   const button = selection && !selection.expired && selection.task === d.my_task_id
     ? buttons.find(b => b.id === selection.id && isKnownAction(b)) : undefined
   const opinion = button ? opinions['custom:' + button.id] ?? '' : ''
@@ -255,8 +256,8 @@ function Detail({
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef({ d, generation })
-  useLayoutEffect(() => { latest.current = { d, generation } })
+  const latest = useRef({ d, generation, merged, showForm })
+  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm } })
   function change(v: FormData, id: string) {
     const now = latest.current.d
     if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
@@ -272,8 +273,10 @@ function Detail({
     if (!alive.current || generation !== latest.current.generation) return
     select(null)
     setSheet(null)
-    setErrors(fields)
-    const first = d.form_schema.fields.find(f => fields[f.id])
+    const now = latest.current
+    const { errors, first, hasHidden } = visibleWorkflowErrors(now.showForm ? now.d : null, now.merged, fields)
+    setErrors(errors)
+    if (hasHidden) toast.error(t('有未显示的表单项校验失败，请刷新后重试。'))
     if (first) requestAnimationFrame(() => scroll.current?.scrollTo({ y: Math.max(0, (positions.current[first.id] ?? 0) + formTop.current - 12) }))
   }
 
@@ -365,7 +368,7 @@ function Detail({
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : editableHere && editable.size > 0 ? (
+        {!verified ? <Skeleton className="h-28 rounded-2xl" /> : showForm ? (
           <View onLayout={e => { formTop.current = e.nativeEvent.layout.y }}>
           <WorkflowForm {...uploads}
             schema={d.form_schema}
