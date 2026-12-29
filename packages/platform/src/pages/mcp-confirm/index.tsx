@@ -8,6 +8,7 @@ import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 
+import { PageShell } from '../_shared/page-shell'
 import { api } from '../../api-client/client'
 import { ApiError } from '../../api-client/errors'
 import { lostOutcome, outcomeOf, type ConfirmOutcome } from './outcome'
@@ -66,8 +67,8 @@ function ConfirmView({ token }: { token?: string }) {
   const result = outcome && outcome.kind !== 'retry' ? outcome : null
 
   return (
-    <div className="flex flex-1 justify-center">
-      <div className="w-full max-w-xl space-y-4">
+    <PageShell>
+      <div className="mx-auto w-full max-w-xl space-y-(--app-block-gap)">
         {!token ? (
           <Alert tone="danger">{t('链接里没有确认令牌，请从外部系统给出的完整链接打开。')}</Alert>
         ) : isSettled(pending.error) ? (
@@ -94,7 +95,7 @@ function ConfirmView({ token }: { token?: string }) {
             </div>
           </div>
         ) : (
-          <div className="space-y-4 rounded-lg border border-amber-300/70 bg-amber-50/60 p-5 dark:border-amber-800/60 dark:bg-amber-950/30">
+          <div className="space-y-(--app-block-gap) rounded-lg border border-amber-300/70 bg-amber-50/60 p-4 dark:border-amber-800/60 dark:bg-amber-950/30">
             <div className="flex items-start gap-2">
               <IconAlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
               <div className="space-y-1">
@@ -125,7 +126,7 @@ function ConfirmView({ token }: { token?: string }) {
           </div>
         )}
       </div>
-    </div>
+    </PageShell>
   )
 }
 

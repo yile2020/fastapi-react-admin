@@ -22,6 +22,8 @@ import { toast } from '@admin/ui/components/toast'
 import { cn } from '@admin/ui/lib/utils'
 import { formatDateTimeShort } from '@admin/i18n'
 
+import { PageShell } from '../_shared/page-shell'
+import { CardGrid } from '../_shared/card-grid'
 import { ApiError } from '../../api-client/errors'
 import { usePerm } from '../../auth/use-perm'
 import { Can } from '../../auth/can'
@@ -145,7 +147,7 @@ function DefinitionList({
     )
 
   return (
-    <div className="flex flex-col gap-5">
+    <PageShell>
       <PageHeader title={t('流程定义')} />
       <div className="flex flex-wrap items-center gap-2">
         <InputGroup className="h-8 w-full sm:w-64">
@@ -171,13 +173,13 @@ function DefinitionList({
       </div>
 
       {list.loading ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}
-        </div>
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
+        </CardGrid>
       ) : list.error ? (
         <QueryError error={list.error} onRetry={list.onRetry} />
       ) : groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed py-20 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-20 text-center">
           <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
             <IconHierarchy2 className="size-6" />
           </span>
@@ -195,16 +197,16 @@ function DefinitionList({
         </div>
       ) : (
         groups.map(([g, defs]) => (
-          <section key={g} className="flex flex-col gap-2.5">
+          <section key={g} className="mt-(--app-block-gap) flex flex-col gap-(--app-block-gap)">
             <h3 className="flex items-baseline gap-2 text-sm font-medium">
               {g}
               <span className="text-xs font-normal text-muted-foreground tabular-nums">{defs.length}</span>
             </h3>
-            <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3', list.busy && 'opacity-60')}>
+            <CardGrid className={cn('sm:grid-cols-2 xl:grid-cols-3', list.busy && 'opacity-60')}>
               {defs.map((d) => (
                 <article
                   key={d.id}
-                  className="group flex flex-col gap-3 rounded-xl border bg-card p-4 transition-shadow hover:shadow-md"
+                  className="group flex flex-col gap-3 rounded-lg border bg-card p-4 transition-shadow hover:shadow-md"
                   data-testid={`wfd-row-${d.code}`}
                 >
                   <div className="flex items-start gap-3">
@@ -254,7 +256,7 @@ function DefinitionList({
                   </div>
                 </article>
               ))}
-            </div>
+            </CardGrid>
           </section>
         ))
       )}
@@ -281,7 +283,7 @@ function DefinitionList({
           }
         }}
       />
-    </div>
+    </PageShell>
   )
 }
 
@@ -320,7 +322,7 @@ function CreateDialog({
           <DialogTitle>{t('新建流程')}</DialogTitle>
           <DialogDescription>{t('建好之后进入设计器：先搭表单，再画流程，最后发布。')}</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4 px-4">
+        <div className="flex flex-col gap-4">
           <Row label={t('名称')} required>
             <Input value={v.name} maxLength={64} onChange={(e) => setV({ ...v, name: e.target.value })} data-testid="wfd-name" />
           </Row>
@@ -353,6 +355,7 @@ function CreateDialog({
 
 type Draft = { form: FormSchema; model: FlowModel; name: string; category: string | null; description: string | null }
 
+// page-shell-ok: 流程设计器自己分栏
 function Designer({
   id, step, sel, onStep, onSel, onLocate, onBack,
 }: {
@@ -491,7 +494,7 @@ function Designer({
           留给三列滚动；极短屏和整页模式仍由表单自然撑开。 */}
       <div
         className={cn(
-          'grid min-w-0 rounded-xl border bg-card',
+          'grid min-w-0 rounded-lg border bg-card',
           editingLayout && 'flex-1',
           step === 'form' && (issues.length
             ? 'content-scroll:[@media(min-height:40rem)]:grid-rows-[auto_auto_minmax(14rem,1fr)]'
@@ -624,7 +627,7 @@ function Designer({
           </div>}
           <div inert={!canEdit} className="contents">
             {step === 'basic' && (
-              <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-xl border bg-card p-5">
+              <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 rounded-lg border bg-card p-4">
                 <Row label={t('名称')} required>
                   <Input value={cur.name} maxLength={64} onChange={(e) => edit({ name: e.target.value })} />
                 </Row>

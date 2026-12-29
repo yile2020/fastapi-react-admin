@@ -204,7 +204,7 @@ export function DefaultManager({
               }}
             />
           )}
-          <div inert className="flex flex-col gap-5" data-testid="dash-draft-grid">
+          <div inert className="flex flex-col gap-(--app-block-gap)" data-testid="dash-draft-grid">
             {renderCards(shown)}
           </div>
           <ConfirmDialog

@@ -165,7 +165,7 @@ export function TodoCard({ openApproval, todoTab, onTodoTab }: CardProps) {
       testId="dash-todo"
       title={t('待我处理')}
       headerExtra={
-        <div role="tablist" aria-label={t('待我处理')} className="no-scrollbar inline-flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] bg-muted p-[3px]">
+        <div role="tablist" aria-label={t('待我处理')} className="no-scrollbar inline-flex max-w-full gap-0.5 overflow-x-auto rounded-md bg-muted p-[3px]">
           {tabs.map((tb) => {
             const on = tb.key === todoTab
             return (
@@ -177,7 +177,7 @@ export function TodoCard({ openApproval, todoTab, onTodoTab }: CardProps) {
                 onClick={() => onTodoTab(tb.key)}
                 data-testid={`dash-todo-tab-${tb.key}`}
                 className={cn(
-                  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 text-[13px] whitespace-nowrap transition-colors',
+                  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-sm px-2.5 text-[13px] whitespace-nowrap transition-colors',
                   on ? 'bg-background font-bold text-foreground shadow-xs' : 'font-medium text-muted-foreground hover:text-foreground'
                 )}
               >
@@ -185,7 +185,7 @@ export function TodoCard({ openApproval, todoTab, onTodoTab }: CardProps) {
                 <span
                   className={cn(
                     'min-w-[18px] rounded-full px-[5px] text-center text-[11px] leading-[18px] font-bold tabular-nums',
-                    on ? 'bg-primary text-primary-foreground' : 'bg-border text-muted-foreground'
+                    on && counts[tb.key] > 0 ? 'bg-primary text-primary-foreground' : 'bg-border text-muted-foreground'
                   )}
                   data-testid={`dash-todo-count-${tb.key}`}
                 >
@@ -240,7 +240,7 @@ function TodoRowView({ row, openApproval }: { row: DeskRow; openApproval: (id: s
   return (
     <li
       className={cn(
-        'mx-2 flex items-center gap-3.5 rounded-[10px] px-3 py-3.5',
+        'mx-2 flex items-center gap-3.5 rounded-md px-2 py-3.5',
         row.urgent && 'bg-orange-50 dark:bg-orange-500/10'
       )}
       data-testid={`dash-todo-row-${row.key}`}
@@ -264,20 +264,20 @@ function TodoRowView({ row, openApproval }: { row: DeskRow; openApproval: (id: s
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-[15px] font-bold">{row.title}</span>
           {row.detail && (
-            <span className="max-w-full truncate rounded-[5px] bg-muted px-[7px] py-px text-xs text-muted-foreground">
+            <span className="max-w-full truncate rounded-sm bg-muted px-[7px] py-px text-xs text-muted-foreground">
               {row.detail}
             </span>
           )}
           {row.urgent && (
-            <span className="rounded-[5px] bg-orange-700 px-[7px] py-px text-[11.5px] font-bold text-white">{t('加急')}</span>
+            <span className="rounded-sm bg-orange-700 px-[7px] py-px text-[11.5px] font-bold text-white">{t('加急')}</span>
           )}
           {row.kind === 'back' && (
-            <span className="rounded-[5px] bg-destructive/10 px-[7px] py-px text-[11.5px] font-bold text-destructive">
+            <span className="rounded-sm bg-destructive/10 px-[7px] py-px text-[11.5px] font-bold text-destructive">
               {t('退回给你')}
             </span>
           )}
           {row.kind === 'draft' && (
-            <span className="rounded-[5px] bg-muted px-[7px] py-px text-[11.5px] font-bold text-muted-foreground">{t('草稿')}</span>
+            <span className="rounded-sm bg-muted px-[7px] py-px text-[11.5px] font-bold text-muted-foreground">{t('草稿')}</span>
           )}
         </span>
         {row.note && <span className="text-[13px] text-destructive">「{row.note}」</span>}

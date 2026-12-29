@@ -6,6 +6,7 @@ import { Button } from '@admin/ui/components/button'
 import { QueryError } from '@admin/ui/components/query-error'
 import { cn } from '@admin/ui/lib/utils'
 
+import { PageShell } from '../_shared/page-shell'
 import { PageHeader } from '../../shell/page-header'
 import { CodeBlock } from '../_shared/code-block'
 import { devConfigQuery, readSandboxGate } from './api'
@@ -71,10 +72,10 @@ export function DevSandboxPage({
 
   if (isPending) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <PageHeader title="组件沙箱" description="packages/ui 的组件演示台。" />
         <p className="text-sm text-muted-foreground">正在读取开发配置…</p>
-      </div>
+      </PageShell>
     )
   }
 
@@ -83,7 +84,7 @@ export function DevSandboxPage({
   // 接口挂了会被说成「服务端没配这一组」，是两件完全不同的事
   if (error) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <PageHeader title="组件沙箱" description="packages/ui 的组件演示台。" />
         <QueryError
           error={error}
@@ -91,16 +92,16 @@ export function DevSandboxPage({
           testId="sandbox-error"
           className="max-w-xl"
         />
-      </div>
+      </PageShell>
     )
   }
 
   if (!gate.on) {
     return (
-      <div className="flex flex-col gap-4">
+      <PageShell>
         <PageHeader title="组件沙箱" description="packages/ui 的组件演示台。" />
         <div
-          className="flex max-w-xl items-start gap-3 rounded-xl border border-dashed border-border bg-muted/30 p-5"
+          className="flex max-w-xl items-start gap-3 rounded-lg border border-dashed border-border bg-muted/30 p-4"
           data-testid="sandbox-disabled"
         >
           <IconAlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -116,12 +117,12 @@ export function DevSandboxPage({
             </p>
           </div>
         </div>
-      </div>
+      </PageShell>
     )
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <PageShell>
       <PageHeader title="组件沙箱" description="packages/ui 的组件演示台，旋钮改完代码可直接抄。" />
 
       {/*
@@ -132,7 +133,7 @@ export function DevSandboxPage({
         而隐藏的那一份还在文档树里，选择器会先命中它。
       */}
       <div className={cn(
-        'grid gap-6 lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)]',
+        'grid gap-6 overflow-x-clip lg:grid-cols-[minmax(160px,190px)_minmax(0,1fr)]',
         !isQueryGrid && 'xl:grid-cols-[minmax(170px,200px)_minmax(0,1fr)_minmax(190px,230px)]'
       )}>
         <SandboxNav
@@ -189,7 +190,7 @@ export function DevSandboxPage({
               </div>
               <div
                 data-testid={`sandbox-row-${row.title}`}
-                className="flex flex-wrap items-start gap-x-4 gap-y-4 rounded-xl border border-border bg-muted/20 p-5"
+                className="flex flex-wrap items-start gap-x-4 gap-y-4 rounded-lg border border-border bg-muted/20 p-5"
               >
                 {row.items.map((item, i) => (
                   <div
@@ -231,7 +232,7 @@ export function DevSandboxPage({
             <div
               data-testid="sandbox-stage"
               className={cn(
-                'flex min-h-[160px] rounded-xl border border-border bg-muted/25',
+                'flex min-h-[160px] rounded-lg border border-border bg-muted/25',
                 isQueryGrid ? 'p-2 sm:p-6' : 'p-6',
                 active.stage === 'stretch' ? 'items-start' : 'items-center justify-center'
               )}
@@ -254,7 +255,7 @@ export function DevSandboxPage({
           />
         )}
       </div>
-    </div>
+    </PageShell>
   )
 }
 

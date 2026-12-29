@@ -38,7 +38,7 @@ export function FileList({
   const { t } = useTranslation()
 
   return (
-    <ul className="flex flex-col divide-y rounded-lg border" data-testid="file-list">
+    <ul className="flex flex-col divide-y overflow-hidden rounded-lg border" data-testid="file-list">
       {files.map((file) => {
         const isSelected = selected.has(file.id)
         return (

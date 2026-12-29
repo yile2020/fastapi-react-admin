@@ -18,6 +18,8 @@ import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 import { Switch } from '@admin/ui/components/switch'
 
+import { PageShell } from '../_shared/page-shell'
+import { CardGrid } from '../_shared/card-grid'
 import { Can } from '../../auth/can'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { ChangeHistoryButton } from '../_shared/data-change/history-button'
@@ -79,7 +81,7 @@ export function StoragePage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 content-scroll:min-h-0">
+    <PageShell>
       <PageHeader title={t('存储管理')} description={t('新上传的文件落在默认存储。切换默认只影响之后的上传，已有文件仍从它原来的存储读取。')}>
         <CardPageRefresh queries={[listQuery]} testId="storage-refresh" />
       </PageHeader>
@@ -87,12 +89,12 @@ export function StoragePage() {
       {listQuery.error ? (
         <QueryError error={listQuery.error} onRetry={() => listQuery.refetch()} />
       ) : listQuery.isPending ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-48" />
-          <Skeleton className="h-48" />
-        </div>
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-48 rounded-lg" />
+          <Skeleton className="h-48 rounded-lg" />
+        </CardGrid>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
           {storages.map((storage) => {
             const result = results[storage.id]
             const TypeIcon = storage.type === 's3' ? IconCloud : IconServer2
@@ -222,7 +224,7 @@ export function StoragePage() {
               hint={storages.length <= 1 ? t('多副本部署时请接一个对象存储（MinIO / 阿里 OSS / 腾讯 COS …），否则各台机器上的文件互不相通') : undefined}
             />
           </Can>
-        </div>
+        </CardGrid>
       )}
 
       <StorageFormSheet open={sheetOpen} onOpenChange={setSheetOpen} editing={editing} />
@@ -253,6 +255,6 @@ export function StoragePage() {
           if (target) await run(() => del.mutateAsync(target.id))
         }}
       />
-    </div>
+    </PageShell>
   )
 }

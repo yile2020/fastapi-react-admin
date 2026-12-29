@@ -8,6 +8,7 @@ import {
 
 import { Button } from '@admin/ui/components/button'
 
+import { CardGrid } from '../_shared/card-grid'
 import { PageHeader } from '../../shell/page-header'
 import { TextFilter } from '../_shared/filters'
 import {
@@ -89,13 +90,11 @@ export function MonitorRedisPage({
       {error && <MonitorError error={error} />}
       {isPending && !error && <MonitorSkeleton />}
 
-      {/* 内部 gap 用 gap-4 md:gap-6 —— 与外层页面容器同一个节奏。
-          原来只写 gap-4，于是「页头 → 第一块」是 24px、
-          「块与块之间」却是 16px，同一页两种间距 */}
+      {/* 指标、图表、信息卡与页头共用块间距。 */}
       {info && (
-        <div className="flex flex-col gap-4 md:gap-6" data-testid="redis-monitor" data-fetching={isFetching}>
+        <div className="flex flex-col gap-(--app-block-gap)" data-testid="redis-monitor" data-fetching={isFetching}>
           {/* ── 四个顶层指标 ── */}
-          <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
+          <CardGrid className="grid-cols-2 @4xl/main:grid-cols-4">
             <MetricCard
               label={t("已使用内存")}
               testId="metric-memory"
@@ -128,7 +127,7 @@ export function MonitorRedisPage({
               tone="info"
               hint={t('阻塞 {{b}} · 拒绝 {{r}}', { b: info.blocked_clients, r: info.rejected_connections })}
             />
-          </div>
+          </CardGrid>
 
           {/* ── QPS 趋势 ── */}
           <InfoCard
@@ -150,7 +149,7 @@ export function MonitorRedisPage({
           </InfoCard>
 
           {/* ── 三张详情卡 ── */}
-          <div className="grid grid-cols-1 gap-3 @3xl/main:grid-cols-3">
+          <CardGrid className="@3xl/main:grid-cols-3">
             <InfoCard
               title={t("运行信息")}
               testId="card-server"
@@ -193,7 +192,7 @@ export function MonitorRedisPage({
               <InfoRow label={t("命令处理总数")} value={int(info.total_commands_processed)} />
               <InfoRow label={t("瞬时 QPS")} value={`${int(info.instantaneous_ops_per_sec)} ops/s`} />
             </InfoCard>
-          </div>
+          </CardGrid>
 
           {/* ── 命令统计 ── */}
           <InfoCard

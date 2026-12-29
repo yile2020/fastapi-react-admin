@@ -76,10 +76,10 @@ export function QuickLinksCard({ quickLinks, pages, onCustomize, editing }: Card
           <li key={p.path} className="min-w-0">
             <Link
               to={p.path as never}
-              className="flex h-full flex-col items-center gap-2 rounded-[10px] px-1 py-3 text-center text-[13px] font-semibold transition-colors hover:bg-muted/60"
+              className="flex h-full flex-col items-center gap-2 rounded-md px-1 py-3 text-center text-[13px] font-semibold transition-colors hover:bg-muted/60"
               data-testid={`dash-quick-link-${p.path}`}
             >
-              <span className="grid size-10 place-items-center rounded-xl bg-muted text-foreground/80" aria-hidden>
+              <span className="grid size-10 place-items-center rounded-md bg-muted text-foreground/80" aria-hidden>
                 <MenuIcon name={p.icon} className="size-[19px]" />
               </span>
               <span className="w-full truncate">{menuTitle(t, p.path, p.title)}</span>

@@ -11,6 +11,8 @@ import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 import { toast } from '@admin/ui/components/toast'
 
+import { PageShell } from '../_shared/page-shell'
+import { CardGrid } from '../_shared/card-grid'
 import { Can } from '../../auth/can'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { ChangeHistoryButton } from '../_shared/data-change/history-button'
@@ -61,7 +63,7 @@ export function NotifyBotPage() {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-4 content-scroll:min-h-0">
+    <PageShell>
       <PageHeader title={t('群机器人')} description={t('把公告、审批结果这类对谁都说得通的通知推到飞书 / 钉钉 / 企业微信群里。一条通知一个群只推一次，失败会按通知策略的退避重试，记录在「投递记录」里。')}>
         <CardPageRefresh queries={[listQuery, optionsQuery]} testId="bot-refresh" />
       </PageHeader>
@@ -71,12 +73,12 @@ export function NotifyBotPage() {
       {listQuery.error ? (
         <QueryError error={listQuery.error} onRetry={() => listQuery.refetch()} />
       ) : listQuery.isPending ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Skeleton className="h-44" />
-          <Skeleton className="h-44" />
-        </div>
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
+          <Skeleton className="h-44 rounded-lg" />
+          <Skeleton className="h-44 rounded-lg" />
+        </CardGrid>
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <CardGrid className="sm:grid-cols-2 xl:grid-cols-3">
           {bots.map((bot) => (
             <ResourceCard key={bot.id} data-testid={`bot-card-${bot.name}`}>
               <div className="flex items-start justify-between gap-2">
@@ -182,7 +184,7 @@ export function NotifyBotPage() {
               testId="bot-add"
             />
           </Can>
-        </div>
+        </CardGrid>
       )}
 
       <BotFormSheet open={sheetOpen} onOpenChange={setSheetOpen} editing={editing} />
@@ -205,6 +207,6 @@ export function NotifyBotPage() {
           }
         }}
       />
-    </div>
+    </PageShell>
   )
 }

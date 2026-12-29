@@ -67,18 +67,18 @@ export function DashboardCard({
   const failed = Boolean(error)
   const showBody = !failed || hasData
   const tile = variant === 'tile'
-  const pad = tile ? '' : 'px-5'
+  const pad = tile ? '' : 'px-4'
 
   const body = showBody ? (
     loading ? (
-      <div className={cn('flex flex-col gap-2', tile ? '' : 'px-5 py-4')} data-testid={`${testId}-loading`}>
+      <div className={cn('flex flex-col gap-2', tile ? '' : 'px-4 py-4')} data-testid={`${testId}-loading`}>
         {Array.from({ length: 3 }).map((_, i) => (
           <Skeleton key={i} className="h-9 w-full" />
         ))}
       </div>
     ) : empty ? (
       <div
-        className={cn('flex flex-col items-center gap-2 text-center text-sm text-muted-foreground', tile ? 'py-4' : 'px-5 py-10')}
+        className={cn('flex flex-col items-center gap-2 text-center text-sm text-muted-foreground', tile ? 'py-4' : 'px-4 py-6')}
         data-testid={`${testId}-empty`}
       >
         {emptyIcon}
@@ -92,8 +92,8 @@ export function DashboardCard({
   return (
     <section
       className={cn(
-        'flex h-full min-w-0 flex-col rounded-[14px] border border-border bg-card text-card-foreground shadow-xs',
-        tile && 'gap-3.5 px-5 py-[18px]'
+        'flex h-full min-w-0 flex-col rounded-lg border border-border bg-card text-card-foreground shadow-xs',
+        tile && 'gap-3.5 p-4'
       )}
       data-testid={testId}
       aria-labelledby={titleId}
@@ -101,19 +101,19 @@ export function DashboardCard({
       <div
         className={cn(
           'flex flex-wrap items-center gap-x-3 gap-y-2',
-          tile ? '' : 'border-b border-border/60 py-4',
+          tile ? '' : 'border-b border-border/60 min-h-14 py-2',
           pad
         )}
       >
         {subtitle ? (
           <span className="flex flex-col gap-1">
-            <h2 id={titleId} className={cn('font-extrabold tracking-tight', tile ? 'text-[15px]' : 'text-base')}>
+            <h2 id={titleId} className={cn('font-semibold tracking-tight', tile ? 'text-[15px]' : 'text-base')}>
               {title}
             </h2>
             <span className="text-[12.5px] text-muted-foreground">{subtitle}</span>
           </span>
         ) : (
-          <h2 id={titleId} className={cn('font-extrabold tracking-tight', tile ? 'text-[15px]' : 'text-base')}>
+          <h2 id={titleId} className={cn('font-semibold tracking-tight', tile ? 'text-[15px]' : 'text-base')}>
             {title}
           </h2>
         )}
@@ -124,7 +124,7 @@ export function DashboardCard({
       </div>
 
       {failed && (
-        <div className={tile ? '' : 'px-5 pt-4'}>
+        <div className={tile ? '' : 'px-4 pt-4'}>
           <QueryError error={error} onRetry={onRetry} testId={`${testId}-error`} />
         </div>
       )}
@@ -135,7 +135,7 @@ export function DashboardCard({
         <div
           className={cn(
             'flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted-foreground',
-            tile ? '' : 'border-t border-border/60 px-5 pt-3 pb-3.5'
+            tile ? '' : 'border-t border-border/60 px-4 pt-3 pb-3.5'
           )}
         >
           {footer}

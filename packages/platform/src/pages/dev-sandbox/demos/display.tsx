@@ -428,7 +428,7 @@ export const DISPLAY_DEMOS: Demo[] = [
       '一块有边界的内容。列表页不要用它包表格 —— DataTable 自己就有容器；卡片是给指标、说明这类东西的。',
     source: 'packages/ui/src/components/card.tsx',
     use: '把一组相关内容围起来：指标卡、设置分区、列表项。',
-    avoid: '页面级的块间距靠 gap-4 md:gap-6，不要靠给每块套 Card 制造间距。',
+    avoid: '页面级的块间距由 PageShell 统一提供，不要靠给每块套 Card 制造间距。',
     rows: [
       {
         title: '组合',

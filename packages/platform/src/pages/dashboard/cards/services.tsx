@@ -93,7 +93,7 @@ export function ServicesCard() {
     >
       {data && (
         <>
-          <ul className="flex flex-col px-5 pt-1.5 pb-2">
+          <ul className="flex flex-col px-4 pt-1.5 pb-2">
             {ROWS.map(({ key, label }) => {
               const s = data.services[key] ?? { status: 'unknown' as const }
               return (
@@ -104,8 +104,8 @@ export function ServicesCard() {
                   data-status={s.status}
                 >
                   <i className={cn('size-[7px] shrink-0 rounded-full', DOT[s.status])} aria-hidden />
-                  <span className="flex-1 font-semibold">{t(label)}</span>
-                  <span className={cn('text-[12.5px]', s.status === 'ok' ? 'text-muted-foreground' : 'font-semibold text-red-700 dark:text-red-400')}>
+                  <span className="w-24 shrink-0 font-semibold wrap-anywhere">{t(label)}</span>
+                  <span className={cn('min-w-0 flex-1 text-[12.5px] wrap-anywhere', s.status === 'ok' ? 'text-muted-foreground' : 'font-semibold text-red-700 dark:text-red-400')}>
                     {stateText(s, t)}
                   </span>
                 </li>
@@ -130,7 +130,7 @@ function Sessions({ sessions }: { sessions: ServicesStatus['sessions'] }) {
     : []
   const total = sessions?.total ?? 0
   return (
-    <div className="mx-5 mb-[18px] flex items-center gap-3.5 rounded-[10px] bg-muted/60 px-4 py-3.5" data-testid="dash-sessions">
+    <div className="mx-4 mb-4 flex items-center gap-3.5 rounded-md bg-muted/60 p-3" data-testid="dash-sessions">
       <span className="flex flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">{t('在线会话')}</span>
         <span className="text-[26px] leading-tight font-extrabold tracking-tight tabular-nums" data-testid="dash-sessions-total">

@@ -153,7 +153,7 @@ export function RolePage({
         不再需要 items-start：左栏原来靠 `sticky top-4` 跟着滚，
         现在它自己就是定高的一栏，钉不钉由骨架决定。
       */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:flex-row lg:gap-6 content-scroll:lg:min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) max-lg:overflow-x-clip lg:flex-row lg:gap-4 content-scroll:lg:min-h-0">
         {/* 左栏走 `_shared/master-list` —— 角色 / 数据范围 / 字典类型同一个件 */}
         <MasterList
           idPrefix="role"
@@ -187,7 +187,7 @@ export function RolePage({
           }}
         />
 
-        <div className="flex min-w-0 flex-1 flex-col gap-4 content-scroll:lg:min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) content-scroll:lg:min-h-0">
           {!selected ? (
             <EmptyDetail loading={isPending} onAdd={() => { setEditing(null); setSheetOpen(true) }} />
           ) : (

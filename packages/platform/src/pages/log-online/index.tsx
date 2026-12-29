@@ -7,6 +7,7 @@ import { IconLogout } from '@tabler/icons-react'
 import { DataTable, DataTableColumnVisibility } from '@admin/ui/components/data-table'
 import { QueryBar, countActive, type FilterField } from '@admin/ui/components/query-bar'
 
+import { CardGrid } from '../_shared/card-grid'
 import { ConfirmDialog } from '../../shell/confirm-dialog'
 import { PageHeader } from '../../shell/page-header'
 import { BulkBar } from '../_shared/filters'
@@ -233,8 +234,8 @@ export function LogOnlinePage({
       {error && <MonitorError error={error} />}
 
       {/* ── 统计条 ── */}
-      <div
-        className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4"
+      <CardGrid
+        className="grid-cols-2 @4xl/main:grid-cols-4"
         data-testid="online-stats"
       >
         <MetricCard
@@ -265,7 +266,7 @@ export function LogOnlinePage({
           tone="info"
           hint={t('去重后的来源地址数')}
         />
-      </div>
+      </CardGrid>
 
       <ListBody>
         <QueryBar

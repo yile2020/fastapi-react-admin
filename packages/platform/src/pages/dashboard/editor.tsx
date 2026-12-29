@@ -93,7 +93,7 @@ export function DashboardEditor({
 
   return (
     <section
-      className="flex flex-col gap-3 rounded-[14px] border border-primary/40 bg-muted/20 px-4 py-3"
+      className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-muted/20 px-4 py-3"
       data-testid="dash-editor"
       aria-label={global ? t('编辑默认布局') : t('自定义工作台')}
     >

@@ -82,10 +82,10 @@ export function QuickStartCard() {
               key={d.code}
               to="/workflow/inbox"
               search={{ start: d.code }}
-              className="flex h-[46px] min-w-0 items-center gap-2.5 rounded-[10px] border border-border px-3 font-semibold transition-colors hover:border-primary/40 hover:bg-muted/40"
+              className="flex h-[46px] min-w-0 items-center gap-2.5 rounded-md border border-border px-3 font-semibold transition-colors hover:border-primary/40 hover:bg-muted/40"
               data-testid={`dash-quick-start-${d.code}`}
             >
-              <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', TINTS[i % TINTS.length])} aria-hidden>
+              <span className={cn('grid size-7 shrink-0 place-items-center rounded-sm', TINTS[i % TINTS.length])} aria-hidden>
                 <Icon className="size-[15px]" />
               </span>
               <span className="truncate">{d.name}</span>

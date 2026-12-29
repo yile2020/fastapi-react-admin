@@ -18,6 +18,7 @@ import { QueryError } from '@admin/ui/components/query-error'
 import { Skeleton } from '@admin/ui/components/skeleton'
 import { cn } from '@admin/ui/lib/utils'
 
+import { PageShell } from '../_shared/page-shell'
 import { usePreferencePanels } from '../_shared/preferences-panel'
 import { SettingsShell, type SettingsPanel } from '../_shared/settings-shell'
 
@@ -133,18 +134,16 @@ export function ProfilePage({
   )
 
   return (
-    <div className="flex flex-1 flex-col">
-      <div className="flex flex-1 flex-col gap-4 md:gap-6">
-        <PageHeader title={t('个人中心')} description={t('维护自己的资料与登录密码')} />
-        <SettingsShell
-          panels={panels}
-          value={search.section ?? 'basic'}
-          onChange={(id) => onSearchChange?.({ ...search, section: id as ProfileSection })}
-          header={<IdentityHeader me={me} loading={isPending} />}
-          testId="profile"
-        />
-      </div>
-    </div>
+    <PageShell>
+      <PageHeader title={t('个人中心')} description={t('维护自己的资料与登录密码')} />
+      <SettingsShell
+        panels={panels}
+        value={search.section ?? 'basic'}
+        onChange={(id) => onSearchChange?.({ ...search, section: id as ProfileSection })}
+        header={<IdentityHeader me={me} loading={isPending} />}
+        testId="profile"
+      />
+    </PageShell>
   )
 }
 
@@ -164,7 +163,7 @@ function IdentityHeader({ me, loading }: { me?: CurrentUser; loading: boolean })
   if (loading || !me) {
     return (
       <div
-        className="flex items-center gap-4 rounded-xl bg-muted/40 p-5"
+        className="flex items-center gap-4 rounded-lg bg-muted/40 p-4"
         data-testid="profile-identity"
       >
         <Skeleton className="size-16 shrink-0 rounded-xl" />
@@ -180,7 +179,7 @@ function IdentityHeader({ me, loading }: { me?: CurrentUser; loading: boolean })
     // 横幅：主色渐变淡底 + 右侧点阵。**没有边框** —— 用色块本身划出这一块，
     // 比再画一道 ring 干净。渐变往右淡出到透明，所以右边缘不需要收口
     <div
-      className="relative overflow-hidden rounded-xl bg-gradient-to-r from-primary/12 via-primary/5 to-transparent p-5"
+      className="relative overflow-hidden rounded-lg bg-gradient-to-r from-primary/12 via-primary/5 to-transparent p-4"
       data-testid="profile-identity"
     >
       {/* 装饰点阵。纯 CSS（`radial-gradient` 平铺）而不是图片：不新增静态资源、
