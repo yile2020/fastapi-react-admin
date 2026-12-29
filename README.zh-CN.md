@@ -227,7 +227,7 @@ pnpm dev                                                # 打开 http://127.0.0.
 
 | 赞助商 | 赞助内容 |
 | --- | --- |
-| [华纳云](https://www.hncloud.com) | 演示站服务器由华纳云赞助 |
+| [华纳云](https://www.hncloud.com) | 演示站接入服务器由华纳云赞助 |
 | [野草云](https://www.yecaoyun.com) | 本项目演示站服务器由野草云赞助 |
 
 ## 致谢
