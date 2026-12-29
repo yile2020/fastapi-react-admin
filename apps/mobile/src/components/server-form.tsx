@@ -1,12 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { TriangleAlertIcon, XIcon } from 'lucide-react-native'
 import * as React from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { View } from 'react-native'
 
 import { Group, GroupHeader, PressRow, Row } from '@/components/ui/grouped'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
+import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { ALLOW_HTTP, API_BASE_DEFAULT } from '@/lib/config'
@@ -98,58 +97,55 @@ export function ServerForm({ onDone, signedIn = false }: { onDone?: () => void; 
   }
 
   return (
-    <View className="gap-4">
+    <View className="gap-ui-lg">
       <Group>
         <Row first>
-          <Text className="w-[52px] shrink-0 text-[15px]">{t('地址')}</Text>
+          <Text className="w-[52px] shrink-0 text-ui-body">{t('地址')}</Text>
           <Input
             value={value}
-            onChangeText={setValue}
+            onChange={setValue}
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
             placeholder="https://fra.qihanglabs.com"
             testID="server-input"
-            className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none font-mono text-[13px]"
+            inline className="font-mono text-ui-secondary"
           />
           {/*
             清空。Android 的输入框没有 iOS 的 clearButtonMode，而这里是预填了当前地址的：
             点进去光标落在中间，退格只删光标前面那半截（Maestro 就这样拼出过 `…:8001001`）
           */}
           {value && !probing ? (
-            <Pressable
+            <IconButton icon={XIcon}
               onPress={() => {
                 setValue('')
                 setError(null)
               }}
-              hitSlop={10}
-              accessibilityLabel={t('清空')}
+              label={t('清空')}
               testID="server-clear"
-            >
-              <Icon as={XIcon} className="text-muted-foreground size-4" />
-            </Pressable>
+            />
           ) : null}
         </Row>
       </Group>
 
-      <Text className="text-muted-foreground px-5 text-xs leading-5">
+      <Text className="text-muted-foreground px-ui-lg text-ui-caption leading-5">
         {t('要带协议（https://）。生产必须是域名 + HTTPS —— 证书是签给域名的，走 IP 会 TLS 失败，而 RN 报的只是一句笼统的「连不上」。')}
       </Text>
 
       {cleartext ? (
-        <Text className="text-destructive px-5 text-xs leading-5" testID="server-cleartext">
+        <Text className="text-action-red px-ui-lg text-ui-caption leading-5" testID="server-cleartext">
           {t('正式版只能连 https:// 的服务器：系统不许这个 App 走明文 HTTP')}
         </Text>
       ) : null}
 
       {value.trim() && !normalized ? (
-        <Text className="text-destructive px-5 text-xs leading-5" testID="server-invalid">
+        <Text className="text-action-red px-ui-lg text-ui-caption leading-5" testID="server-invalid">
           {t('地址格式不对：要以 http:// 或 https:// 开头，不能带 ? # 或账号密码')}
         </Text>
       ) : null}
 
       {error ? (
-        <View className="px-4">
+        <View className="px-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon} testID="server-error">
             <AlertTitle>{t('连不上这个地址')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
@@ -157,18 +153,17 @@ export function ServerForm({ onDone, signedIn = false }: { onDone?: () => void; 
         </View>
       ) : null}
 
-      <View className="gap-3 px-4 pt-1">
+      <View className="gap-ui-md px-ui-lg pt-ui-xs">
         <Button
           disabled={!changed || probing}
           onPress={() => void save()}
           testID="server-save"
-          className="h-[50px] rounded-xl"
+          busy={probing}
         >
-          {probing ? <ActivityIndicator size="small" color="#fff" /> : null}
-          <Text className="text-base font-semibold">{probing ? t('正在连…') : t('测试并保存')}</Text>
+          {t('测试并保存')}
         </Button>
         {/* 登录屏上没登录，「会退出当前登录」不成立 */}
-        <Text className="text-muted-foreground px-1 text-xs leading-5">
+        <Text className="text-muted-foreground px-ui-xs text-ui-caption leading-5">
           {signedIn
             ? t('保存前会先探一次这个地址；成功后会退出当前登录（token 跟着服务器发的）。')
             : t('保存前会先探一次这个地址，连得上才存。')}
@@ -180,8 +175,8 @@ export function ServerForm({ onDone, signedIn = false }: { onDone?: () => void; 
           <GroupHeader>{t('恢复')}</GroupHeader>
           <Group>
             <PressRow first onPress={probing ? undefined : () => void reset()} testID="server-reset">
-              <Text className="text-destructive flex-1 text-[15px]">{t('恢复默认地址')}</Text>
-              <Text className="text-muted-foreground font-mono text-[11px]" numberOfLines={1}>
+              <Text className="text-action-red flex-1 text-ui-body">{t('恢复默认地址')}</Text>
+              <Text className="text-muted-foreground font-mono text-ui-caption" numberOfLines={1}>
                 {API_BASE_DEFAULT}
               </Text>
             </PressRow>

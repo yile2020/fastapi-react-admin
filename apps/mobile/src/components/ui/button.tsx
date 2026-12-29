@@ -53,7 +53,7 @@ export function Button({
         <View
           className={cn(
             'flex-row items-center justify-center gap-ui-xs overflow-hidden px-ui-xl',
-            small ? 'min-h-ui-small rounded-ui-small' : 'min-h-ui-button rounded-ui-button',
+            small ? 'min-h-ui-small rounded-ui-small' : 'grow min-h-ui-button rounded-ui-button',
             off ? 'bg-muted' : fill,
           )}
         >
