@@ -875,3 +875,67 @@ test("19 窄屏逐一检查菜单、个人中心、消息中心和沙箱", async
     })
   }
 })
+
+for (const preview of [true, false]) {
+  test(`17 ${preview ? "确认预览" : "默认布局"}加载占位跟随卡片圆角`, async ({
+    authedPage: page,
+  }) => {
+    await checkScrollbar(page)
+    test.slow()
+    const url = preview
+      ? "/mcp/confirm?token=example581"
+      : "/dashboard?manage=edit"
+    const endpoint = preview
+      ? "/mcp/confirm/example581"
+      : "/sys/dashboard/draft"
+    const data = preview
+      ? { tool: "demo", preview: "演示预览", channel: null, expires_in: 300 }
+      : {
+          revision: 0,
+          version: 0,
+          layout: null,
+          published_by: null,
+          published_time: null,
+        }
+    for (const [state, radius] of [
+      [{}, 10],
+      [{ themePreset: "pine" }, 16],
+      [{ radius: "sharp" }, 0],
+    ] as const) {
+      await page.evaluate(
+        (state) =>
+          localStorage.setItem(
+            "admin:prefs",
+            JSON.stringify({ version: 0, state })
+          ),
+        state
+      )
+      const expected = [radius, radius, radius, radius]
+      // 仅挂起当前读取，避免网络快时越过骨架。确认操作和布局写入都不触发。
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      await page.route(
+        "**/api/v1" + endpoint,
+        async (route) => {
+          await gate
+          await route.fulfill({ json: { code: 200, msg: "ok", data } })
+        },
+        { times: 1 }
+      )
+      try {
+        await page.goto(url)
+        if (!preview)
+          await expect(page.getByTestId("dash-management")).toBeVisible()
+        await corners(page.locator(content + " [data-slot=skeleton]"), expected)
+      } finally {
+        release()
+      }
+      const loaded = preview
+        ? page.getByTestId("ai-confirm-preview").locator("..")
+        : page.getByTestId("dash-draft-grid").getByTestId("dash-todo")
+      await corners(loaded, expected)
+    }
+  })
+}

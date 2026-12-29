@@ -79,7 +79,7 @@ function ConfirmView({ token }: { token?: string }) {
         ) : pending.error ? (
           <QueryError error={pending.error} onRetry={() => pending.refetch()} />
         ) : pending.isPending ? (
-          <Skeleton className="h-48" />
+          <Skeleton className="h-48 rounded-lg" />
         ) : result ? (
           <div className="flex items-start gap-3 rounded-lg border bg-card p-4" data-testid="ai-confirm-result">
             {result.kind === 'done' ? (

@@ -182,7 +182,7 @@ export function DefaultManager({
         />
       )}
       {!base || denied ? (
-        !source.error && !write.error && <Skeleton className="h-80" />
+        !source.error && !write.error && <Skeleton className="h-80 rounded-lg" />
       ) : (
         <>
           {!preview && canEdit && (
