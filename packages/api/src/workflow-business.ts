@@ -1,4 +1,4 @@
-import { formRules, missingRequired, type FormData, type FormSchema } from './workflow-form'
+import { formRules, missingRequired, visibleFormFields, type FormData, type FormSchema } from './workflow-form'
 
 export type BusinessAction = {
   id: string
@@ -24,6 +24,21 @@ export function activePatch(d: Access, patch: FormData): FormData {
   const { inactive } = formRules(d.form_schema, { ...d.form_data, ...allowed })
   for (const id of inactive) delete allowed[id]
   return allowed
+}
+
+/** 只保留当前表单能标红的错误，按页面顺序定位；其余错误只能给通用提示。 */
+export function visibleWorkflowErrors(
+  d: Pick<Access, 'form_schema' | 'field_perms'> | null,
+  value: FormData,
+  fields: Record<string, string>,
+) {
+  const shown = d ? visibleFormFields(d.form_schema, formRules(d.form_schema, value).inactive, d.field_perms) : []
+  const invalid = shown.filter(f => f.type !== 'description' && Object.hasOwn(fields, f.id) && fields[f.id])
+  return {
+    errors: Object.fromEntries(invalid.map(f => [f.id, fields[f.id]])),
+    first: invalid[0],
+    hasHidden: invalid.length < Object.keys(fields).length,
+  }
 }
 
 export type CustomRequest = { action: 'custom'; action_id: string; task_id: string; opinion?: string; form?: FormData }
