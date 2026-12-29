@@ -42,4 +42,4 @@ export const absoluteUrl = (path: string) => `${BASE || window.location.origin}$
 /** 正文图片只放行本服务器的，拿它当判据 */
 export const API_BASE = BASE
 
-export const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
+export { errorText } from './error-text'

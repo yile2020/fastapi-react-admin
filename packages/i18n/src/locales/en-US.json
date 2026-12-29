@@ -1520,6 +1520,7 @@
   "待我审批": "To approve",
   "待验收": "Awaiting acceptance",
   "很强": "Very strong",
+  "微信无法打开此文件，请在电脑端查看": "WeChat cannot open this file. Please view it on a computer.",
   "心跳 {{ago}}": "Heartbeat {{ago}}",
   "心跳停了": "Heartbeat stopped",
   "心跳停在 {{ago}}": "Last heartbeat {{ago}}",

@@ -14,7 +14,7 @@ import { createFakeApi, until } from './fake-api.mjs'
 
 const DIST = path.resolve(import.meta.dirname, '../dist/weapp')
 
-function boot({ api, storage }) {
+function boot({ api, storage, pickErrors = [] }) {
   let app
   /** 最近一次 `Page()` 收到的定义；页面脚本只跑一次，每次打开都从定义新建一个实例 */
   let definition
@@ -68,9 +68,17 @@ function boot({ api, storage }) {
     showToast: (o) => { toasts.push(o.title); later(o, {}) },
     pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
     showActionSheet: (o) => later(o, { tapIndex: 0 }),
-    chooseMessageFile: (o) => later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] }),
+    chooseMessageFile: (o) => {
+      if (pickErrors.length) return setTimeout(() => o.fail(pickErrors.shift()))
+      later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] })
+    },
     showModal: (o) => later(o, { confirm: true, cancel: false }),
-    openDocument: (o) => { opened.push(o.filePath); later(o, {}) },
+    openDocument: (o) => {
+      if (o.filePath.endsWith('.txt')) return setTimeout(() => o.fail({ errMsg: 'openDocument:fail filetype not supported' }))
+      assert.ok(!o.filePath.endsWith('.png'), '图片应使用 previewImage')
+      opened.push(o.filePath)
+      later(o, {})
+    },
     navigateTo: (o) => { open(o.url); later(o, {}) },
     redirectTo: (o) => { close(); open(o.url); later(o, {}) },
     navigateBack: (o) => { close(); stack.at(-1).onShow?.(); later(o, {}) },
@@ -171,6 +179,7 @@ function boot({ api, storage }) {
   const text = () => [...walk(stack.at(-1)?.tree.root)].map((n) => (typeof n.v === 'string' ? n.v : '')).filter(Boolean).join('|')
   return {
     fire, files, opened, text, scrolls, toasts, go: open,
+    makeError: (message) => new (vm.runInContext('Error', sandbox))(message),
     hide: () => stack.at(-1).onHide?.(),
     show: () => stack.at(-1).onShow?.(),
     route: () => stack.at(-1)?.route,
@@ -408,6 +417,45 @@ test('小程序：缺省 Path、同名分路径删除和路径边界', async () 
   const value = api.refreshValue()
   await boot({ api, storage }).see('停机通知')
   checkSent(api, value)
+})
+
+test('附件打开：TXT 提示到电脑端查看，PNG、PDF、DOCX 正常打开', async () => {
+  for (const ext of ['txt', 'png', 'pdf', 'docx']) {
+    const api = createFakeApi()
+    api.file.original_name = `附件.${ext}`
+    const mp = boot({ api, storage: new Map() })
+    await login(mp)
+    await mp.tap(`notice-${api.ids.notice}`)
+    await mp.tap(`file-${api.ids.file}`)
+    if (ext === 'txt') {
+      await until('打开失败提示', () => mp.toasts.includes('微信无法打开此文件，请在电脑端查看'))
+      assert.ok(!mp.toasts.includes('[object Object]'))
+    } else {
+      await until(ext, () => mp.opened.includes(`wxfile://usr/open.${ext}`))
+    }
+  }
+})
+
+test('选文件：取消静默，errMsg、Error、字符串原样显示，未知对象兜底', async () => {
+  const api = createFakeApi()
+  const pickErrors = [{ errMsg: 'chooseMessageFile:fail cancel' }]
+  const mp = boot({ api, storage: new Map(), pickErrors })
+  await login(mp)
+  mp.go('/pages/workflow-start/index')
+  await mp.tap('start-leave')
+  await mp.tap('input-kind')
+  await mp.tap('option-s')
+  const count = mp.toasts.length
+  await mp.tap('file-add-proof')
+  await until('取消后解锁', () => !pickErrors.length && !mp.classes('file-add-proof').includes('row-disabled'))
+  assert.doesNotMatch(mp.text(), /cancel|object Object|未知错误/)
+  assert.equal(mp.toasts.length, count)
+  for (const [err, expected] of [[{ errMsg: '未授权' }, '未授权'], [mp.makeError('选择出错'), '选择出错'], ['读取失败', '读取失败'], [{}, '未知错误']]) {
+    pickErrors.push(err)
+    await mp.tap('file-add-proof')
+    await mp.see(expected)
+  }
+  assert.deepEqual(api.uploads, [])
 })
 
 test('小程序：发起审批 · 联动 · 附件 · 草稿 · 字段报错 · 提交', async () => {

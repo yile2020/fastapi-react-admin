@@ -28,7 +28,7 @@ export function createFakeApi() {
   }
   const denied = { status: 401, code: 401, msg: 'expired' }
 
-  const FILE = { id: '2049629108245233664', name: '附件.pdf', size: 3 }
+  const FILE = { id: '2049629108245233664', name: '附件.pdf', original_name: '附件.pdf', size: 3 }
   /** 发起审批：流程、草稿、提交。`version` 变了就是流程改过版本 */
   let draft = null
   const starts = []
@@ -175,6 +175,7 @@ export function createFakeApi() {
     uploads,
     draft: () => draft,
     ids: { notice: notice.id, file: FILE.id, workflow: WF, dept: DEPT, user: '2049629108245233711', upload: '2049629108245233712' },
+    file: FILE,
     notice,
     user: () => user,
     refreshValue: () => refresh,
