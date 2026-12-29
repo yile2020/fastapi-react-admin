@@ -1,11 +1,12 @@
 import * as React from 'react'
 import { Portal } from '@rn-primitives/portal'
+import { XIcon } from 'lucide-react-native'
 import { BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { mobileTokens } from '@/styles/mobile-tokens'
 import { Text } from './text'
-import { Button } from './button'
+import { Button, IconButton } from './button'
 import { keyboardInset } from './sheet-keyboard'
 
 type FrameProps = { testID?: string; children: React.ReactNode; full: boolean }
@@ -57,6 +58,11 @@ function Frame({ full, testID, children }: FrameProps) {
       {children}
     </KeyboardAvoidingView>
   )
+}
+
+export function SheetClose({ onClose, busy }: { onClose: () => void; busy?: boolean }) {
+  const { t } = useTranslation()
+  return <IconButton icon={XIcon} label={t('关闭')} onPress={onClose} disabled={busy} />
 }
 
 // 每个 portal 必须有独立名称。提交时遮罩和 Android 返回键都不允许退出。
@@ -120,10 +126,19 @@ export function Sheet({
                   keyboardShouldPersistTaps="handled"
                   contentContainerClassName="gap-ui-md"
                 >
-                  {title && (
+                  {footer ? title && (
                     <Text accessibilityRole="header" className="text-ui-title font-semibold">
                       {title}
                     </Text>
+                  ) : (
+                    <View className="flex-row items-center justify-end gap-ui-sm">
+                      {title && (
+                        <Text accessibilityRole="header" className="flex-1 text-ui-title font-semibold">
+                          {title}
+                        </Text>
+                      )}
+                      <SheetClose onClose={onClose} busy={busy} />
+                    </View>
                   )}
                   {hint && <Text className="text-ui-secondary text-muted-foreground">{hint}</Text>}
                   {children}
