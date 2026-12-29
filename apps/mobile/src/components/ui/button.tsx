@@ -46,6 +46,7 @@ export function Button({
       {...props}
       accessibilityRole="button"
       accessibilityState={{ disabled: off || busy, busy }}
+      aria-busy={busy}
       disabled={off || busy}
       className={cn('min-h-ui-touch min-w-ui-touch justify-center', className)}
     >

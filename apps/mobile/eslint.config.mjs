@@ -1,3 +1,4 @@
+import { mobileStyleRule } from './scripts/mobile-style-rule.mjs'
 import js from '@eslint/js'
 import globals from 'globals'
 import reactHooks from 'eslint-plugin-react-hooks'
@@ -34,7 +35,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
  */
 export default defineConfig([
   // dist 是 `pnpm build`（expo export）的产物，android/ios 是 prebuild 的原生工程
-  globalIgnores(['dist', 'android', 'ios', '.expo', 'uniwind-types.d.ts', 'expo-env.d.ts']),
+  globalIgnores(['dist', 'preview/dist', 'android', 'ios', '.expo', 'uniwind-types.d.ts', 'expo-env.d.ts']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat.recommended],
@@ -59,6 +60,11 @@ export default defineConfig([
        * （和 `apps/web` 一致）。再出现就说明有人又在 effect 里手写取数了。
        */
     },
+  },
+  {
+    files: ['src/{app,components,dev}/**/*.{ts,tsx}'],
+    plugins: { mobile: { rules: { 'shared-styles': mobileStyleRule } } },
+    rules: { 'mobile/shared-styles': 'error' },
   },
   {
     // expo-router 的**约定式导出**：`_layout.tsx` 要导出 `ErrorBoundary` /

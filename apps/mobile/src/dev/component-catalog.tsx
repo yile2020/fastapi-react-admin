@@ -1,3 +1,4 @@
+import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { BellIcon, SearchIcon, XIcon } from 'lucide-react-native'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -47,6 +48,8 @@ function Sample({ name, children }: { name: string; children: React.ReactNode })
 
 function Catalog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
+  // PortalHost 在根查询上下文之外。只读字段仍会挂载停用的目录查询，复用现有 client。
+  const client = useQueryClient()
   const { theme } = useUniwind()
   const [value, setValue] = React.useState('')
   const [checked, setChecked] = React.useState(false)
@@ -198,11 +201,13 @@ function Catalog({ onClose }: { onClose: () => void }) {
                 urgent: true,
               }}
             />
-            <ReadonlyField
-              field={{ id: 'demo', label: t('标题'), type: 'text' }}
-              value={value || label}
-              files={{}}
-            />
+            <QueryClientProvider client={client}>
+              <ReadonlyField
+                field={{ id: 'demo', label: t('标题'), type: 'text' }}
+                value={value || label}
+                files={{}}
+              />
+            </QueryClientProvider>
             <AttachmentRow
               file={{ original_name: label + '.pdf', size: 4096, type: 'document', ext: 'pdf' }}
               state={busy ? { phase: 'downloading', ratio: 0.5 } : undefined}
