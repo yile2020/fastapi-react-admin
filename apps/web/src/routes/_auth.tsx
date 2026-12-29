@@ -84,6 +84,23 @@ function AuthLayout() {
   const activeStaticTitle = useRouterState({
     select: (s) => (s.matches[s.matches.length - 1]?.staticData as { title?: string } | undefined)?.title,
   })
+  // 只扣掉内容列自身占位的滚动条。整页滚动和浮动滚动条的宽度差为 0。
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const element = scrollRef.current!
+    let previous = -1
+    const measure = () => {
+      const width = element.offsetWidth - element.clientWidth
+      if (width === previous) return
+      previous = width
+      element.style.setProperty("--app-scrollbar-width", width + "px")
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   const showTabs = usePreferences((s) => s.showTabs)
   const activeTabTitle = useTabStore((s) => s.tabs.find((tb) => tb.key === s.activeKey)?.title)
 
@@ -121,7 +138,7 @@ function AuthLayout() {
           {/* 窄屏（< sm）不显示面包屑：页名在标签上已经有了。原来在 390 宽下两级文字被 truncate 压到 0 宽，
               中间的「›」不会收缩，孤零零地贴在搜索按钮左边，像一个残影（#210）。
               关掉多标签页时标签条整个不渲染，那时面包屑是唯一看得见页名的地方，照旧显示（#216 评审） */}
-          <Separator orientation="vertical" className={cn("me-2 data-[orientation=vertical]:h-4", showTabs && "max-sm:hidden")} />
+          <Separator orientation="vertical" className={cn("me-2 data-vertical:self-center data-[orientation=vertical]:h-4", showTabs && "max-sm:hidden")} />
           <div className={cn("min-w-0", showTabs && "max-sm:hidden")}>
             <NavBreadcrumb nav={nav} activePath={activePath} fallbackTitle={activeParent ? (activeStaticTitle ?? activeTabTitle) : activeTabTitle} parentPath={activeParent} />
           </div>
@@ -153,8 +170,9 @@ function AuthLayout() {
             表格页真正会滚的是 `table-container`，这一层根本不滚，留槽位只会白占
             10px 并让表格右边缘比页头短一截。理由见 globals.css 里那段。 */}
         <div
+          ref={scrollRef}
           data-slot="content-scroll"
-          className="flex flex-1 flex-col p-(--app-page-padding) content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden"
+          className="flex flex-1 flex-col p-(--app-page-padding) pr-(--app-page-right) [--app-page-right:max(0px,var(--app-page-padding)-var(--app-scrollbar-width,0px))] content-scroll:min-h-0 content-scroll:overflow-y-auto content-scroll:overflow-x-hidden"
         >
           <TabOutlet registry={pageRegistry} escalate={isStaleAssetError} />
         </div>

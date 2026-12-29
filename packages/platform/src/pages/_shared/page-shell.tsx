@@ -32,9 +32,10 @@ export function PageShell({
   className?: string
   children: React.ReactNode
 }) {
+  const shrink = fill === 'always' ? 'content-scroll:min-h-0' : fill === 'lg' && 'content-scroll:lg:min-h-0'
   return (
-    <div className="flex flex-1 flex-col content-scroll:min-h-0">
-      <div className="@container/main flex flex-1 flex-col content-scroll:min-h-0">
+    <div data-page-fill={fill} className={cn('flex flex-1 flex-col', shrink)}>
+      <div className={cn('@container/main flex flex-1 flex-col', shrink)}>
         <div
           data-slot="page-shell"
           className={cn(

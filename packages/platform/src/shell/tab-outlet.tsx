@@ -178,7 +178,8 @@ function TabFrame({
     // 少了它，任何一页的宽内容（12 列的操作日志、监控页的宽卡片）都会把
     // SidebarInset 的 min-content 撑大，于是标签条右端连同工具区被挤出视口 ——
     // 表现就是「tab 被裁掉、看不到滚动按钮」。页面内部该滚的地方各自有 overflow-x-auto。
-    // content-scroll:min-h-0 —— 「内容区滚动」模式下这条 flex 链必须允许收缩，
+    // 自然高度页不能收缩，否则溢出的内容会吃掉底边距。只看直接子页，兼容独立的设计器。
+    // 定高页在「内容区滚动」模式下必须允许收缩，
     // 否则 `min-height: auto`（= 内容的 min-content 高）会一路顶住，
     // 页面里那些想变成定高视区的块（列表页的表格框）永远拿不到约束，
     // 于是外层内容区照旧整块滚 —— 看着像「设置没生效」。整页滚动模式下这条是空操作。
@@ -186,7 +187,7 @@ function TabFrame({
       ref={keepContainer}
       data-tab={tabKey}
       data-visible={visible}
-      className="flex min-w-0 flex-1 flex-col content-scroll:min-h-0"
+      className="flex min-w-0 flex-1 flex-col content-scroll:[&:not(:has(>[data-page-fill=none])):not(:has(>[data-page-fill=lg]))]:min-h-0 content-scroll:lg:has-[>[data-page-fill=lg]]:min-h-0"
     >
       <TabContainerContext.Provider value={container}>
         {/* 每个页签一道错误边界：一页渲染抛错只换掉这一页，别的页签（含后台未保存的表单）不受影响。
