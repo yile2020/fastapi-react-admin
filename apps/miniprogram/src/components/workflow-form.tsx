@@ -29,6 +29,12 @@ function useLatest<T>(v: T) {
 /** 在打开选择器之前同步占用，连点和页面重挂都不能再开一次。 */
 export function useUploads(generation = 0) {
   // 退到后台时字段会卸载，错误跟着页面保留，但不能把上一轮的迟到错误写到新任务。
+  const current = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    current.current = generation
+    return () => { current.current = null }
+  }, [generation])
+  const isCurrent = () => current.current === generation
   const [state, setState] = useState(() => ({ generation, failures: new Map<string, string[]>() }))
   if (state.generation !== generation) setState({ generation, failures: new Map() })
   function report(id: string, message?: string) {
@@ -48,7 +54,7 @@ export function useUploads(generation = 0) {
     setUploading(busy.current ? 1 : 0)
     return true
   }
-  return { uploading, onUploading, failures: state.failures, report }
+  return { uploading, onUploading, isCurrent, failures: state.failures, report }
 }
 
 /**
@@ -596,10 +602,10 @@ function AttachmentInput({
   const choose = async () => {
     uploads.report(id)
     const picked = await pickFiles().catch((err) => {
-      uploads.report(id, errorText(err))
+      if (uploads.isCurrent()) uploads.report(id, errorText(err))
       return []
     })
-    if (picked.length === 0) return
+    if (!uploads.isCurrent() || picked.length === 0) return
     if (image && picked.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file.name))) {
       uploads.report(id, t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
       return
@@ -608,10 +614,12 @@ function AttachmentInput({
     for (const p of picked) {
       try {
         const f = await p.upload((body) => api.sendUpload<Uploaded>(WORKFLOW_UPLOAD, body))
+        if (!uploads.isCurrent()) return
         setNames((old) => ({ ...old, [f.id]: f.name || p.name }))
         latestRef.current = [...latestRef.current, f.id]
         onChange(latestRef.current)
       } catch (err) {
+        if (!uploads.isCurrent()) return
         uploads.report(id, `${p.name}：${errorText(err)}`)
       }
     }

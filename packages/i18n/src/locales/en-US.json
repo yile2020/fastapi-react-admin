@@ -2034,6 +2034,7 @@
   "有新消息时会出现在这里": "New messages show up here",
   "有未保存的修改": "Unsaved changes",
   "有未保存的改动": "Unsaved changes",
+  "有未显示的表单项校验失败，请刷新后重试。": "Some fields that are not shown failed validation. Refresh and try again.",
   "有活跃 WebSocket 连接": "Has a live WebSocket connection",
   "有问题 {{n}} 行": "{{n}} with problems",
   "有默认就永远先用它；到了日上限再按权重分给别的": "The default is always tried first; once it hits its daily limit traffic is spread by weight",
