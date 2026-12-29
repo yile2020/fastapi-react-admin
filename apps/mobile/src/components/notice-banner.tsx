@@ -1,3 +1,4 @@
+import { IconButton } from '@/components/ui/button'
 import { useRouter } from 'expo-router'
 import { ChevronRightIcon, MegaphoneIcon, XIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
@@ -61,7 +62,7 @@ export function NoticeBanner({ items }: { items: NoticeFeedItem[] }) {
   }
 
   return (
-    <View className="gap-2 px-4 pt-1" testID="home-notice-banner">
+    <View className="gap-ui-sm px-ui-lg pt-ui-xs" testID="home-notice-banner">
       {visible.map((n) => (
         <Pressable
           key={String(n.id)}
@@ -69,18 +70,18 @@ export function NoticeBanner({ items }: { items: NoticeFeedItem[] }) {
           onPress={() => router.push({ pathname: '/notices/[id]', params: { id: String(n.id) } })}
           testID="home-notice-banner-item"
           // `active:` 必须写在 Pressable 自己身上（`src/components/` 分册），所以卡片表面也由它画
-          className="bg-card active:bg-muted min-h-[52px] flex-row items-center gap-3 rounded-xl py-2 pr-1 pl-4"
+          className="bg-card active:bg-muted min-h-ui-row flex-row items-center gap-ui-md rounded-ui-card py-ui-sm pr-ui-xs pl-ui-lg"
         >
-          <Icon as={MegaphoneIcon} className="text-destructive size-[18px]" />
-          <View className="flex-1 gap-0.5">
-            <Text className="text-[15px] font-semibold" numberOfLines={2}>
+          <Icon as={MegaphoneIcon} className="text-action-red size-[18px]" />
+          <View className="flex-1 gap-ui-xs">
+            <Text className="text-ui-body font-semibold" numberOfLines={2}>
               {n.title}
             </Text>
-            <Text className="text-muted-foreground font-mono text-[11px]">
+            <Text className="text-muted-foreground font-mono text-ui-caption">
               {t('紧急')} · {relativeTime(noticePublishedAt(n))}
             </Text>
             {n.require_ack ? (
-              <Text className="text-muted-foreground text-[12px]">{t('点标题阅读并确认')}</Text>
+              <Text className="text-muted-foreground text-ui-caption">{t('点标题阅读并确认')}</Text>
             ) : null}
           </View>
           {n.require_ack ? (
@@ -89,16 +90,8 @@ export function NoticeBanner({ items }: { items: NoticeFeedItem[] }) {
             </View>
           ) : (
             // 关掉 = 标已读。嵌在可点的整行里：RN 里里层的 Pressable 先拿到触摸，不会连带打开详情
-            <Pressable
-              onPress={() => close(n)}
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t('知道了，不再显示')}
-              testID="home-notice-banner-close"
-              className="active:bg-muted size-10 items-center justify-center rounded-full"
-            >
-              <Icon as={XIcon} className="text-muted-foreground size-[18px]" />
-            </Pressable>
+            <IconButton icon={XIcon} onPress={() => close(n)} label={t('知道了，不再显示')}
+              testID="home-notice-banner-close" />
           )}
         </Pressable>
       ))}

@@ -67,18 +67,18 @@ const SECTIONS: Section[] = [
     title: '常用',
     tiles: [
       // 审批人人都可能是办理人，接口只要登录 —— 不挂权限码
-      { key: 'workflow', label: '审批', icon: FileCheckIcon, bg: 'bg-orange-500/15', fg: 'text-orange-600 dark:text-orange-400', href: '/workflow', plugin: 'workflow' },
-      { key: 'workflow-start', label: '发起审批', icon: FilePlusIcon, bg: 'bg-amber-500/15', fg: 'text-amber-600 dark:text-amber-400', href: '/workflow/start', plugin: 'workflow' },
-      { key: 'notifications', label: '通知', icon: BellIcon, bg: 'bg-sky-500/15', fg: 'text-sky-600 dark:text-sky-400', href: '/notifications' },
-      { key: 'profile', label: '个人资料', icon: IdCardIcon, bg: 'bg-violet-500/15', fg: 'text-violet-600 dark:text-violet-400', href: '/profile/info' },
-      { key: 'settings', label: '设置', icon: SettingsIcon, bg: 'bg-slate-500/15', fg: 'text-slate-600 dark:text-slate-300', href: '/settings' },
+      { key: 'workflow', label: '审批', icon: FileCheckIcon, bg: 'bg-category-orange-bg', fg: 'text-category-orange', href: '/workflow', plugin: 'workflow' },
+      { key: 'workflow-start', label: '发起审批', icon: FilePlusIcon, bg: 'bg-category-orange-bg', fg: 'text-category-orange', href: '/workflow/start', plugin: 'workflow' },
+      { key: 'notifications', label: '通知', icon: BellIcon, bg: 'bg-category-sky-bg', fg: 'text-category-sky', href: '/notifications' },
+      { key: 'profile', label: '个人资料', icon: IdCardIcon, bg: 'bg-category-violet-bg', fg: 'text-category-violet', href: '/profile/info' },
+      { key: 'settings', label: '设置', icon: SettingsIcon, bg: 'bg-category-slate-bg', fg: 'text-category-slate', href: '/settings' },
     ],
   },
   {
     key: 'admin',
     title: '系统管理',
     tiles: [
-      { key: 'users', label: '用户', icon: UsersIcon, bg: 'bg-emerald-500/15', fg: 'text-emerald-600 dark:text-emerald-400', href: '/users', perms: ['sys:user:list'] },
+      { key: 'users', label: '用户', icon: UsersIcon, bg: 'bg-category-emerald-bg', fg: 'text-category-emerald', href: '/users', perms: ['sys:user:list'] },
     ],
   },
 ]
@@ -120,19 +120,19 @@ export default function AppsScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
     >
       <BrandTop>
-        <Text className="pt-1 text-3xl font-bold" style={{ letterSpacing: -0.9 }}>
+        <Text className="pt-ui-xs text-ui-page font-bold" style={{ letterSpacing: -0.9 }}>
           {t('应用')}
         </Text>
       </BrandTop>
 
       {/* 🔴 拉失败要占住位置，不能静默变成「没有模块」 */}
       {error && !known ? (
-        <View className="px-4 pt-4">
+        <View className="px-ui-lg pt-ui-lg">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('权限没问上')}</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
-            <Button variant="secondary" size="sm" onPress={() => void onRefresh()} className="mt-2 self-start">
-              <Text>{t('重试')}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void onRefresh()} className="mt-ui-sm self-start">
+              {t('重试')}
             </Button>
           </Alert>
         </View>
@@ -163,9 +163,9 @@ export default function AppsScreen() {
           <GroupHeader>{t('系统管理')}</GroupHeader>
           <TileGrid>
             {[0, 1].map((i) => (
-              <View key={i} className="w-1/4 items-center gap-2 py-3">
-                <Skeleton className="size-[52px] rounded-2xl" />
-                <Skeleton className="h-3 w-10 rounded" />
+              <View key={i} className="w-1/4 items-center gap-ui-sm py-ui-md">
+                <Skeleton className="size-ui-row rounded-ui-card" />
+                <Skeleton className="h-ui-md w-ui-touch rounded-ui-small" />
               </View>
             ))}
           </TileGrid>
@@ -173,9 +173,9 @@ export default function AppsScreen() {
       ) : null}
 
       {noGranted ? (
-        <View className="items-center gap-2 px-8 pt-8" testID="apps-none-granted">
+        <View className="items-center gap-ui-sm px-ui-xl pt-ui-xl" testID="apps-none-granted">
           <Icon as={LockIcon} className="text-muted-foreground size-6" />
-          <Text className="text-muted-foreground text-center text-xs leading-5">
+          <Text className="text-muted-foreground text-center text-ui-caption leading-5">
             {t('你的账号还没有被分配这些模块的权限，找管理员在「角色」里勾上。')}
           </Text>
         </View>
@@ -185,7 +185,7 @@ export default function AppsScreen() {
 }
 
 function TileGrid({ children }: { children: React.ReactNode }) {
-  return <View className="bg-card mx-4 flex-row flex-wrap rounded-2xl px-1 py-2">{children}</View>
+  return <View className="bg-card mx-ui-lg flex-row flex-wrap rounded-ui-card px-ui-xs py-ui-sm">{children}</View>
 }
 
 function TileButton({
@@ -205,17 +205,17 @@ function TileButton({
       testID={`module-${tile.key}`}
       accessibilityRole="button"
       accessibilityLabel={badge > 0 ? `${label}, ${badge}` : label}
-      className="w-1/4 items-center gap-2 py-3 active:opacity-60"
+      className="w-1/4 items-center gap-ui-sm py-ui-md active:opacity-60"
     >
-      <View className={`size-[52px] items-center justify-center rounded-2xl ${tile.bg}`}>
+      <View className={`size-ui-row items-center justify-center rounded-ui-card ${tile.bg}`}>
         <Icon as={tile.icon} className={`size-6 ${tile.fg}`} />
         {badge > 0 ? (
-          <View className="bg-destructive absolute -top-1 -right-1 min-w-[18px] items-center rounded-full px-1">
-            <Text className="text-[11px] font-semibold leading-[18px] text-white">{badge > 99 ? '99+' : badge}</Text>
+          <View className="bg-action-danger absolute -top-1 -right-1 min-w-[18px] items-center rounded-ui-round px-ui-xs">
+            <Text className="text-ui-caption font-semibold leading-[18px] text-primary-foreground">{badge > 99 ? '99+' : badge}</Text>
           </View>
         ) : null}
       </View>
-      <Text className="text-center text-[13px]" numberOfLines={1}>
+      <Text className="text-center text-ui-secondary" numberOfLines={1}>
         {label}
       </Text>
     </Pressable>

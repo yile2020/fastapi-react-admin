@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/grouped'
 import { Text } from '@/components/ui/text'
 import { api } from '@/lib/api'
 
@@ -42,29 +42,29 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
         ? '…'
         : (picked.data?.find((r) => r.id === id)?.title || t('关联记录不可用'))
   return (
-    <View className="gap-1">
-      <View className="flex-row items-center gap-2">
-        <Pressable className="min-h-10 flex-1 justify-center" disabled={!onChange} onPress={() => setOpen(true)}>
-          <Text className={onChange ? 'text-primary' : ''}>{label}</Text>
+    <View className="gap-ui-xs">
+      <View className="flex-row items-center gap-ui-sm">
+        <Pressable className="min-h-ui-input flex-1 justify-center" disabled={!onChange} onPress={() => setOpen(true)}>
+          <Text className={onChange ? 'text-primary-text' : ''}>{label}</Text>
         </Pressable>
         {picked.isError && (
           <Button size="sm" variant="secondary" onPress={() => void picked.refetch()}>
-            <Text>{t('重试')}</Text>
+            {t('重试')}
           </Button>
         )}
         {!!id && onChange && (
           <Button size="sm" variant="secondary" onPress={() => onChange(null)}>
-            <Text>{t('清空')}</Text>
+            {t('清空')}
           </Button>
         )}
       </View>
       {open && (
         <Sheet open variant="full" onClose={() => setOpen(false)}>
-          <View className="flex-1 gap-3 p-4">
-            <View className="flex-row items-center gap-3">
-              <Input className="flex-1" value={keyword} onChangeText={setKeyword} placeholder={t('搜索本人已通过的申请')} />
+          <View className="flex-1 gap-ui-md p-ui-lg">
+            <View className="flex-row items-center gap-ui-md">
+              <SearchField className="flex-1" value={keyword} onChange={setKeyword} placeholder={t('搜索本人已通过的申请')} />
               <Button variant="secondary" onPress={() => setOpen(false)}>
-                <Text>{t('取消')}</Text>
+                {t('取消')}
               </Button>
             </View>
             {search.isPending || search.isFetching ? (
@@ -81,14 +81,14 @@ export function RecordField({ value, onChange }: { value: unknown; onChange?: (v
                 {search.data?.map((r) => (
                   <Pressable
                     key={r.id}
-                    className="border-b border-border py-3"
+                    className="border-b border-border py-ui-md"
                     onPress={() => {
                       onChange?.(r.id)
                       setOpen(false)
                     }}
                   >
                     <Text>{r.title}</Text>
-                    <Text className="text-xs text-muted-foreground">{r.id}</Text>
+                    <Text className="text-ui-caption text-muted-foreground">{r.id}</Text>
                   </Pressable>
                 ))}
               </ScrollView>

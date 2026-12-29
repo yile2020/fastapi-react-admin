@@ -13,7 +13,7 @@ import { Chevron, Group, HeaderAction, ListItem } from '@/components/ui/grouped'
 import { AttachmentCount } from '@/components/notice'
 import { Icon } from '@/components/ui/icon'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Segmented } from '@/components/ui/tabs'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { api } from '@/lib/api'
@@ -197,42 +197,34 @@ export default function NotificationsScreen() {
           ),
         }}
       />
-      <View className="px-4 pt-3 pb-1">
-        <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-          <TabsList className="flex-row">
-            <TabsTrigger value="all" className="flex-1">
-              <Text>{t('全部')}</Text>
-            </TabsTrigger>
-            <TabsTrigger value="unread" className="flex-1">
-              <Text>{total > 0 ? t('未读 {{n}}', { n: total }) : t('未读')}</Text>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+      <View className="px-ui-lg pt-ui-md pb-ui-xs">
+        <Segmented value={filter} onChange={setFilter}
+          options={[{ value: 'all', label: t('全部') }, { value: 'unread', label: t('未读'), count: total || undefined }]} />
       </View>
 
       {/* 硬纪律 9：失败必须是**可见状态**，不是缺失状态 —— 不能让「拉取失败」
           和「一条通知都没有」长得一样 */}
       {firstPageError ? (
-        <View className="px-4 pt-3">
+        <View className="px-ui-lg pt-ui-md">
           <Alert variant="destructive" icon={TriangleAlertIcon}>
             <AlertTitle>{t('通知拉取失败')}</AlertTitle>
             <AlertDescription>{firstPageError}</AlertDescription>
-            <Button variant="secondary" size="sm" onPress={() => void list.refetch()} className="mt-2 self-start">
-              <Text>{t('重试')}</Text>
+            <Button variant="secondary" size="sm" onPress={() => void list.refetch()} className="mt-ui-sm self-start">
+              {t('重试')}
             </Button>
           </Alert>
         </View>
       ) : items === null ? (
-        <View className="gap-3 px-4 pt-3">
+        <View className="gap-ui-md px-ui-lg pt-ui-md">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-24 rounded-xl" />
+            <Skeleton key={i} lines={3} className="min-h-ui-row rounded-ui-card" />
           ))}
         </View>
       ) : (
         <FlatList
           data={items}
           keyExtractor={(n) => String(n.id)}
-          contentContainerClassName="px-4 pb-10 pt-3"
+          contentContainerClassName="px-ui-lg pb-10 pt-ui-md"
           // 🔴 行的圆角取决于「是不是末行」，翻页后旧的末行要重画（同 users/index.tsx）
           extraData={items.length}
           refreshControl={
@@ -247,34 +239,34 @@ export default function NotificationsScreen() {
             if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage()
           }}
           ListEmptyComponent={
-            <Group className="mx-0 items-center gap-2 py-10">
+            <Group className="mx-0 items-center gap-ui-sm py-10">
               <Icon as={BellIcon} className="text-muted-foreground size-8" />
               <Text variant="small" className="text-muted-foreground">
                 {t(filter === 'unread' ? '没有未读通知' : '还没有通知')}
               </Text>
-              <Text className="text-muted-foreground text-center text-xs">
+              <Text className="text-muted-foreground text-center text-ui-caption">
                 {t(filter === 'unread' ? '所有通知都读过了' : '有新消息时会出现在这里')}
               </Text>
             </Group>
           }
           ListFooterComponent={
-            <View className="gap-3 pt-4">
+            <View className="gap-ui-md pt-ui-lg">
               {nextPageError ? (
-                <View className="items-center gap-2">
-                  <Text className="text-destructive text-xs">{t('加载更多失败')}</Text>
+                <View className="items-center gap-ui-sm">
+                  <Text className="text-action-red text-ui-caption">{t('加载更多失败')}</Text>
                   <Button variant="secondary" size="sm" onPress={() => void list.fetchNextPage()}>
-                    <Text>{t('重试')}</Text>
+                    {t('重试')}
                   </Button>
                 </View>
               ) : list.isFetchingNextPage ? (
                 <ActivityIndicator size="small" />
               ) : !list.hasNextPage && (list.data?.pages.length ?? 0) > 1 ? (
                 // 只有真的翻过页才说「没有更多了」—— 一页就装完的时候这句是噪音
-                <Text className="text-muted-foreground/70 text-center text-xs">{t('没有更多了')}</Text>
+                <Text className="text-muted-foreground text-center text-ui-caption">{t('没有更多了')}</Text>
               ) : null}
               {/* 长按没有视觉入口，不说就只有作者知道。只在这一屏真有能删的行时说 */}
               {items.some((n) => n.deletable) ? (
-                <Text className="text-muted-foreground text-center text-xs">{t('长按发给你个人的通知可以删除')}</Text>
+                <Text className="text-muted-foreground text-center text-ui-caption">{t('长按发给你个人的通知可以删除')}</Text>
               ) : null}
             </View>
           }
@@ -327,32 +319,32 @@ function NotifRow({
     <ListItem
       index={index}
       count={count}
-      inset={20}
+
       onPress={onPress}
       onLongPress={onLongPress}
       testID={opensNotice ? 'notification-row-notice' : 'notification-row'}
-      className="gap-2 px-5 py-3.5"
+      className="gap-ui-sm px-ui-lg py-ui-md"
     >
-      <View className="flex-1 gap-1.5">
-        <View className="flex-row items-center gap-2">
+      <View className="flex-1 gap-ui-sm">
+        <View className="flex-row items-center gap-ui-sm">
           {/* 未读只用一枚主色圆点 —— 不要把分类标签染成主色，
               那是「状态」和「分类」两回事混在一起 */}
-          {unread ? <View className="bg-primary h-1.5 w-1.5 rounded-full" /> : null}
-          <Text className="text-muted-foreground text-[11px]">
+          {unread ? <View className="bg-primary size-ui-sm rounded-ui-round" /> : null}
+          <Text className="text-muted-foreground text-ui-caption">
             {t(NOTIFICATION_CATEGORY[n.category] ?? '通知')}
           </Text>
           {/* 📎：来源对象（公告）**现在**的附件数，后端查询时现算的 —— 发布之后再挂的也算 */}
           <AttachmentCount count={n.attachment_count} />
           {/* 必须确认的（#190）：「全部已读」标不掉它，标出来 —— 不然按钮灰了、红点还在，看不出为什么 */}
           {unread && n.requires_ack ? (
-            <Text className="text-primary text-[11px]" testID="notification-needs-ack">
+            <Text className="text-primary-text text-ui-caption" testID="notification-needs-ack">
               {t('需确认')}
             </Text>
           ) : null}
           <View className="flex-1" />
-          <Text className="text-muted-foreground text-[12px]">{relativeTime(n.created_time)}</Text>
+          <Text className="text-muted-foreground text-ui-caption">{relativeTime(n.created_time)}</Text>
         </View>
-        <Text className={`text-[15px] ${unread ? 'font-semibold' : ''}`}>{n.title}</Text>
+        <Text className={`text-ui-body ${unread ? 'font-semibold' : ''}`}>{n.title}</Text>
         <Text variant="small" className="text-muted-foreground leading-5" numberOfLines={2}>
           {n.content}
         </Text>

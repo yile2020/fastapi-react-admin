@@ -1,11 +1,11 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { isPhoneNumber, SMS_RESEND_SECONDS } from '@admin/api'
 
-import { DangerRow, Group, GroupHeader, Row } from '@/components/ui/grouped'
-import { Badge } from '@/components/ui/badge'
+import { ListRow, Group, GroupHeader, Row } from '@/components/ui/grouped'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { ConfirmSheet } from '@/components/ui/sheet'
 import { Input } from '@/components/ui/input'
@@ -154,21 +154,19 @@ export default function PhoneScreen() {
         <Group>
           {/* ⚠️ 号码不许收缩、整行允许折行：英文的「Entered by an administrator, not verified」
               很长，原来号码是 `flex-1`，被它挤成「1390013900 / 0」两行（实测，en-US） */}
-          <Row first className="flex-wrap gap-y-2">
-            <Text className="mr-auto shrink-0 font-mono text-[15px]" testID="phone-current">
+          <Row first className="flex-wrap gap-y-ui-sm">
+            <Text className="mr-auto shrink-0 font-mono text-ui-body" testID="phone-current">
               {user.phone || t('未绑定')}
             </Text>
             {user.phone ? (
-              <Badge variant={verified ? 'secondary' : 'outline'} testID="phone-verified">
-                <Text className={verified ? undefined : 'text-amber-700 dark:text-amber-300'}>
-                  {verified ? t('已验证') : t('管理员录入，未验证')}
-                </Text>
-              </Badge>
+              <Tag tone={verified ? 'neutral' : 'warning'} testID="phone-verified">
+                {verified ? t('已验证') : t('管理员录入，未验证')}
+              </Tag>
             ) : null}
           </Row>
         </Group>
         {user.phone && !verified ? (
-          <Text className="text-muted-foreground px-5 pt-2 text-xs leading-5">
+          <Text className="text-muted-foreground px-ui-lg pt-ui-sm text-ui-caption leading-5">
             {t('未验证的号不能用来登录，用验证码重新绑一次即可（填同一个号也行）。')}
           </Text>
         ) : null}
@@ -176,10 +174,10 @@ export default function PhoneScreen() {
         <GroupHeader>{user.phone ? t('换绑手机号') : t('绑定手机号')}</GroupHeader>
         <Group>
           <Row first>
-            <Text className="min-w-[76px] shrink-0 text-[15px]">{t('新手机号')}</Text>
+            <Text className="min-w-[76px] shrink-0 text-ui-body">{t('新手机号')}</Text>
             <Input
               value={phone}
-              onChangeText={(v) => {
+              onChange={(v) => {
                 setPhone(v)
                 setSendError(null)
                 setSaveError(null)
@@ -190,17 +188,17 @@ export default function PhoneScreen() {
               maxLength={11}
               placeholder="13800000000"
               testID="phone-input"
-              className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+              inline
             />
           </Row>
           {fieldErrors.phone ? (
-            <Text className="text-destructive px-5 pb-2 text-xs leading-4">{fieldErrors.phone}</Text>
+            <Text className="text-action-red px-ui-lg pb-ui-sm text-ui-caption leading-4">{fieldErrors.phone}</Text>
           ) : null}
           <Row>
-            <Text className="min-w-[76px] shrink-0 text-[15px]">{t('短信验证码')}</Text>
+            <Text className="min-w-[76px] shrink-0 text-ui-body">{t('短信验证码')}</Text>
             <Input
               value={code}
-              onChangeText={(v) => {
+              onChange={(v) => {
                 setCode(v)
                 setSaveError(null)
               }}
@@ -212,62 +210,57 @@ export default function PhoneScreen() {
               placeholder="123456"
               onSubmitEditing={() => void save()}
               testID="phone-code"
-              className="h-auto flex-1 border-0 bg-transparent px-0 shadow-none"
+              inline
             />
-            <Button
+            <Button busy={sending}
               variant="secondary"
               size="sm"
               disabled={!canSend}
               onPress={() => void sendCode()}
               testID="phone-send"
               // 定宽：「发送验证码」和「58 秒」来回切时输入框不跟着伸缩
-              className="min-w-[96px]"
+              className="w-2/5"
             >
-              {sending ? (
-                <ActivityIndicator size="small" />
-              ) : (
-                <Text>{cooling ? t('{{n}} 秒', { n: left }) : t('发送验证码')}</Text>
-              )}
+              {cooling ? t('{{n}} 秒', { n: left }) : t('发送验证码')}
             </Button>
           </Row>
           {fieldErrors.captcha ? (
-            <Text className="text-destructive px-5 pb-2 text-xs leading-4">{fieldErrors.captcha}</Text>
+            <Text className="text-action-red px-ui-lg pb-ui-sm text-ui-caption leading-4">{fieldErrors.captcha}</Text>
           ) : null}
         </Group>
 
         {/* 脚注同一格：号码格式不对 > 发码失败 > 已发送（只对发过的那个号）*/}
         {malformed ? (
-          <Text className="text-destructive px-5 pt-2 text-xs leading-5" testID="phone-malformed">
+          <Text className="text-action-red px-ui-lg pt-ui-sm text-ui-caption leading-5" testID="phone-malformed">
             {t('手机号格式不正确')}
           </Text>
         ) : sendError ? (
-          <Text className="text-destructive px-5 pt-2 text-xs leading-5" testID="phone-send-error">
+          <Text className="text-action-red px-ui-lg pt-ui-sm text-ui-caption leading-5" testID="phone-send-error">
             {sendError}
           </Text>
         ) : forThisPhone ? (
-          <Text className="text-muted-foreground px-5 pt-2 text-xs leading-5" testID="phone-sent">
+          <Text className="text-muted-foreground px-ui-lg pt-ui-sm text-ui-caption leading-5" testID="phone-sent">
             {t('验证码已发往该手机号，5 分钟内有效')}
           </Text>
         ) : null}
 
         {saveError ? (
-          <Text className="text-destructive px-5 pt-2 text-sm" testID="phone-error">
+          <Text className="text-action-red px-ui-lg pt-ui-sm text-ui-secondary" testID="phone-error">
             {saveError}
           </Text>
         ) : null}
 
-        <View className="px-4 pt-4">
-          <Button disabled={!canSave} onPress={() => void save()} testID="phone-submit" className="h-[50px] rounded-xl">
-            {saving ? <ActivityIndicator size="small" color="#fff" /> : null}
-            <Text className="text-base font-semibold">{saving ? t('提交中') : t('绑定手机号')}</Text>
+        <View className="px-ui-lg pt-ui-lg">
+          <Button busy={saving} disabled={!canSave} onPress={() => void save()} testID="phone-submit">
+            {t('绑定手机号')}
           </Button>
         </View>
 
         {user.phone ? (
-          <View className="pt-6">
+          <View className="pt-ui-xl">
             <Group>
-              <DangerRow
-                label={unbinding ? t('提交中') : t('解绑当前手机号')}
+              <ListRow danger disabled={unbinding}
+                title={unbinding ? t('提交中') : t('解绑当前手机号')}
                 onPress={() => {
                   if (!unbinding) setConfirmingUnbind(true)
                 }}

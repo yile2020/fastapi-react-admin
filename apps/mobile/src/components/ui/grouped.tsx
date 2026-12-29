@@ -239,24 +239,6 @@ export function HeaderAction({
   )
 }
 
-/**
- * iOS 的「破坏性动作」行：**居中的红字，没有图标**。
- *
- * 🔴 加过一版带图标的，图标和文字两块红还不同调，一眼就怪。
- * iOS 上退出登录/删除账号从来只有一行居中红字。
- */
-export function DangerRow({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      testID={testID}
-      className="active:bg-muted min-h-ui-row items-center justify-center px-ui-lg"
-    >
-      <Text className="text-action-red text-ui-body">{label}</Text>
-    </Pressable>
-  )
-}
-
 type RowProps = {
   title: string
   description?: string

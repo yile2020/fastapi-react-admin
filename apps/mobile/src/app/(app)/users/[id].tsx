@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { Trash2Icon, TriangleAlertIcon, UserRoundXIcon } from 'lucide-react-native'
+import { TriangleAlertIcon, UserRoundXIcon } from 'lucide-react-native'
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { ScrollView, View } from 'react-native'
@@ -8,7 +8,7 @@ import { ApiError } from '@admin/api'
 import { formatDateTime } from '@admin/i18n'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { ConfirmSheet } from '@/components/ui/sheet'
 import { Group, GroupHeader, Row } from '@/components/ui/grouped'
@@ -87,9 +87,9 @@ export default function UserDetailScreen() {
 
   if (q.isPending) {
     return (
-      <View className="bg-background flex-1 gap-3 p-4">
-        <Skeleton className="h-24 rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
+      <View className="bg-background flex-1 gap-ui-md p-ui-lg">
+        <Skeleton lines={3} className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={5} className="min-h-ui-row rounded-ui-card" />
       </View>
     )
   }
@@ -100,20 +100,18 @@ export default function UserDetailScreen() {
 
   return (
     <ScrollView className="bg-background flex-1" contentContainerClassName="pb-10">
-      <View className="flex-row items-center gap-3.5 px-5 pt-4 pb-1">
+      <View className="flex-row items-center gap-ui-md px-ui-lg pt-ui-lg pb-ui-xs">
         <Avatar name={name} src={user.avatar} size={56} />
-        <View className="flex-1 gap-1">
-          <View className="flex-row items-center gap-2">
-            <Text className="shrink text-lg font-semibold" numberOfLines={1} testID="user-detail-name">
+        <View className="flex-1 gap-ui-xs">
+          <View className="flex-row items-center gap-ui-sm">
+            <Text className="shrink text-ui-button font-semibold" numberOfLines={1} testID="user-detail-name">
               {name}
             </Text>
             {user.status === 0 ? (
-              <Badge variant="secondary">
-                <Text>{t('停用')}</Text>
-              </Badge>
+              <Tag tone="neutral">{t('停用')}</Tag>
             ) : null}
           </View>
-          <Text className="text-muted-foreground font-mono text-xs">@{user.username}</Text>
+          <Text className="text-muted-foreground font-mono text-ui-caption">@{user.username}</Text>
         </View>
       </View>
 
@@ -142,20 +140,18 @@ export default function UserDetailScreen() {
         进得来这一屏就说明权限码是问到过的。
       */}
       {canDelete ? (
-        <View className="px-4 pt-5">
+        <View className="px-ui-lg pt-ui-lg">
           <Button
             variant="reject"
             onPress={() => setConfirming(true)}
             testID="user-delete"
-            className="h-[50px] rounded-xl"
           >
-            <Icon as={Trash2Icon} className="size-[18px] text-white" />
-            <Text className="text-[15px] font-semibold">{t('删除用户')}</Text>
+            {t('删除用户')}
           </Button>
         </View>
       ) : null}
       {isSelf ? (
-        <Text className="text-muted-foreground px-5 pt-4 text-xs leading-5">
+        <Text className="text-muted-foreground px-ui-lg pt-ui-lg text-ui-caption leading-5">
           {t('这是你自己的账号，不能在这里删除。')}
         </Text>
       ) : null}
@@ -189,12 +185,12 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
 
   if (gone || forbidden) {
     return (
-      <View className="bg-background flex-1 items-center justify-center gap-2 px-10">
+      <View className="bg-background flex-1 items-center justify-center gap-ui-sm px-10">
         <Icon as={UserRoundXIcon} className="text-muted-foreground size-9" />
         <Text variant="small" className="text-muted-foreground">
           {t(gone ? '这个用户不存在' : '你没有查看这个用户的权限')}
         </Text>
-        <Text className="text-muted-foreground/70 text-center text-xs leading-5">
+        <Text className="text-muted-foreground text-center text-ui-caption leading-5">
           {t(gone ? '可能已经被删除了。' : '需要「用户查询」权限，找管理员分配。')}
         </Text>
       </View>
@@ -202,12 +198,12 @@ function DetailError({ error, onRetry }: { error: unknown; onRetry: () => void }
   }
 
   return (
-    <View className="bg-background flex-1 p-4">
+    <View className="bg-background flex-1 p-ui-lg">
       <Alert variant="destructive" icon={TriangleAlertIcon}>
         <AlertTitle>{t('用户拉取失败')}</AlertTitle>
         <AlertDescription>{error instanceof Error ? error.message : String(error)}</AlertDescription>
-        <Button variant="secondary" size="sm" onPress={onRetry} className="mt-2 self-start">
-          <Text>{t('重试')}</Text>
+        <Button variant="secondary" size="sm" onPress={onRetry} className="mt-ui-sm self-start">
+          {t('重试')}
         </Button>
       </Alert>
     </View>
@@ -232,10 +228,10 @@ function Field({
 }) {
   return (
     <Row first={first} className="items-start">
-      <Text className="shrink-0 text-[15px]">{label}</Text>
+      <Text className="shrink-0 text-ui-body">{label}</Text>
       <View className="flex-1 items-end">
         <Text
-          className={`text-muted-foreground text-right ${mono ? 'font-mono text-xs' : 'text-[14px]'}`}
+          className={`text-muted-foreground text-right ${mono ? 'font-mono text-ui-caption' : 'text-ui-body'}`}
           numberOfLines={2}
         >
           {value?.trim() ? value : '—'}

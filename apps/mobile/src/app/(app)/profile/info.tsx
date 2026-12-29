@@ -74,15 +74,15 @@ function Field({
 }) {
   return (
     <Row first={first} className="items-start">
-      <Text className="shrink-0 text-[15px]">{label}</Text>
+      <Text className="shrink-0 text-ui-body">{label}</Text>
       <View className="flex-1 items-end">
         <Text
-          className={`text-muted-foreground text-right ${mono ? 'font-mono text-xs' : 'text-[14px]'}`}
+          className={`text-muted-foreground text-right ${mono ? 'font-mono text-ui-caption' : 'text-ui-body'}`}
           numberOfLines={2}
         >
           {value?.trim() ? value : '—'}
         </Text>
-        {note ? <Text className="text-muted-foreground/70 mt-0.5 text-right text-[11px]">{note}</Text> : null}
+        {note ? <Text className="text-muted-foreground mt-ui-xs text-right text-ui-caption">{note}</Text> : null}
       </View>
     </Row>
   )

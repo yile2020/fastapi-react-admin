@@ -3,7 +3,7 @@ import { useCSSVariable } from 'uniwind'
 import { cn } from '@/lib/utils'
 import { mobileTokens } from '@/styles/mobile-tokens'
 
-export type InputProps = Omit<React.ComponentProps<typeof TextInput>, 'onChange'> & {
+export type InputProps = Omit<React.ComponentProps<typeof TextInput>, 'onChange' | 'onChangeText'> & {
   onChange?: (value: string) => void
   disabled?: boolean
   invalid?: boolean
@@ -13,7 +13,6 @@ export type InputProps = Omit<React.ComponentProps<typeof TextInput>, 'onChange'
 export function Input({
   className,
   onChange,
-  onChangeText,
   disabled,
   editable,
   invalid,
@@ -26,7 +25,7 @@ export function Input({
     <TextInput
       {...props}
       editable={!locked}
-      onChangeText={onChange ?? onChangeText}
+      onChangeText={onChange}
       placeholderTextColor={typeof muted === 'string' ? muted : undefined}
       className={cn(
         'text-ui-body text-foreground min-h-ui-input min-w-0 py-ui-sm',

@@ -147,9 +147,9 @@ function Loader({ id, me }: { id: string; me: string | null }) {
   if (!d) {
     return (
       <View className="bg-background flex-1 gap-ui-md p-ui-lg">
-        <Skeleton className="h-28 rounded-ui-card" />
-        <Skeleton className="h-48 rounded-ui-card" />
-        <Skeleton className="h-40 rounded-ui-card" />
+        <Skeleton lines={3} className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={6} className="min-h-ui-row rounded-ui-card" />
+        <Skeleton lines={5} className="min-h-ui-row rounded-ui-card" />
       </View>
     )
   }
@@ -363,7 +363,7 @@ function Detail({
         ) : null}
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
-        {!verified ? <Skeleton className="h-28 rounded-ui-card" /> : editableHere && editable.size > 0 ? (
+        {!verified ? <Skeleton lines={3} className="min-h-ui-row rounded-ui-card" /> : editableHere && editable.size > 0 ? (
           <View onLayout={e => { formTop.current = e.nativeEvent.layout.y }}>
           <WorkflowForm {...uploads}
             schema={d.form_schema}

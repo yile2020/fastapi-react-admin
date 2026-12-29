@@ -1,3 +1,4 @@
+import { mobileTokens } from '@/styles/mobile-tokens'
 import { Portal } from '@rn-primitives/portal'
 import { StatusBar } from 'expo-status-bar'
 import {
@@ -171,8 +172,8 @@ function ImagePreview({
   return (
     <Portal name={portalName}>
       <View
-        className="absolute inset-0 z-40 bg-black"
-        style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
+        className="absolute inset-0 z-40"
+        style={{ backgroundColor: mobileTokens.dark.background, paddingTop: insets.top, paddingBottom: insets.bottom }}
         testID="attachment-image-preview"
       >
         {/* 黑底上状态栏要用浅色字，否则浅色主题下时间和电量隐形 */}
@@ -182,7 +183,7 @@ function ImagePreview({
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={t('关闭')}
-            className="size-11 items-center justify-center rounded-ui-round active:bg-white/15"
+            className="size-ui-touch items-center justify-center rounded-ui-round active:bg-primary-foreground/15"
           >
             <Icon as={XIcon} className="size-6 text-primary-foreground" />
           </Pressable>
@@ -193,7 +194,7 @@ function ImagePreview({
             onPress={onShare}
             accessibilityRole="button"
             accessibilityLabel={t('用其他应用打开')}
-            className="size-11 items-center justify-center rounded-ui-round active:bg-white/15"
+            className="size-ui-touch items-center justify-center rounded-ui-round active:bg-primary-foreground/15"
           >
             <Icon as={ShareIcon} className="size-5 text-primary-foreground" />
           </Pressable>

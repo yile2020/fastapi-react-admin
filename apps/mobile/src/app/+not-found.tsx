@@ -19,15 +19,15 @@ export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: t('页面不存在') }} />
-      <View className="bg-background flex-1 items-center justify-center gap-3 px-10">
+      <View className="bg-background flex-1 items-center justify-center gap-ui-md px-10">
         <Icon as={CompassIcon} className="text-muted-foreground size-9" />
         <Text className="text-center font-medium">{t('这个页面不存在')}</Text>
         <Text variant="small" className="text-muted-foreground text-center leading-5">
           {t('链接可能已经失效，或者这一版还没有这个页面。')}
         </Text>
         <Link href="/" asChild>
-          <Button variant="secondary" size="sm" className="mt-1">
-            <Text>{t('回到首页')}</Text>
+          <Button variant="secondary" size="sm" className="mt-ui-xs">
+            {t('回到首页')}
           </Button>
         </Link>
       </View>
