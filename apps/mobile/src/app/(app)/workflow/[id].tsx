@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { FormFields, Overlay, StatusBadge, Track, UserPicker } from '@/components/workflow'
-import { WorkflowForm } from '@/components/workflow-form'
+import { WorkflowForm, useUploads } from '@/components/workflow-form'
 import { RecordField } from '@/components/workflow-form-record'
 import { useSession } from '@/lib/session'
 import {
@@ -188,6 +188,7 @@ function Detail({
     [d.field_perms],
   )
   // 审批人 / 被退回的发起人改的字段：只存改了的那几个，同意时一起提交
+  const uploads = useUploads()
   const [patch, setPatch] = React.useState<FormData>({})
   const merged = React.useMemo(() => ({ ...d.form_data, ...patch }), [d.form_data, patch])
   // 服务端现在的值。走 ref：附件传完的回调是开始上传那一刻的闭包
@@ -247,7 +248,7 @@ function Detail({
 
         <GroupHeader>{t('申请内容')}</GroupHeader>
         {!verified ? <Skeleton className="h-28 rounded-2xl" /> : !custom && editable.size > 0 ? (
-          <WorkflowForm
+          <WorkflowForm {...uploads}
             schema={d.form_schema}
             value={merged}
             perms={d.field_perms}
@@ -317,7 +318,7 @@ function Detail({
             <Button
               key={c.action}
               variant={c.action === 'approve' ? 'default' : 'outline'}
-              disabled={!c.enabled}
+              disabled={!c.enabled || (c.action === 'approve' && uploads.uploading > 0)}
               className="h-12 flex-1 rounded-xl"
               onPress={() => setSheet(c.action)}
               testID={`wf-action-${c.action}`}
@@ -354,6 +355,7 @@ function Detail({
         <ActionSheet
           key={sheet}
           action={sheet}
+          uploading={uploads.uploading > 0}
           detail={d}
           patch={patch}
           picks={picks}
@@ -474,6 +476,7 @@ function MoreSheet({
 
 /** 一个动作的面板：按 `NEED` 收意见 / 选人 / 选退回节点 / 选加签位置，然后提交 */
 function ActionSheet({
+  uploading,
   action,
   detail: d,
   patch,
@@ -484,6 +487,7 @@ function ActionSheet({
   onDone,
 }: {
   action: Action
+  uploading: boolean
   detail: InstanceDetail
   patch: FormData
   picks: Record<string, string[]>
@@ -508,6 +512,7 @@ function ActionSheet({
   const [error, setError] = React.useState<string | null>(null)
 
   const ok =
+    !(uploading && (action === 'approve' || (action === 'add_sign' && signMode === 'after'))) &&
     (need.opinion !== 'required' || opinion.trim().length > 0) &&
     (!need.users || users.length > 0) &&
     (!need.node || !!node) &&
