@@ -13,6 +13,7 @@ body {
   --space-md: 12PX;
   --space-lg: 16PX;
   --space-xl: 24PX;
+  --space-more: 44PX;
   --radius-card: 16PX;
   --radius-sheet: 16PX;
   --radius-button: 12PX;
@@ -44,6 +45,19 @@ body {
   --warn: #974509;
   --brand-tint: #e9e3ff;
   --brand-mark: #4630db;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --category-orange: #ea580c;
+  --category-orange-bg: rgba(249, 115, 22, 0.15);
+  --category-sky: #0284c7;
+  --category-sky-bg: rgba(14, 165, 233, 0.15);
+  --category-violet: #7c3aed;
+  --category-violet-bg: rgba(139, 92, 246, 0.15);
+  --category-slate: #64748b;
+  --category-slate-bg: rgba(100, 116, 139, 0.15);
+  --category-emerald: #059669;
+  --category-emerald-bg: rgba(16, 185, 129, 0.15);
+  --category-rose: #e11d48;
+  --category-rose-bg: rgba(244, 63, 94, 0.15);
 }
 @media (prefers-color-scheme: dark) {
   page,
@@ -67,6 +81,19 @@ body {
     --warn: #fbbf24;
     --brand-tint: #000000;
     --brand-mark: #ffffff;
+    --scrim: rgba(0, 0, 0, 0.5);
+    --category-orange: #ea580c;
+    --category-orange-bg: rgba(249, 115, 22, 0.15);
+    --category-sky: #0284c7;
+    --category-sky-bg: rgba(14, 165, 233, 0.15);
+    --category-violet: #7c3aed;
+    --category-violet-bg: rgba(139, 92, 246, 0.15);
+    --category-slate: #64748b;
+    --category-slate-bg: rgba(100, 116, 139, 0.15);
+    --category-emerald: #059669;
+    --category-emerald-bg: rgba(16, 185, 129, 0.15);
+    --category-rose: #e11d48;
+    --category-rose-bg: rgba(244, 63, 94, 0.15);
     color-scheme: dark;
   }
 }
@@ -90,6 +117,19 @@ body {
   --warn: #974509;
   --brand-tint: #e9e3ff;
   --brand-mark: #4630db;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --category-orange: #ea580c;
+  --category-orange-bg: rgba(249, 115, 22, 0.15);
+  --category-sky: #0284c7;
+  --category-sky-bg: rgba(14, 165, 233, 0.15);
+  --category-violet: #7c3aed;
+  --category-violet-bg: rgba(139, 92, 246, 0.15);
+  --category-slate: #64748b;
+  --category-slate-bg: rgba(100, 116, 139, 0.15);
+  --category-emerald: #059669;
+  --category-emerald-bg: rgba(16, 185, 129, 0.15);
+  --category-rose: #e11d48;
+  --category-rose-bg: rgba(244, 63, 94, 0.15);
   color-scheme: light;
 }
 .mobile-dark {
@@ -112,5 +152,18 @@ body {
   --warn: #fbbf24;
   --brand-tint: #000000;
   --brand-mark: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --category-orange: #ea580c;
+  --category-orange-bg: rgba(249, 115, 22, 0.15);
+  --category-sky: #0284c7;
+  --category-sky-bg: rgba(14, 165, 233, 0.15);
+  --category-violet: #7c3aed;
+  --category-violet-bg: rgba(139, 92, 246, 0.15);
+  --category-slate: #64748b;
+  --category-slate-bg: rgba(100, 116, 139, 0.15);
+  --category-emerald: #059669;
+  --category-emerald-bg: rgba(16, 185, 129, 0.15);
+  --category-rose: #e11d48;
+  --category-rose-bg: rgba(244, 63, 94, 0.15);
   color-scheme: dark;
 }

@@ -14,7 +14,8 @@ export const mobileTokens = {
     "sm": 8,
     "md": 12,
     "lg": 16,
-    "xl": 24
+    "xl": 24,
+    "more": 44
   },
   "radius": {
     "card": 16,
@@ -51,7 +52,20 @@ export const mobileTokens = {
     "ok": "#046447",
     "warn": "#974509",
     "brandTint": "#e9e3ff",
-    "brandMark": "#4630db"
+    "brandMark": "#4630db",
+    "scrim": "rgba(0, 0, 0, 0.5)",
+    "categoryOrange": "#ea580c",
+    "categoryOrangeBg": "rgba(249, 115, 22, 0.15)",
+    "categorySky": "#0284c7",
+    "categorySkyBg": "rgba(14, 165, 233, 0.15)",
+    "categoryViolet": "#7c3aed",
+    "categoryVioletBg": "rgba(139, 92, 246, 0.15)",
+    "categorySlate": "#64748b",
+    "categorySlateBg": "rgba(100, 116, 139, 0.15)",
+    "categoryEmerald": "#059669",
+    "categoryEmeraldBg": "rgba(16, 185, 129, 0.15)",
+    "categoryRose": "#e11d48",
+    "categoryRoseBg": "rgba(244, 63, 94, 0.15)"
   },
   "dark": {
     "background": "#000000",
@@ -72,6 +86,19 @@ export const mobileTokens = {
     "ok": "#34d399",
     "warn": "#fbbf24",
     "brandTint": "#000000",
-    "brandMark": "#ffffff"
+    "brandMark": "#ffffff",
+    "scrim": "rgba(0, 0, 0, 0.5)",
+    "categoryOrange": "#ea580c",
+    "categoryOrangeBg": "rgba(249, 115, 22, 0.15)",
+    "categorySky": "#0284c7",
+    "categorySkyBg": "rgba(14, 165, 233, 0.15)",
+    "categoryViolet": "#7c3aed",
+    "categoryVioletBg": "rgba(139, 92, 246, 0.15)",
+    "categorySlate": "#64748b",
+    "categorySlateBg": "rgba(100, 116, 139, 0.15)",
+    "categoryEmerald": "#059669",
+    "categoryEmeraldBg": "rgba(16, 185, 129, 0.15)",
+    "categoryRose": "#e11d48",
+    "categoryRoseBg": "rgba(244, 63, 94, 0.15)"
   }
 } as const
