@@ -498,7 +498,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
 const finish = { id: 'finish', name: '办结', style: 'primary', target: 'next', validate: true, opinion: 'optional', businessStatus: '待验收' }
 const cancel = { id: 'stop', name: '取消办理', style: 'danger', target: 'cancel', validate: false, opinion: 'required' }
 
-async function customCase({ buttons = [cancel, finish], message = false } = {}) {
+async function customCase({ buttons = [cancel, finish], message = false, sum = false } = {}) {
   const api = createFakeApi()
   api.workflow.buttons = buttons
   const state = { attempts: [], fail: 0, readFailure: 0 }
@@ -522,6 +522,14 @@ async function customCase({ buttons = [cancel, finish], message = false } = {}) 
       { id: 'proof', type: 'attachment', label: '凭证' },
       { id: 'extra', type: 'text', label: '附加', visibleWhen: { var: 'note', op: 'eq', value: 'show' } },
     )
+    if (sum) {
+      d.form_schema.fields.push(
+        { id: 'rows', type: 'table', label: '明细', columns: [{ id: 'amt', type: 'amount', label: '金额' }] },
+        { id: 'total', type: 'amount', label: '合计', calc: { kind: 'sum', field: 'rows', column: 'amt' } },
+      )
+      Object.assign(d.field_perms, { rows: 'editable', total: 'readonly' })
+      d.form_data.rows = [{ amt: '123.45' }, { amt: '6.78' }]
+    }
     Object.assign(d.field_perms, { proof: 'editable', extra: 'editable' })
     return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
   }
@@ -762,4 +770,9 @@ test('普通审批：400 后修改字段再开面板保留意见，换任务清�
   await mp.tap('wf-submit')
   await mp.at('workflow')
   assert.equal(api.acts[0].opinion, undefined)
+})
+
+test('业务办理：编译产物能渲染明细金额合计', async () => {
+  const { mp } = await customCase({ sum: true })
+  await mp.see('130.23')
 })

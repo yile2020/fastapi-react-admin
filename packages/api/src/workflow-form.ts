@@ -212,7 +212,9 @@ function fromScaled(n: bigint, precision: number): string {
   // 四舍六入五成双（和 Python Decimal.quantize 的默认 ROUND_HALF_EVEN 一致）
   // 未发布草稿也可预览，非法精度由定义校验提示，不能让整页崩溃
   if (!Number.isInteger(precision) || precision < 0 || precision > SCALE) precision = 2
-  const div = 10n ** BigInt(SCALE - precision)
+  // Taro 会把 BigInt 幂运算转成只接受 number 的 Math.pow，明细有值时整页无法渲染。
+  let div = 1n
+  for (let i = precision; i < SCALE; i++) div *= 10n
   const neg = n < 0n
   const abs = neg ? -n : n
   let q = abs / div
