@@ -8,6 +8,8 @@ import '@/app.css'
 import '@/components/icons.css'
 import '@/components/ui.css'
 import '@/components/grouped.css'
+import '@/components/workflow.css'
+import '@/components/toast.css'
 import './demo.css'
 
 initI18n([initReactI18next], new URLSearchParams(window.location.search).get('en') === 'true' ? 'en-US' : 'zh-CN')

@@ -4,15 +4,12 @@
 }
 .fill-side {
   display: flex;
-  flex: 1;
+  flex: 0.714;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  margin-right: 12PX;
+  margin-right: var(--space-md);
   min-width: 0;
-}
-.fill-bar .btn {
-  flex: 1.4;
 }
 .fill-urgent {
   min-height: 44PX;

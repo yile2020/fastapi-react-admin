@@ -55,25 +55,33 @@ ${appColors(dark)}
   }
 }
 `)
+// 对应 App 标签的 bg-ok/10、bg-warn/10、bg-action-red/10，WXSS 不依赖 color-mix。
+function miniColors(colors) {
+  const soft = Object.fromEntries(['ok', 'warn', 'actionRed'].map(key => {
+    const rgb = colors[key].slice(1).match(/../g).map(pair => parseInt(pair, 16))
+    return [key + 'Soft', 'rgba(' + rgb.join(', ') + ', 0.1)']
+  }))
+  return declarations({ ...colors, ...soft })
+}
 output('miniprogram/src/mobile-tokens.css', `/* ${header} */
 page,
 body {
 ${dimensions}
-${declarations(light)}
+${miniColors(light)}
 }
 @media (prefers-color-scheme: dark) {
   page,
   body {
-${declarations(dark).replace(/^/gm, '  ')}
+${miniColors(dark).replace(/^/gm, '  ')}
     color-scheme: dark;
   }
 }
 .mobile-light {
-${declarations(light)}
+${miniColors(light)}
   color-scheme: light;
 }
 .mobile-dark {
-${declarations(dark)}
+${miniColors(dark)}
   color-scheme: dark;
 }
 `)

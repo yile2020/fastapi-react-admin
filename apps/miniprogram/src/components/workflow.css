@@ -194,7 +194,6 @@
   margin: 24px -32px 0;
 }
 .picker-search .search,
-.sheet .textarea,
 .sheet .choices {
   background: var(--background);
 }

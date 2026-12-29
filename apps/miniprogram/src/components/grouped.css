@@ -32,7 +32,8 @@
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 20px var(--card-x);
+  padding: var(--space-sm) var(--card-x);
+  line-height: 1.4;
   min-height: var(--height-row);
   font-size: var(--font-body);
 }
@@ -59,20 +60,22 @@
   word-break: break-word;
 }
 .row-icon {
-  margin-right: 24px;
+  margin-right: var(--space-md);
+  width: 19PX;
+  height: 19PX;
 }
 .row-main {
   flex: 1;
   min-width: 0;
 }
 .row-sub {
-  margin-top: 6px;
+  margin-top: var(--space-xs);
   color: var(--muted-foreground);
-  font-size: var(--font-caption);
+  font-size: var(--font-secondary);
 }
 .row-value {
   overflow: hidden;
-  margin-left: 24px;
+  margin-left: var(--space-md);
   max-width: 60%;
   color: var(--muted-foreground);
   font-size: var(--font-secondary);

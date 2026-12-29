@@ -176,7 +176,7 @@ function boot({ api, storage }) {
     classes: (id) => find(id)?.cl ?? '',
     /** 等到能点了再点：灰着的按钮点了没反应，测试会偶发地红 */
     async tap(id) {
-      await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|row-disabled/.test(find(id).cl ?? ''))
+      await until(`#${id} 可以点`, () => find(id) && !/btn-disabled|btn-busy|row-disabled/.test(find(id).cl ?? ''))
       fire(id, 'tap')
     },
     see: (what) => until(`「${what}」`, () => text().includes(what)),
@@ -683,7 +683,9 @@ test('业务办理：后台重验换任务，重挂期间不重复选，迟到�
   api.workflow.task = '10'
   mp.show()
   await until('任务重新加载', () => mp.has('input-note'))
-  assert.match(mp.classes('file-add-proof'), /row-disabled/)
+  assert.match(mp.classes('file-add-proof'), /btn-busy/)
+  mp.fire('file-add-proof', 'tap')
+  assert.equal(api.uploads.length, 1)
   state.upload.resolve()
   await mp.tap('wf-custom-finish')
   await until('旧值已清空', () => mp.has('error-note'))
