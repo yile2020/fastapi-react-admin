@@ -7,6 +7,28 @@ const tab = '[data-tab="/_auth/sandbox/components"]'
 
 test.use({ locale: "zh-CN" })
 
+test("沙箱分片缺失只提示当前页签，其他页签未保存的编辑仍在", async ({ authedPage: page }) => {
+  // Vite 开发服务器请求源码，CI 请求带哈希的构建产物。保留开关查询和其他分片。
+  await page.route(/\/(?:dev-sandbox\/index\.tsx|assets\/dev-sandbox-[\w-]+\.js)(?:\?|$)/,
+    (route) => route.fulfill({ status: 404 }))
+  await page.goto("/profile")
+  const nickname = page.locator('[data-tab="/_auth/profile"]').getByTestId("p-nickname")
+  await nickname.fill("尚未提交的昵称")
+  await page.getByTestId("command-trigger").click()
+  await page.getByTestId("command-palette-input").fill("组件沙箱")
+  await page.getByTestId("command-palette").getByRole("option", { name: /组件沙箱/ }).click()
+  const alert = page.locator(tab).getByRole("alert")
+  await expect(alert).toContainText("未保存的内容请先保存，再刷新。")
+  await expect(alert.getByRole("button", { name: "刷新" })).toBeVisible()
+  await page.getByTestId("tab-/_auth/profile").click()
+  await expect(nickname).toHaveValue("尚未提交的昵称")
+  // 刷新恢复页签时，隐藏沙箱的错误也不能顶掉当前页面。
+  await page.reload()
+  await expect(nickname).toBeVisible()
+  await page.getByTestId("tab-/_auth/sandbox/components").click()
+  await expect(alert).toBeVisible()
+})
+
 test("手机预览缺失可重试，调参和换端后代码、网址和画面一致", async ({ authedPage: page }) => {
   // E2E 只构建后台壳，拦截两份独立目录，分别模拟入口探测和子窗口。
   let ready = false

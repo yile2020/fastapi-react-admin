@@ -4,8 +4,12 @@ import { resolve } from 'node:path'
 
 // 由 pnpm run build 调用。复用当前 pnpm，避免 Windows 的 cmd 和环境变量赋值语法差异。
 const web = resolve(import.meta.dirname, '..')
+const cli = process.env.npm_execpath
+if (!cli) throw new Error('请用 pnpm run build 构建后台')
+const script = /\.[cm]?js$/i.test(cli)
 function pnpm(dir, args, env = {}) {
-  execFileSync(process.execPath, [process.env.npm_execpath, ...args], {
+  // 独立版 pnpm 的 npm_execpath 是可执行文件，不能交给 Node 解析。
+  execFileSync(script ? process.execPath : cli, script ? [cli, ...args] : args, {
     cwd: resolve(web, dir),
     stdio: 'inherit',
     env: { ...process.env, ...env },

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native'
 
 import { isPhoneNumber, SMS_RESEND_SECONDS } from '@admin/api'
 
@@ -262,7 +262,9 @@ export default function PhoneScreen() {
               <ListRow danger disabled={unbinding}
                 title={unbinding ? t('提交中') : t('解绑当前手机号')}
                 onPress={() => {
-                  if (!unbinding) setConfirmingUnbind(true)
+                  if (unbinding) return
+                  Keyboard.dismiss()
+                  setConfirmingUnbind(true)
                 }}
                 testID="phone-unbind"
               />

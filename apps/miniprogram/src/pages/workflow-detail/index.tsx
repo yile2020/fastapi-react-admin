@@ -71,7 +71,7 @@ function Loader() {
       onRetry={() => void q.refetch().then(r => { if (r.isSuccess) deny(null) })} />
   ) : null
   if (!d || denied || deniedDetail(q.error)) return failure ?? <Skeleton lines={3} />
-  return <Detail key={`${me?.id}:${id}`} d={d} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
+  return <Detail key={`${me?.id}:${id}`} d={d} visible={visible} verified={q.isEnabled && q.fetchStatus === 'idle' && q.isSuccess}
     retryOnly={q.isEnabled && q.fetchStatus === 'idle' && q.isError && uncertain(q.error)} failure={failure}
     context={{ me: me ? String(me.id) : null, refresh, deny }} />
 }
@@ -107,7 +107,7 @@ const DANGER: Action[] = ['reject', 'terminate', 'withdraw']
 /** 办完自己那一步就回列表；撤回、催办这些留在详情里看结果 */
 const LEAVE_AFTER: Action[] = ['approve', 'reject', 'transfer', 'send_back', 'add_sign']
 
-function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; verified: boolean; failure: ReactElement | null }) {
+function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOnly: boolean; context: ActionContext; d: InstanceDetail; visible: boolean; verified: boolean; failure: ReactElement | null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<Action | 'more' | null>(null)
   const me = useMe()
@@ -190,8 +190,16 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
   }
 
   // 只接收同一轮可编辑任务的回调。重验期间可以完成上传，换任务或丢失按钮则丢弃。
-  const latest = useRef({ d, generation, merged, showForm })
-  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm } })
+  const sheetOpen = !!(open || selection)
+  const latest = useRef({ d, generation, merged, showForm, sheetOpen, visible })
+  useLayoutEffect(() => { latest.current = { d, generation, merged, showForm, sheetOpen, visible } })
+  function leave() {
+    if (!latest.current.visible) return // 刷新期间已打开其他页面，不能把它退掉。
+    // 详情先于待办列表刷新时，用户可能已经关掉「操作不可用」面板。
+    // 此时不会再触发关闭的 effect，不能把返回动作留到下次开关面板。
+    if (latest.current.sheetOpen) leaveAfterClose.current = true
+    else goBack()
+  }
   function change(v: FormData, id: string) {
     const now = latest.current.d
     if (!alive.current || generation !== latest.current.generation || now.field_perms[id] !== 'editable') return
@@ -247,7 +255,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
     try {
       await act.mutateAsync(result.body)
       if (!alive.current) return
-      leaveAfterClose.current = true
+      leave()
       select(null)
       toast(t('操作成功'))
     } catch (error) {
@@ -400,7 +408,7 @@ function Detail({ d, verified, retryOnly, failure, context }: { retryOnly: boole
       )}
       {open === 'more' && <MoreSheet buttons={group.more} uploading={uploading > 0} choose={choose} verified={verified} caps={more} onClose={() => setOpen(null)} onPick={setOpen} />}
       {open && open !== 'more' && <ActionSheet act={act} verified={verified} alive={alive} report={report}
-          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={() => { leaveAfterClose.current = true }} />}
+          opinion={ordinary[open] ?? ''} setOpinion={v => setOrdinary(prev => ({ ...prev, [open]: v }))} key={open} action={open} d={d} resubmit={resubmit && open === 'approve'} uploading={uploading > 0} formBody={formBody} onClose={() => setOpen(null)} onLeave={leave} />}
     </>
   )
 }
