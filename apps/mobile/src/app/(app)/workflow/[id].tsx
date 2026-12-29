@@ -242,8 +242,9 @@ function Detail({
       if (router.canGoBack()) router.back()
       else setLeaving(null)
     }
-    void leave(leaving.task)
-    return () => { cancelled = true }
+    // 先让面板和离开拦截卸载，再派发返回，避免原生导航头更新和退栈落在同一帧。
+    const frame = requestAnimationFrame(() => void leave(leaving.task))
+    return () => { cancelled = true; cancelAnimationFrame(frame) }
   }, [leaving, run, context.me, d.instance.id, navigation, router, t])
   const [selection, select] = useState<{ task: string; id: string; expired?: boolean } | null>(null)
   const [ordinary, setOrdinary] = useState<Partial<Record<Action, ActionDraft>>>({})

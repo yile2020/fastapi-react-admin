@@ -1,6 +1,7 @@
 import { mobileTokens } from '@/styles/mobile-tokens'
 import { Stack } from 'expo-router'
 import { useTranslation } from 'react-i18next'
+import { Platform } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
 import { NoticePopups } from '@/components/notice-popups'
@@ -56,7 +57,11 @@ export default function AppLayout() {
         <Stack.Screen name="users/[id]" options={{ title: t('用户详情') }} />
         <Stack.Screen name="notices/[id]" options={{ title: t('公告详情') }} />
         <Stack.Screen name="workflow/index" options={{ title: t('审批') }} />
-        <Stack.Screen name="workflow/[id]" options={{ title: t('审批详情') }} />
+        {/* Android 解除 usePreventRemove 时保持原生导航头配置不变，避免退栈时更新已脱离容器的标题栏。 */}
+        <Stack.Screen name="workflow/[id]" options={{
+          title: t('审批详情'),
+          headerBackButtonMenuEnabled: Platform.OS === 'android' ? false : undefined,
+        }} />
         <Stack.Screen name="workflow/start/index" options={{ title: t('发起审批') }} />
         <Stack.Screen name="workflow/start/[code]" options={{ title: t('发起审批') }} />
       </Stack>
