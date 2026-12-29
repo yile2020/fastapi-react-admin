@@ -553,7 +553,7 @@ function Summary({ d }: { d: InstanceDetail }) {
   const { t } = useTranslation()
   const i = d.instance
   return (
-    <View className="bg-card mx-4 mt-4 gap-2 rounded-2xl px-4 py-4">
+    <View className="bg-card mx-4 mt-4 gap-2 rounded-2xl px-4 py-4" testID={`wf-summary-${i.status}`}>
       <View className="flex-row items-start gap-2">
         <Text className="flex-1 text-lg font-semibold leading-7" testID="wf-title">
           {i.title}
