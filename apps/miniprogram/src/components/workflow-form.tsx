@@ -36,6 +36,7 @@ export function WorkflowForm({
   perms,
   errors,
   files = {},
+  uploading,
   onUploading,
 }: {
   fields: FormField[]
@@ -47,6 +48,7 @@ export function WorkflowForm({
   errors?: Record<string, string>
   files?: Files
   /** 附件开始传 +1、传完 -1。传完之前提交会漏掉附件 */
+  uploading: boolean
   onUploading: (delta: 1 | -1) => void
 }) {
   const { t } = useTranslation()
@@ -76,7 +78,7 @@ export function WorkflowForm({
             f.source === 'my_approved' ? <RecordField value={value[f.id]} onChange={canEdit(f) ? (v) => set(f.id, v) : undefined} />
               : <View className='field-error'>{t('记录来源不可用')}</View>
           ) : canEdit(f) ? (
-            <FieldInput id={f.id} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} onUploading={onUploading} />
+            <FieldInput id={f.id} field={f} value={value[f.id]} onChange={(v) => set(f.id, v)} files={files} uploading={uploading} onUploading={onUploading} />
           ) : isEmpty(ruled.data[f.id]) ? (
             <View className='field-text'>—</View>
           ) : (
@@ -102,10 +104,11 @@ type InputProps = {
   value: unknown
   onChange: (v: unknown) => void
   files: Files
+  uploading: boolean
   onUploading: (delta: 1 | -1) => void
 }
 
-function FieldInput({ id, field: f, value, onChange, files, onUploading }: InputProps) {
+function FieldInput({ id, field: f, value, onChange, files, uploading, onUploading }: InputProps) {
   const { t } = useTranslation()
   const text = (value as string | null | undefined) ?? ''
   const shared = { id: `input-${id}`, placeholderClass: 'placeholder', placeholder: f.placeholder ?? '' }
@@ -151,9 +154,9 @@ function FieldInput({ id, field: f, value, onChange, files, onUploading }: Input
     case 'dept':
       return <DeptInput id={id} field={f} value={value} onChange={onChange} />
     case 'table':
-      return <TableInput id={id} field={f} value={value} onChange={onChange} files={files} onUploading={onUploading} />
+      return <TableInput id={id} field={f} value={value} onChange={onChange} files={files} uploading={uploading} onUploading={onUploading} />
     case 'attachment':
-      return <AttachmentInput image={f.widget === 'image'} id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} onUploading={onUploading} />
+      return <AttachmentInput image={f.widget === 'image'} id={id} ids={(value as string[] | null) ?? []} onChange={onChange} files={files} uploading={uploading} onUploading={onUploading} />
     default:
       return <View className='field-error'>{t('这个字段暂不支持在这里填写')}</View>
   }
@@ -533,6 +536,7 @@ function AttachmentInput({
   ids,
   onChange,
   files,
+  uploading,
   onUploading,
 }: {
   image: boolean
@@ -540,11 +544,12 @@ function AttachmentInput({
   ids: string[]
   onChange: (v: unknown) => void
   files: Files
+  uploading: boolean
   onUploading: (delta: 1 | -1) => void
 }) {
   const { t } = useTranslation()
   const [names, setNames] = useState<Record<string, string>>({})
-  const [busy, setBusy] = useState(false)
+  const busy = uploading
   const [failed, setFailed] = useState<string[]>([])
   const latestRef = useLatest(ids)
   const unknown = ids.filter((x) => !names[x] && !files[x])
@@ -556,6 +561,16 @@ function AttachmentInput({
   }
 
   const add = async () => {
+    if (busy) return
+    onUploading(1)
+    try {
+      await choose()
+    } finally {
+      onUploading(-1)
+    }
+  }
+
+  const choose = async () => {
     setFailed([])
     const picked = await pickFiles().catch((err) => {
       setFailed([errorText(err)])
@@ -566,8 +581,6 @@ function AttachmentInput({
       setFailed([t('仅支持 PNG、JPEG、WebP 和 GIF 图片')])
       return
     }
-    setBusy(true)
-    onUploading(1)
     // 一个个传：某一个失败了说清是哪个，不影响其它的
     for (const p of picked) {
       try {
@@ -579,8 +592,6 @@ function AttachmentInput({
         setFailed((old) => [...old, `${p.name}：${errorText(err)}`])
       }
     }
-    setBusy(false)
-    onUploading(-1)
   }
 
   return (
@@ -589,7 +600,7 @@ function AttachmentInput({
         <View key={fid} className='file'>
           <Icon name='paperclip' />
           <Text className='file-name ellipsis'>{nameOf(fid)}</Text>
-          <View id={`file-del-${fid}`} className='control-action' hoverClass='pressed' onClick={() => onChange(ids.filter((x) => x !== fid))}>
+          <View id={`file-del-${fid}`} className='control-action' hoverClass='pressed' onClick={() => !busy && onChange(ids.filter((x) => x !== fid))}>
             <Icon name='x' />
           </View>
         </View>

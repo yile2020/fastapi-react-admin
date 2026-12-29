@@ -255,6 +255,7 @@ function Filler({
           perms={perms}
           errors={errors}
           files={files}
+          uploading={uploading > 0}
           onUploading={(d) => setUploading((n) => n + d)}
         />
 
