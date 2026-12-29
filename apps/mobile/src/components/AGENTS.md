@@ -5,6 +5,7 @@
 > **新增结论请追加到离代码最近的那一份**。
 
 组件来自 `react-native-reusables`（RN 版的 shadcn），令牌在 `../styles/global.css`。
+操作栏的 `border-t-hairline` 要在应用和预览的主题里声明 `--border-width-hairline`。只声明 `--spacing-hairline` 时，构建成功却没生成顶边。Chromium 实测修复前 App 预览高 64px，修复后与小程序 H5 同为 65px（无安全区）。
 **风格是 iOS 分组列表**，不是 web 那套「白页 + 描边卡片」——为什么这么定、以及自创令牌那次翻车，都在下面。
 
 ## UI：**iOS 分组列表**，组件来自 `react-native-reusables`

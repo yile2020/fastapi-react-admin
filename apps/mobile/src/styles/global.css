@@ -16,5 +16,6 @@
 
 @theme {
   --spacing-hairline: hairlineWidth();
+  --border-width-hairline: var(--spacing-hairline);
   --font-mono: 'JetBrainsMono_500Medium';
 }

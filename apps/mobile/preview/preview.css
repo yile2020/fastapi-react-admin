@@ -6,6 +6,7 @@
 
 @theme {
   --spacing-hairline: 1px;
+  --border-width-hairline: var(--spacing-hairline);
   --font-mono: monospace;
 }
 
