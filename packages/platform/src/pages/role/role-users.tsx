@@ -75,7 +75,7 @@ export function RoleUsers({
   const allChecked = rows.length > 0 && pickedOnPage.length === rows.length
 
   return (
-    <div className="flex flex-col gap-3 content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="role-users">
+    <div className="flex flex-col gap-(--app-block-gap) content-scroll:lg:min-h-0 content-scroll:lg:flex-1" data-testid="role-users">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Can perm="sys:role:edit">
           <Button
