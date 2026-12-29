@@ -83,7 +83,7 @@ export function MetricCard({
   return (
     // min-w-0 + hint 可断行：手机上一行两张（#210），磁盘卡的 hint 是一整条不带空格的挂载路径，
     // 不让它断就把这一格撑出网格
-    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3" data-testid={testId}>
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-4" data-testid={testId}>
       <span className="text-xs text-muted-foreground">{label}</span>
       {/* 手机上一行两张时卡片内容只有 ~140px：数值降一档字号、和单位之间可以折行，
           不然 Redis 上千万 key 的「12,345,678 个」会画到隔壁卡片上（#216 评审） */}
@@ -117,7 +117,7 @@ export function InfoCard({
 }) {
   return (
     <div className={cn('flex flex-col rounded-lg border border-border bg-card', className)} data-testid={testId}>
-      <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+      <div className="flex min-h-12 items-center gap-2 border-b border-border px-4 py-1.5">
         {icon}
         <h2 className="text-sm font-medium">{title}</h2>
         {action && <div className="ms-auto">{action}</div>}
@@ -373,13 +373,13 @@ export function MonitorError({
 /** 首屏骨架：指标卡与卡片的占位，避免「空白 → 满屏」的跳动 */
 export function MonitorSkeleton({ cards = 4 }: { cards?: number }) {
   return (
-    <div className="flex flex-col gap-4" data-testid="monitor-skeleton">
-      <div className="grid grid-cols-2 gap-3 @4xl/main:grid-cols-4">
+    <div className="flex flex-col gap-(--app-block-gap)" data-testid="monitor-skeleton">
+      <div className="grid grid-cols-2 gap-(--app-block-gap) @4xl/main:grid-cols-4">
         {Array.from({ length: cards }).map((_, i) => (
           <div key={i} className="h-24 animate-pulse rounded-lg border border-border bg-muted/40" />
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-3 @3xl/main:grid-cols-3">
+      <div className="grid grid-cols-1 gap-(--app-block-gap) @3xl/main:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="h-48 animate-pulse rounded-lg border border-border bg-muted/40" />
         ))}

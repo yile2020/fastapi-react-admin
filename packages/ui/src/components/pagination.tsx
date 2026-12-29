@@ -101,7 +101,7 @@ export function Pagination({
     // shrink-0：表格被撑成滚动视区时，分页条要钉在底部而不是被压扁
     <div
       data-slot="pagination"
-      className={cn("flex shrink-0 items-center justify-between gap-3 px-1", className)}
+      className={cn("flex shrink-0 items-center justify-between gap-3 border-s border-transparent ps-2", className)}
     >
       {/* sm 以下藏掉：窄屏这一行放不下「共 N 条」+ 每页 + 页码 + 四个按钮 */}
       <div

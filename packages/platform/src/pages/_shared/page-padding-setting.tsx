@@ -148,7 +148,7 @@ export function PagePaddingSetting() {
                 onChange={() => selectMode(option.mode)}
               />
               <span
-                className="flex h-full min-w-16 flex-col items-center justify-center gap-0.5 rounded-[calc(var(--radius)*0.6)] px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-ring"
+                className="flex h-full min-w-16 flex-col items-center justify-center gap-0.5 rounded-sm px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground peer-checked:bg-background peer-checked:font-medium peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-ring"
                 style={{ minHeight: "var(--density-row-height)" }}
               >
                 {t(option.label)}
