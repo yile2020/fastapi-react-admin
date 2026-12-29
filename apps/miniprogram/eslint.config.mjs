@@ -5,7 +5,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'release/']),
   {
     files: ['src/**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat.recommended],
@@ -13,7 +13,7 @@ export default defineConfig([
   },
   {
     // 构建配置和测试跑在 Node 里
-    files: ['config/**/*.js', '*.config.{js,mjs}', 'tests/**/*.mjs'],
+    files: ['config/**/*.js', '*.config.{js,mjs}', 'tests/**/*.mjs', 'scripts/release-weapp.mjs'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
   },
