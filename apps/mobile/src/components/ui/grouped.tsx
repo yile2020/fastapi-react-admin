@@ -317,12 +317,13 @@ export function ListRow({
 
 export function CheckRow({
   title,
+  description,
   checked,
   multiple,
   disabled,
   onPress,
   testID,
-}: Pick<RowProps, 'title' | 'disabled' | 'onPress' | 'testID'> & {
+}: Pick<RowProps, 'title' | 'description' | 'disabled' | 'onPress' | 'testID'> & {
   checked: boolean
   multiple?: boolean
 }) {
@@ -338,7 +339,10 @@ export function CheckRow({
         disabled && 'opacity-50',
       )}
     >
-      <Text className="flex-1 text-ui-body">{title}</Text>
+      <View className="flex-1 gap-ui-xs">
+        <Text className="text-ui-body">{title}</Text>
+        {description && <Text className="text-ui-caption text-muted-foreground">{description}</Text>}
+      </View>
       <View
         className={cn(
           'size-ui-xl items-center justify-center border',

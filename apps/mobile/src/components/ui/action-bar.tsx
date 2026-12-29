@@ -10,8 +10,10 @@ import { Text } from './text'
 
 export function ActionBar({
   more,
+  testID,
   children,
 }: {
+  testID?: string
   more?: { onPress: () => void; disabled?: boolean; testID?: string }
   children?: React.ReactNode
 }) {
@@ -20,7 +22,7 @@ export function ActionBar({
   const actions = React.Children.toArray(children)
   if (!more && !actions.length) return null
   return (
-    <View
+    <View testID={testID}
       className="bg-card border-border border-t-hairline flex-row items-stretch gap-ui-md px-ui-lg pt-ui-sm"
       style={{ paddingBottom: Math.max(mobileTokens.space.sm, bottom) }}
     >
