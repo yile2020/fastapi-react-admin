@@ -660,6 +660,8 @@ for (const status of [403, 404, 409]) test('业务办理：失权或改派 ' + s
   api.workflow.task = '10'
   await mp.tap('wf-submit')
   await mp.see('服务端拒绝' + status)
+  // 409 的错误文案和重取后的任务分别更新，等面板切到失效状态再检查控件。
+  if (status === 409) await mp.see('操作不可用')
   assert.ok(!mp.has('wf-submit') && !mp.has('wf-opinion'))
   if (status !== 409) assert.ok(!mp.has('sheet') && !mp.has('input-note'))
   assert.equal(state.attempts.length, 1)
