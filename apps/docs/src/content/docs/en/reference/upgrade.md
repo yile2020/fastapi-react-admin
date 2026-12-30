@@ -92,7 +92,7 @@ Upgrading from 1.6.1 requires **no database migration**. Standard deployments ne
 ### Mobile approvals
 
 - In the app, WeChat Mini Program and H5, open a task or notification to fill in a custom form, confirm a step, send it back or record acceptance. The client checks the outcome if a submission is interrupted. Design and publish workflows on the web (#587).
-- Search all four approval lists by title or summary. Turn on continuous processing to open the next matching task after a successful submission. Leaving a detail page with unsent changes prompts for confirmation. Save before exiting WeChat, which may bypass the prompt (#605).
+- Search all four approval lists by title or summary. Turn on continuous processing to open the next matching task after a successful submission. New applications can autosave drafts. When working on an existing approval, you get a reminder if you leave the detail page with unsent changes. Exiting the WeChat Mini Program directly may skip the reminder and discard your edits (#605).
 - When reassigning work or adding reviewers, you can find people beyond the first 20 matches. Click “Load more” on the web or scroll to the bottom on mobile. Your selections stay in place (#606).
 - Each approval photo is checked before upload. The app can convert HEIC and compress large photos, WeChat can compress oversized JPEGs, and H5 warns about oversized images. Other attachments keep their original files. If WeChat cannot open a file, it suggests viewing it on a computer (#607, #599).
 - WeChat can renew your session without accidentally deleting the new login record when it clears an old one (#594).
