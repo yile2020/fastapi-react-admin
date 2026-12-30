@@ -247,11 +247,23 @@ test('图片预检：按内容纠正后缀和 MIME，2 MB 与刚好 5 MB 原样�
 })
 
 test('HEIC 即使不足 5 MB 也要编码成真正的 JPEG，不能只换扩展名或把 AVIF 当 HEIC', async () => {
-  const c = photoCase('____ftypheic', mb, [{ header: jpeg, size: mb }])
+  const c = photoCase('\x00\x00\x00\x10ftypheic____', mb, [{ header: jpeg, size: mb }])
   assert.equal((await c.run()).compressed, true)
   assert.deepEqual(c.sent, [{ uri: 'cache/output', name: 'photo.jpg', mimeType: 'image/jpeg' }])
   assert.deepEqual(c.actions, [{ height: 4096 }, { format: 'jpeg', compress: 0.8 }])
-  await assert.rejects(photoCase('____ftypavif', mb).run(), /仅支持/)
+  await assert.rejects(photoCase('\x00\x00\x00\x14ftypavif____mif1', mb).run(), /仅支持/)
+})
+
+test('HEIF 只在 ftyp 声明的兼容品牌内识别静态 HEIC，不把版本号或后续内容当品牌', async () => {
+  for (const brand of ['heic', 'heix']) {
+    const header = '\x00\x00\x00\x24ftypmif1____mif1MiPrmiafMiHB' + brand
+    const c = photoCase(header, mb, [{ header: jpeg, size: mb }])
+    assert.equal((await c.run()).compressed, true)
+    assert.equal(c.sent[0].mimeType, 'image/jpeg')
+  }
+  for (const header of ['\x00\x00\x00\x14ftypmif1heicmiaf', '\x00\x00\x00\x14ftypmif1____miafheic', '\x00\x00\x00\x14ftypmif1____avif']) {
+    await assert.rejects(photoCase(header, mb).run(), /仅支持/)
+  }
 })
 
 test('图片预检：超限 GIF 和动画 WebP 不转，不支持的内容不按名字放行', async () => {

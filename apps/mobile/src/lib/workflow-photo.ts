@@ -6,17 +6,32 @@ import { t } from '@admin/i18n'
 
 type Photo = { uri: string; name: string; mimeType?: string | null }
 
+// HEIC 的主品牌也可以是通用的 mif1，静态 HEVC 品牌在兼容列表中。
+// 跳过次版本号，只按 4 字节对齐读取 ftyp 内的品牌，不能把 AVIF 或后续图像数据当成 HEIC。
+function isHeic(bytes: Uint8Array) {
+  const brand = (offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4))
+  if (bytes.length < 16 || brand(4) !== 'ftyp') return false
+  const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0)
+  if (length < 16 || length % 4) return false
+  const major = brand(8)
+  if (major !== 'mif1') return major === 'heic' || major === 'heix'
+  const end = Math.min(length, bytes.length)
+  for (let i = 16; i + 4 <= end; i += 4) {
+    const compatible = brand(i)
+    if (compatible === 'heic' || compatible === 'heix') return true
+  }
+  return false
+}
+
 function inspect(uri: string) {
   const file = new File(uri)
   const size = file.size
   if (!size) throw new Error(t('图片处理失败，请换一张图片'))
   const handle = file.open(FileMode.ReadOnly)
   try {
+    const bytes = handle.readBytes(Math.min(256, size))
+    const format = isHeic(bytes) ? 'heic' : photoFormat(bytes)
     // WebP 的 VP8X 扩展头第一个标志字节中 0x02 表示动画。
-    const bytes = handle.readBytes(Math.min(32, size))
-    // 文件选择器和部分相册仍可能交付 HEIC。只认 HEVC 静态图品牌，不能把同为 ftyp 的 AVIF 当 HEIC。
-    const brand = String.fromCharCode(...bytes.subarray(4, 12))
-    const format = /^ftyphei[cx]$/.test(brand) ? 'heic' : photoFormat(bytes)
     const animated = format === 'webp' && String.fromCharCode(...bytes.subarray(12, 16)) === 'VP8X' && !!(bytes[20] & 2)
     return { size, format, animated } as const
   } finally {

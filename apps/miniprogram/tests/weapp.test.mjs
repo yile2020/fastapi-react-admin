@@ -74,6 +74,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true, media = {} 
     ),
     chooseMedia(o) {
       assert.deepEqual([...o.mediaType], ['image'])
+      assert.deepEqual([...o.sizeType], o.count === 1 ? ['original', 'compressed'] : ['original'])
       assert.deepEqual([...o.sourceType], ['album', 'camera'])
       if (media.cancel) return setTimeout(() => o.fail({ errMsg: 'chooseMedia:fail cancel' }))
       later(o, { tempFiles: media.picked ?? [{ tempFilePath: 'wxfile://tmp/a.png', size: 123 }] })

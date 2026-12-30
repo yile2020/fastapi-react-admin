@@ -8,16 +8,16 @@ import { isPickCancelled } from '@/lib/error-text'
 import type { PickedFile } from './files'
 
 // 和 chooseMessageFile 一样，不能依赖 Taro 的 Promise 包装。
-const fromAlbum = (count: number) =>
+const fromAlbum = (count: number, sizeType: ('original' | 'compressed')[]) =>
   new Promise<Taro.chooseMedia.ChooseMedia[]>((resolve, reject) => {
     void Taro.chooseMedia({
-      count, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['original'],
+      count, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType,
       success: r => resolve(r.tempFiles), fail: reject,
     })
   })
 
 export async function pickImage(): Promise<UploadBody> {
-  const [picked] = await fromAlbum(1)
+  const [picked] = await fromAlbum(1, ['original', 'compressed'])
   if (!picked) throw new Error(t('没有选中文件'))
   return { filePath: picked.tempFilePath, name: 'file' }
 }
@@ -82,7 +82,7 @@ export async function pickFiles(image: boolean): Promise<PickedFile[]> {
   let picked: Local[]
   try {
     const from = await Taro.showActionSheet({ itemList: [t('从聊天记录选文件'), t('拍照或从相册选')] })
-    picked = from.tapIndex === 0 ? await fromChat() : (await fromAlbum(9)).map(({ tempFilePath, size }) => ({
+    picked = from.tapIndex === 0 ? await fromChat() : (await fromAlbum(9, ['original'])).map(({ tempFilePath, size }) => ({
       path: tempFilePath, name: tempFilePath.split('/').pop()!, size,
     }))
   } catch (err) {
