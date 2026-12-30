@@ -1,54 +1,112 @@
 import Taro from '@tarojs/taro'
 
-import type { UploadBody } from '@admin/api'
+import { PHOTO_EDGES, PHOTO_LIMIT, photoFormat, photoName, type UploadBody } from '@admin/api'
 import { t } from '@admin/i18n'
 
 import { isPickCancelled } from '@/lib/error-text'
 
 import type { PickedFile } from './files'
 
+// 和 chooseMessageFile 一样，不能依赖 Taro 的 Promise 包装。
+const fromAlbum = (count: number) =>
+  new Promise<Taro.chooseMedia.ChooseMedia[]>((resolve, reject) => {
+    void Taro.chooseMedia({
+      count, mediaType: ['image'], sourceType: ['album', 'camera'], sizeType: ['original'],
+      success: r => resolve(r.tempFiles), fail: reject,
+    })
+  })
+
 export async function pickImage(): Promise<UploadBody> {
-  const { tempFilePaths } = await Taro.chooseImage({ count: 1 })
-  if (!tempFilePaths[0]) throw new Error('没有选中文件')
-  return { filePath: tempFilePaths[0], name: 'file' }
+  const [picked] = await fromAlbum(1)
+  if (!picked) throw new Error(t('没有选中文件'))
+  return { filePath: picked.tempFilePath, name: 'file' }
 }
 
-type Local = { path: string; name: string }
+type Local = { path: string; name: string; size: number }
 
-/** 类型上写着返回 Promise，Taro 4.3.3 其实没包这个接口，只能用回调 */
 const fromChat = () =>
   new Promise<Local[]>((resolve, reject) => {
     void Taro.chooseMessageFile({ count: 9, type: 'all', success: (r) => resolve(r.tempFiles), fail: reject })
   })
 
-const fromAlbum = async (): Promise<Local[]> =>
-  (await Taro.chooseImage({ count: 9 })).tempFilePaths.map((path) => ({ path, name: path.split('/').pop()! }))
+function formatOf(path: string, size: number) {
+  if (!size) return null
+  const header = Taro.getFileSystemManager().readFileSync(path, undefined, 0, Math.min(12, size))
+  return typeof header === 'string' ? null : photoFormat(new Uint8Array(header))
+}
 
-/**
- * 选文件：小程序够不到手机里的文件，只能从聊天记录里挑，或者拍照 / 选图。取消返回空数组。
- *
- * 🔴 后端按**文件名的扩展名**判类型，而 `wx.uploadFile` 不能指定文件名、用的是临时路径的末段 ——
- * 先拷成原来的名字再传，审批人看到的才是「报价单.pdf」
- */
-export async function pickFiles(): Promise<PickedFile[]> {
+function remove(path: string) {
+  try {
+    Taro.getFileSystemManager().unlinkSync(path)
+  } catch {
+    // 清理失败不能覆盖服务端的错误，也不能让成功的上传再发一次。
+    console.warn('Failed to remove temporary upload file')
+  }
+}
+
+async function preparePhoto(file: Local, current: () => boolean) {
+  const { path, name, size } = file
+  const format = formatOf(path, size)
+  if (!format) throw new Error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
+  if (size <= PHOTO_LIMIT) return { path, name: photoName(name, format) }
+  if (format === 'gif') throw new Error(t('GIF 超过 5 MB，无法保留动画'))
+  if (format !== 'jpeg') throw new Error(t('图片超过 5 MB，请选择较小的图片'))
+
+  try {
+    const { width, height } = await Taro.getImageInfo({ src: path })
+    for (const edge of PHOTO_EDGES) {
+      if (!current()) return
+      const resize = width > height ? { compressedWidth: Math.min(width, edge) } : { compressedHeight: Math.min(height, edge) }
+      const { tempFilePath } = await Taro.compressImage({ src: path, quality: 80, ...resize })
+      if (!tempFilePath || tempFilePath === path) throw new Error()
+      let keep = false
+      try {
+        const resultSize = Taro.getFileSystemManager().statSync(tempFilePath).size
+        if (formatOf(tempFilePath, resultSize) !== 'jpeg') throw new Error()
+        if (resultSize <= PHOTO_LIMIT) {
+          keep = true
+          return { path: tempFilePath, name: photoName(name, 'jpeg') }
+        }
+      } finally {
+        if (!keep) remove(tempFilePath)
+      }
+    }
+  } catch {
+    throw new Error(t('图片处理失败，请换一张图片'))
+  }
+  throw new Error(t('压缩后仍超过 5 MB'))
+}
+
+/** wx.uploadFile 使用路径末段作文件名，后端按扩展名判类型。只清理自己生成的副本和压缩结果。 */
+export async function pickFiles(image: boolean): Promise<PickedFile[]> {
   let picked: Local[]
   try {
     const from = await Taro.showActionSheet({ itemList: [t('从聊天记录选文件'), t('拍照或从相册选')] })
-    picked = await (from.tapIndex === 0 ? fromChat() : fromAlbum())
+    picked = from.tapIndex === 0 ? await fromChat() : (await fromAlbum(9)).map(({ tempFilePath, size }) => ({
+      path: tempFilePath, name: tempFilePath.split('/').pop()!, size,
+    }))
   } catch (err) {
     if (isPickCancelled(err)) return []
     throw err
   }
-  return picked.map(({ path, name }) => ({
-    name,
-    upload: async (send) => {
-      const fs = Taro.getFileSystemManager()
-      const filePath = `${Taro.env.USER_DATA_PATH}/${name.replace(/[\\/]/g, '_')}`
-      fs.copyFileSync(path, filePath)
+  return picked.map(file => ({
+    name: file.name,
+    upload: async (send, current) => {
+      const ready = image ? await preparePhoto(file, current) : file
+      if (!ready) return
+      const compressed = ready.path !== file.path
       try {
-        return await send({ filePath, name: 'file' })
+        if (!current()) return
+        const fs = Taro.getFileSystemManager()
+        const filePath = `${Taro.env.USER_DATA_PATH}/${ready.name.replace(/[\\/]/g, '_')}`
+        fs.copyFileSync(ready.path, filePath)
+        try {
+          return await send({ filePath, name: 'file' }, compressed)
+        } finally {
+          remove(filePath)
+        }
       } finally {
-        fs.unlinkSync(filePath)
+        if (compressed) remove(ready.path)
       }
     },
   }))

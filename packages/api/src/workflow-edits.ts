@@ -13,6 +13,23 @@ export function retainEditableFields<T>(values: Record<string, T>, editable: Rea
   return Object.fromEntries(Object.entries(values).filter(([id]) => editable.has(id)))
 }
 
+/** 选择器可能导致整个表单重挂。提示留在页面，跟随已有的上传轮次和字段权限。 */
+export type UploadFeedback = {
+  generation: number
+  fields: Record<string, { failures: string[]; compressed: string[] }>
+}
+export type UploadNotice = { error: string } | { compressed: string }
+
+export function reportUpload(state: UploadFeedback, generation: number, id: string, notice?: UploadNotice): UploadFeedback {
+  if (state.generation !== generation) return state
+  const previous = state.fields[id] ?? { failures: [], compressed: [] }
+  // 新的一批只重置错误。仍留在表单里的已压缩文件继续提示。
+  const field = !notice ? { ...previous, failures: [] }
+    : 'error' in notice ? { ...previous, failures: [...previous.failures, notice.error] }
+    : { ...previous, compressed: [...previous.compressed, notice.compressed] }
+  return { generation, fields: { ...state.fields, [id]: field } }
+}
+
 /** 同意和后加签共用。提交时只带当前仍可编辑且可见的修改。 */
 export function approvalChanges(
   schema: Pick<FormSchema, 'fields'>,

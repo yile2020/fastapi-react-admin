@@ -182,9 +182,119 @@ test('详情 400 只标红当前能看到的错误，其他错误只提示，不
   assert.equal(visibleWorkflowErrors(null, {}, { note: '格式错误' }).hasHidden, true)
 })
 
+const mb = 1024 * 1024
+const jpeg = '\xff\xd8\xff'
+const png = '\x89PNG\r\n\x1a\n'
+const webp = 'RIFF____WEBPVP8X____'
+const photoRules = load('../../../packages/api/src/workflow-photo.ts')
+
+function photoCase(header, size, results = []) {
+  const files = new Map([['cache/a', { header, size }]])
+  const actions = [], sent = []
+  let releases = 0
+  class File {
+    constructor(uri) { this.uri = uri }
+    get size() { return files.get(this.uri).size }
+    get exists() { return files.has(this.uri) }
+    delete() { files.delete(this.uri) }
+    open() {
+      const bytes = Buffer.from(files.get(this.uri).header, 'latin1')
+      return { readBytes: length => bytes.subarray(0, length), close() {} }
+    }
+  }
+  const release = () => { releases++ }
+  const context = {
+    release,
+    resize: size => actions.push({ ...size }),
+    renderAsync: async () => ({
+      width: 3600, height: 5400, release,
+      async saveAsync(options) {
+        actions.push({ ...options })
+        const result = await results.shift()
+        files.set('cache/output', result)
+        return { uri: 'cache/output' }
+      },
+    }),
+  }
+  const module = load('../src/lib/workflow-photo.ts', {
+    'expo-file-system': { File, FileMode: {}, Paths: { cache: { uri: 'cache/' } } },
+    'expo-image-manipulator': { ImageManipulator: { manipulate: () => context }, SaveFormat: { JPEG: 'jpeg', WEBP: 'webp' } },
+    '@admin/api': photoRules, '@admin/i18n': { t: key => key },
+  })
+  const run = (current = () => true, error) => module.uploadPhoto({ uri: 'cache/a', name: 'photo.png' }, current, async file => {
+    assert.ok(files.has(file.uri))
+    sent.push({ ...file })
+    if (error) throw error
+    return { id: '10' }
+  })
+  return { run, actions, sent, files, releases: () => releases, ...module }
+}
+
+test('图片预检：按内容纠正后缀和 MIME，2 MB 与刚好 5 MB 原样传，3 MB 保留服务端拒绝原因', async () => {
+  for (const size of [2 * mb, 5 * mb]) {
+    const c = photoCase(jpeg, size)
+    assert.equal((await c.run()).compressed, false)
+    assert.deepEqual(c.sent, [{ uri: 'cache/a', name: 'photo.jpg', mimeType: 'image/jpeg' }])
+    assert.deepEqual(c.actions, [])
+  }
+  const error = new Error('服务器限制 2 MB')
+  await assert.rejects(photoCase(jpeg, 3 * mb).run(undefined, error), e => e === error)
+})
+
+test('HEIC 即使不足 5 MB 也要编码成真正的 JPEG，不能只换扩展名或把 AVIF 当 HEIC', async () => {
+  const c = photoCase('____ftypheic', mb, [{ header: jpeg, size: mb }])
+  assert.equal((await c.run()).compressed, true)
+  assert.deepEqual(c.sent, [{ uri: 'cache/output', name: 'photo.jpg', mimeType: 'image/jpeg' }])
+  assert.deepEqual(c.actions, [{ height: 4096 }, { format: 'jpeg', compress: 0.8 }])
+  await assert.rejects(photoCase('____ftypavif', mb).run(), /仅支持/)
+})
+
+test('图片预检：超限 GIF 和动画 WebP 不转，不支持的内容不按名字放行', async () => {
+  for (const [header, expected] of [['GIF89a', /GIF 超过/], [webp + '\x12', /动画 WebP/], ['BM', /仅支持/]]) {
+    const c = photoCase(header, 6 * mb)
+    await assert.rejects(c.run(), expected)
+    assert.deepEqual(c.actions, [])
+    assert.deepEqual(c.sent, [])
+  }
+})
+
+test('8 MB 竖图逐档缩小，JPEG 存 JPEG，PNG 和静态 WebP 存 WebP，释放原生对象和临时文件', async () => {
+  for (const header of [jpeg, png, webp + '\x10']) {
+    const format = header === jpeg ? 'jpeg' : 'webp'
+    const output = header === jpeg ? jpeg : webp
+    const c = photoCase(header, 8 * mb, [{ header: output, size: 6 * mb }, { header: output, size: mb }])
+    assert.equal((await c.run()).compressed, true)
+    assert.deepEqual(c.actions, [{ height: 4096 }, { format, compress: 0.8 }, { height: 2560 }, { format, compress: 0.8 }])
+    assert.deepEqual(c.sent, [{ uri: 'cache/output', name: header === jpeg ? 'photo.jpg' : 'photo.webp', mimeType: 'image/' + format }])
+    assert.deepEqual([...c.files.keys()], ['cache/a'])
+    assert.equal(c.releases(), 4)
+  }
+})
+
+test('压缩仍超限、编码内容不符、上传失败都清理临时文件；处理中换任务不发请求', async () => {
+  const large = { header: jpeg, size: 7 * mb }
+  const small = { header: jpeg, size: mb }
+  for (const [results, error] of [[[large, large], /仍超过/], [[{ ...small, header: png }], /处理失败/], [[small], /服务端拒绝/]]) {
+    const c = photoCase(jpeg, 8 * mb, results)
+    await assert.rejects(c.run(undefined, new Error('服务端拒绝')), error)
+    assert.deepEqual([...c.files.keys()], ['cache/a'])
+  }
+  const gate = Promise.withResolvers()
+  const c = photoCase(jpeg, 8 * mb, [gate.promise])
+  let current = true
+  const pending = c.run(() => current)
+  await new Promise(resolve => setImmediate(resolve))
+  current = false
+  gate.resolve(small)
+  assert.equal(await pending, undefined)
+  assert.deepEqual(c.sent, [])
+  assert.deepEqual([...c.files.keys()], ['cache/a'])
+})
+
 test('附件选择或上传失败只提示当前任务，改派、换单或离开后丢弃迟到的错误和文件名', async () => {
   // 用真实表单按钮启动选择，控制选择器、上传和页面布局效应的完成顺序。
-  let press, cleanup, focused, choose, upload, scope
+  let press, cleanup, focused, choose, upload, scope, photos
+  const removed = [], notices = []
   const messages = [], names = [], changes = []
   const jsx = (type, props) => {
     if (typeof type === 'function') return type(props)
@@ -209,7 +319,11 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
     '@/components/ui/button': {}, '@/components/ui/icon': {}, '@/components/ui/input': {}, '@/components/ui/text': {},
     '@/components/ui/toast': { toast: { error: message => messages.push(message) } },
     '@/components/workflow': {}, '@/lib/workflow-upload': { uploadGate }, '@/lib/attachments': {},
-    '@/lib/workflow': { useFileDetails: () => [], uploadWorkflowFile: () => upload.promise },
+    '@/lib/workflow-photo': {
+      removePhotoCopy: uri => removed.push(uri),
+      uploadPhoto: (...args) => photos.uploadPhoto(...args),
+    },
+    '@/lib/workflow': { useFileDetails: () => [], uploadWorkflowFile: file => photos ? Promise.resolve({ id: file.name, name: file.name, size: 20 }) : upload.promise },
     '@admin/api': form, '@admin/i18n': {}, './workflow-form-record': {},
   })
   for (const stage of ['choose', 'upload', 'success']) {
@@ -242,6 +356,25 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
       assert.deepEqual(messages, route !== 'same' || saved ? [] : [stage === 'choose' ? '选择失败' : 'a.pdf：上传失败'])
     }
   }
+
+  // 同一个真实按钮走图片分支，第二张失败后仍按顺序追加第三张，不能丢第一张。
+  focused = true
+  scope = { current: null }
+  photos = photoCase(jpeg, mb)
+  photos.files.set('cache/b', { header: 'BM', size: 30 })
+  photos.files.set('cache/c', { header: jpeg, size: 20 })
+  choose = Promise.withResolvers()
+  const current = useUploads(3)
+  changes.length = 0
+  WorkflowForm({ ...current, report: (_, notice) => notices.push(notice),
+    schema: { fields: [{ id: 'proof', type: 'attachment', widget: 'image', label: '照片' }] },
+    value: {}, onChange: v => changes.push([...v.proof]) })
+  press()
+  choose.resolve({ assets: ['a.jpg', 'b.bmp', 'c.jpg'].map(name => ({ name, uri: 'cache/' + name[0] })) })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(changes, [['a.jpg'], ['a.jpg', 'c.jpg']])
+  assert.equal(notices[1].error, 'b.bmp：仅支持 PNG、JPEG、WebP 和 GIF 图片')
+  assert.deepEqual(removed, ['cache/a', 'cache/b', 'cache/c'])
 })
 
 const inbox = load('../../../packages/api/src/workflow-inbox.ts')
@@ -307,6 +440,21 @@ test('四栏查询携带关键词，空词与首页共用缓存，抄送已读�
 })
 
 const edits = load('../../../packages/api/src/workflow-edits.ts', { './workflow-form': form })
+
+test('图片提示随字段权限过滤，同一字段再选只清旧错误，拒绝上一轮迟到的提示', () => {
+  const { reportUpload, retainEditableFields } = edits
+  let state = { generation: 1, fields: {} }
+  state = reportUpload(state, 1, 'photo', { error: '格式不支持' })
+  state = reportUpload(state, 1, 'photo', { compressed: '10' })
+  state = reportUpload(state, 1, 'proof', { error: '上传失败' })
+  state = reportUpload(state, 1, 'photo')
+  assert.equal(state.fields.photo.failures.length, 0)
+  assert.equal(state.fields.proof.failures.length, 1)
+  state = { generation: 2, fields: retainEditableFields(state.fields, new Set(['photo'])) }
+  assert.equal(state.fields.proof, undefined)
+  assert.deepEqual([...state.fields.photo.compressed], ['10'])
+  assert.equal(reportUpload(state, 1, 'proof', { error: '旧错误' }), state)
+})
 
 test('管理员改派锁定原待办，默认任务不算编辑，刷新不能把选人转给另一张待办', () => {
   const { beginReassignment, reassignmentExpired, hasWorkflowChanges } = edits

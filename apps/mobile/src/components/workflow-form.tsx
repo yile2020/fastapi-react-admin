@@ -25,6 +25,7 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { toast } from '@/components/ui/toast'
 import { ReadonlyField, UserPicker } from '@/components/workflow'
+import { removePhotoCopy, uploadPhoto } from '@/lib/workflow-photo'
 import { uploadGate } from '@/lib/workflow-upload'
 import { formatBytes } from '@/lib/attachments'
 import {
@@ -37,7 +38,7 @@ import {
   type FormField,
   type FormSchema,
 } from '@/lib/workflow'
-import { changeFormValue, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
+import { changeFormValue, formRules, formValueProblem, isEmpty, reportUpload, type UploadFeedback, type UploadNotice, retainEditableFields, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
 import { RecordField } from './workflow-form-record'
 
@@ -67,6 +68,14 @@ export function useUploads(generation = 0) {
     return () => { current.current = null }
   }, [focused, generation])
   const isCurrent = () => current.current === generation
+  const [state, setState] = React.useState<UploadFeedback>({ generation, fields: {} })
+  if (state.generation !== generation) setState({ generation, fields: {} })
+  function retain(editable: ReadonlySet<string>, nextGeneration: number) {
+    setState({ generation: nextGeneration, fields: retainEditableFields(state.fields, editable) })
+  }
+  function report(id: string, notice?: UploadNotice) {
+    setState(old => reportUpload(old, generation, id, notice))
+  }
   const [uploading, setUploading] = React.useState(0)
   const [owner, setOwner] = React.useState({ generation, field: '' })
   const [gate] = React.useState(() => uploadGate(setUploading))
@@ -76,7 +85,7 @@ export function useUploads(generation = 0) {
     return true
   }
   const uploadingHere = owner.generation === generation ? uploading : 0
-  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent }
+  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent, feedback: state.fields, report, retain }
 }
 
 type UploadProps = ReturnType<typeof useUploads>
@@ -780,7 +789,7 @@ function AttachmentInput({
   ids,
   onChange,
   files,
-  uploading, onUploading, isCurrent,
+  uploading, onUploading, isCurrent, feedback, report,
 }: UploadProps & {
   image: boolean
   id: string
@@ -800,41 +809,49 @@ function AttachmentInput({
     if (!album) {
       const res = await DocumentPicker.getDocumentAsync({
         multiple: true, copyToCacheDirectory: true,
-        type: image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] : '*/*',
+        type: image ? ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/heic', 'image/heif'] : '*/*',
       })
       return res.assets ?? []
     }
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] })
-    return (result.assets ?? []).map(({ uri, mimeType, fileName }) => {
-      const ext = mimeType?.split('/')[1]
-      return { uri, mimeType, name: ext ? `image.${ext}` : fileName || uri.split('/').pop() || '' }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
     })
+    return (result.assets ?? []).map(({ uri, mimeType, fileName }) => ({
+      uri, mimeType, name: fileName || uri.split('/').pop() || 'image',
+    }))
   }
 
   async function pick(album = false) {
     if (!onUploading(1, id)) return
+    let assets: Awaited<ReturnType<typeof choose>> = []
     try {
-      const assets = await choose(album)
-      if (!isCurrent()) return
-      if (image && assets.some((file) => !/\.(png|jpe?g|webp|gif)$/i.test(file.name))) {
-        toast.error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
-        return
-      }
+      if (image) report(id)
+      assets = await choose(album)
       for (const a of assets) {
+        if (!isCurrent()) return
         try {
-          const meta = await uploadWorkflowFile({ uri: a.uri, name: a.name, mimeType: a.mimeType })
-          if (!isCurrent()) return
+          const result = image
+            ? await uploadPhoto(a, isCurrent, uploadWorkflowFile)
+            : { file: await uploadWorkflowFile(a), compressed: false }
+          if (!isCurrent() || !result) return
+          const meta = result.file
+          if (result.compressed) report(id, { compressed: meta.id })
           setUploaded((u) => ({ ...u, [meta.id]: { name: meta.name || a.name, size: meta.size } }))
           latestRef.current = [...latestRef.current, meta.id]
           onChange(latestRef.current)
         } catch (e) {
           if (!isCurrent()) return
-          toast.error(`${a.name}：${e instanceof Error ? e.message : t('上传失败，请稍后重试')}`)
+          const error = `${a.name}：${e instanceof Error ? e.message : t('上传失败，请稍后重试')}`
+          if (image) report(id, { error })
+          else toast.error(error)
         }
       }
     } catch (e) {
       if (isCurrent()) toast.error(e instanceof Error ? e.message : t('上传失败，请稍后重试'))
     } finally {
+      if (image) assets.forEach(a => removePhotoCopy(a.uri))
       onUploading(-1, id)
     }
   }
@@ -881,6 +898,12 @@ function AttachmentInput({
           {t('从相册选择')}
         </Button>
       )}
+      {feedback[id]?.compressed.some(fid => ids.includes(fid)) && (
+        <Text className="text-muted-foreground text-ui-caption">{t('照片已压缩后上传，需要原图请用附件字段')}</Text>
+      )}
+      {feedback[id]?.failures.map((line, index) => (
+        <Text key={index} className="text-action-red text-ui-caption">{line}</Text>
+      ))}
     </View>
   )
 }

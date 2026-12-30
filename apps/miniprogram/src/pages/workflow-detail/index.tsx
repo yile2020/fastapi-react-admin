@@ -211,7 +211,9 @@ function Detail({ d, visible, verified, retryOnly, failure, context }: { retryOn
     if (revoked === 'fields') {
       // 同一任务只收回部分字段时，意见、选人和其他可编辑字段仍然有效。
       setTaskChanged(true)
-      if (uploads.uploadingField && !editable.has(uploads.uploadingField)) setGeneration(generation + 1)
+      const cancelUpload = uploads.uploadingField && !editable.has(uploads.uploadingField)
+      if (cancelUpload) setGeneration(generation + 1)
+      uploads.retain(editable, cancelUpload ? generation + 1 : generation)
       setPatch(retainEditableFields(patch, editable))
       setErrors(retainEditableFields(errors, editable))
     }

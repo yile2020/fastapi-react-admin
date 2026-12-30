@@ -14,7 +14,7 @@ import { createFakeApi, until } from './fake-api.mjs'
 
 const DIST = path.resolve(import.meta.dirname, '../dist/weapp')
 
-function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
+function boot({ api, storage, pickErrors = [], supportsAlert = true, media = {} }) {
   const alerts = []
   let app
   /** 最近一次 `Page()` 收到的定义；页面脚本只跑一次，每次打开都从定义新建一个实例 */
@@ -72,10 +72,26 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
     ...Object.fromEntries(
       ['setTabBarItem', 'setTabBarBadge', 'removeTabBarBadge'].map((k) => [k, (o) => later(o, {})]),
     ),
-    chooseImage: (o) => later(o, { tempFilePaths: ['wxfile://tmp/a.png'], tempFiles: [{ path: 'wxfile://tmp/a.png' }] }),
+    chooseMedia(o) {
+      assert.deepEqual([...o.mediaType], ['image'])
+      assert.deepEqual([...o.sourceType], ['album', 'camera'])
+      if (media.cancel) return setTimeout(() => o.fail({ errMsg: 'chooseMedia:fail cancel' }))
+      later(o, { tempFiles: media.picked ?? [{ tempFilePath: 'wxfile://tmp/a.png', size: 123 }] })
+    },
+    getImageInfo: o => later(o, { width: 3600, height: 5400, type: 'jpeg' }),
+    compressImage(o) {
+      media.calls.push([o.src, o.quality, o.compressedHeight])
+      const reply = () => {
+        const tempFilePath = 'wxfile://tmp/compressed-' + media.calls.length
+        files.set(tempFilePath, media.results.shift())
+        later(o, { tempFilePath })
+      }
+      if (media.gate) media.gate.promise.then(reply)
+      else reply()
+    },
     showToast: (o) => { toasts.push(o.title); onToast?.(o.title); later(o, {}) },
     pageScrollTo: (o) => { scrolls.push(o.selector); later(o, {}) },
-    showActionSheet: (o) => later(o, { tapIndex: 0 }),
+    showActionSheet: (o) => later(o, { tapIndex: media.picked ? 1 : 0 }),
     chooseMessageFile: (o) => {
       if (pickErrors.length) return setTimeout(() => o.fail(pickErrors.shift()))
       later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] })
@@ -94,6 +110,8 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true }) {
     switchTab: (o) => { while (stack.length) close(); open(o.url); later(o, {}) },
     previewImage: (o) => { opened.push(...o.urls); later(o, {}) },
     getFileSystemManager: () => ({
+      statSync: p => ({ size: files.get(p)?.size }),
+      readFileSync: p => new Uint8Array((files.get(p) ?? media.picked.find(x => x.tempFilePath === p)).bytes).buffer,
       writeFileSync: (p, d) => files.set(p, new Uint8Array(d)),
       copyFileSync: (from, to) => files.set(to, from),
       unlinkSync: (p) => files.delete(p),
@@ -763,7 +781,7 @@ test('小程序：关联标题只认本次详情与受限目录，重进、迟�
 const finish = { id: 'finish', name: '办结', style: 'primary', target: 'next', validate: true, opinion: 'optional', businessStatus: '待验收' }
 const cancel = { id: 'stop', name: '取消办理', style: 'danger', target: 'cancel', validate: false, opinion: 'required' }
 
-async function customCase({ buttons = [cancel, finish], message = false, sum = false } = {}) {
+async function customCase({ buttons = [cancel, finish], message = false, sum = false, media } = {}) {
   const api = createFakeApi()
   api.workflow.buttons = buttons
   const state = { attempts: [], fail: 0, readFailure: 0 }
@@ -779,12 +797,19 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
     }
     if (req.path === path && state.readFailure) return failure(state.readFailure)
     const result = handle(req)
-    if (req.file) return { ...(state.uploadFailure ? failure(503) : result), gate: state.upload?.promise }
+    if (req.file) {
+      if (media) {
+        const body = JSON.parse(result.text)
+        body.data.id += String(api.uploads.length)
+        result.text = JSON.stringify(body)
+      }
+      return { ...(state.uploadFailure ? failure(503) : result), gate: state.upload?.promise }
+    }
     if (req.path !== path || result.status !== 200) return result
     const body = JSON.parse(result.text)
     const d = body.data
     d.form_schema.fields.push(
-      { id: 'proof', type: 'attachment', label: '凭证' },
+      { id: 'proof', type: 'attachment', label: '凭证', widget: media ? 'image' : undefined },
       { id: 'secret', type: 'text', label: '内部字段' },
       { id: 'extra', type: 'text', label: '附加', visibleWhen: { var: 'note', op: 'eq', value: 'show' } },
     )
@@ -802,7 +827,7 @@ async function customCase({ buttons = [cancel, finish], message = false, sum = f
     if (state.readonly) d.field_perms.note = 'readonly'
     return { ...result, text: JSON.stringify(body), gate: state.read?.promise }
   }
-  const mp = boot({ api, storage: new Map() })
+  const mp = boot({ api, storage: new Map(), media })
   await until('登录表单', () => mp.has('login'))
   mp.fire('username', 'input', { value: 'admin' })
   mp.fire('password', 'input', { value: 'right' })
@@ -1592,6 +1617,87 @@ test('同一任务仅天数改只读，保留备注和离开提醒，恢复后�
   await until('天数恢复', () => mp.has('input-days'))
   assert.doesNotMatch(mp.node('input-days'), /27/)
   assert.match(mp.node('input-note'), /保留备注/)
+})
+
+const jpeg = [255, 216, 255, 224]
+const photo = (name, size, bytes = jpeg) => ({ tempFilePath: 'wxfile://tmp/' + name, size, bytes })
+const mb = 1024 * 1024
+
+test('图片字段：取消无错误，选图和拍照仅压缩大 JPEG，跳过不支持的图片并保留其它结果', async () => {
+  const media = {
+    cancel: true, calls: [], results: [{ size: 2 * mb, bytes: jpeg }],
+    picked: [photo('camera.jpg', 8 * mb), photo('bad.bmp', 500, [66, 77]), photo('small.jpeg', 2 * mb)],
+  }
+  const { api, mp } = await customCase({ media })
+  await mp.tap('file-add-proof')
+  await until('已取消', () => !mp.classes('file-add-proof').includes('btn-busy'))
+  assert.deepEqual(api.uploads, [])
+  assert.doesNotMatch(mp.text(), /cancel|取消选图|未知错误/)
+  media.cancel = false
+  await mp.tap('file-add-proof')
+  await mp.see('bad.bmp：仅支持 PNG、JPEG、WebP 和 GIF 图片')
+  await mp.see('照片已压缩后上传，需要原图请用附件字段')
+  await until('两张都上传', () => api.uploads.length === 2 && !mp.classes('file-add-proof').includes('btn-busy'))
+  assert.deepEqual(api.uploads, ['camera.jpg', 'small.jpeg'])
+  assert.deepEqual(media.calls, [['wxfile://tmp/camera.jpg', 80, 4096]])
+  assert.equal(mp.files.size, 0)
+  await mp.tap('file-del-' + api.ids.upload + '1')
+  await until('移除后提示消失', () => !mp.text().includes('照片已压缩'))
+})
+
+test('图片字段：GIF 超限不转换，JPEG 两档超限或压缩结果格式错误时不上传', async () => {
+  const media = {
+    calls: [], results: [{ size: 7 * mb, bytes: jpeg }, { size: 6 * mb, bytes: jpeg }, { size: 100, bytes: [66, 77] }],
+    picked: [photo('a.gif', 6 * mb, [71, 73, 70, 56, 57, 97]), photo('b.jpg', 8 * mb), photo('c.jpg', 8 * mb)],
+  }
+  const { api, mp } = await customCase({ media })
+  await mp.tap('file-add-proof')
+  await mp.see('a.gif：GIF 超过 5 MB，无法保留动画')
+  await mp.see('b.jpg：压缩后仍超过 5 MB')
+  await mp.see('c.jpg：图片处理失败，请换一张图片')
+  assert.deepEqual(media.calls.map(c => c[2]), [4096, 2560, 4096])
+  assert.deepEqual(api.uploads, [])
+  assert.equal(mp.files.size, 0)
+})
+
+test('图片字段：压缩中锁住提交，改派后不发送文件并清理临时结果', async () => {
+  const media = { picked: [photo('large.jpg', 8 * mb)], gate: Promise.withResolvers(), calls: [], results: [{ size: mb, bytes: jpeg }] }
+  const { api, mp, hide } = await customCase({ media })
+  await mp.tap('file-add-proof')
+  await until('压缩中', () => media.calls.length && mp.classes('wf-custom-finish').includes('btn-disabled'))
+  await hide()
+  api.workflow.task = '10'
+  mp.show()
+  await until('新任务', () => mp.has('file-add-proof'))
+  media.gate.resolve()
+  await until('释放锁', () => !mp.classes('file-add-proof').includes('btn-busy'))
+  assert.deepEqual(api.uploads, [])
+  assert.equal(mp.files.size, 0)
+  assert.doesNotMatch(mp.text(), /large.jpg|照片已压缩/)
+})
+
+test('附件上传失败后只清除失权字段的文件名和错误，权限恢复后不回显', async () => {
+  const { api, mp, state, hide, open } = await customCase()
+  state.uploadFailure = true
+  await mp.tap('file-add-proof')
+  await mp.see('病假条.pdf：服务端拒绝503')
+  await hide()
+  state.daysReadonly = true
+  mp.show()
+  await mp.see('病假条.pdf：服务端拒绝503')
+  await hide()
+  state.proofReadonly = true
+  mp.show()
+  await until('凭证只读', () => mp.has('input-note') && !mp.has('file-add-proof'))
+  await hide()
+  state.proofReadonly = false
+  mp.show()
+  await until('恢复凭证编辑', () => mp.has('file-add-proof'))
+  assert.doesNotMatch(mp.text(), /病假条|服务端拒绝503/)
+  await open()
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+  assert.deepEqual(api.acts[0].form, { note: '本次编辑' })
 })
 
 test('只收回附件权限，恢复后不接收旧上传，其他字段改只读不打断上传', async () => {
