@@ -346,7 +346,7 @@ export function ConfigPage({
       {err && <p className="text-sm text-destructive" data-testid="save-error">{err}</p>}
 
       {/* ── 左右主体 ── */}
-      <div className="flex flex-1 flex-col gap-(--app-block-gap) md:flex-row md:gap-4">
+      <div className="flex flex-1 flex-col gap-(--app-block-gap) md:flex-row">
         <aside
           ref={navRef}
           className="md:sticky md:top-[calc(var(--config-topbar-height)+var(--app-block-gap))] md:h-fit md:w-52 md:shrink-0 lg:w-72 content-scroll:md:top-[calc(var(--config-topbar-height)+var(--app-block-gap)-var(--app-page-padding))]"
