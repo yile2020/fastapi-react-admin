@@ -2,7 +2,7 @@ import { Input, ScrollView, Text, Textarea, View } from '@tarojs/components'
 import { type PropsWithChildren, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { type FormData, type FormField, changeFormValue, formRules, formValueProblem, isEmpty, visibleFormFields } from '@admin/api'
+import { type FormData, type FormField, changeFormValue, formRules, formValueProblem, isEmpty, reportUpload, type UploadFeedback, type UploadNotice, retainEditableFields, visibleFormFields } from '@admin/api'
 import { wallClock } from '@admin/i18n'
 
 import { api, errorText } from '@/lib/api'
@@ -35,16 +35,13 @@ export function useUploads(generation = 0) {
     return () => { current.current = null }
   }, [generation])
   const isCurrent = () => current.current === generation
-  const [state, setState] = useState(() => ({ generation, failures: new Map<string, string[]>() }))
-  if (state.generation !== generation) setState({ generation, failures: new Map() })
-  function report(id: string, message?: string) {
-    setState(old => {
-      if (generation !== old.generation) return old
-      const failures = new Map(old.failures)
-      if (message) failures.set(id, [...(failures.get(id) ?? []), message])
-      else failures.delete(id)
-      return { generation, failures }
-    })
+  const [state, setState] = useState<UploadFeedback>({ generation, fields: {} })
+  if (state.generation !== generation) setState({ generation, fields: {} })
+  function retain(editable: ReadonlySet<string>, nextGeneration: number) {
+    setState({ generation: nextGeneration, fields: retainEditableFields(state.fields, editable) })
+  }
+  function report(id: string, notice?: UploadNotice) {
+    setState(old => reportUpload(old, generation, id, notice))
   }
   const [uploading, setUploading] = useState(0)
   const [owner, setOwner] = useState({ generation, field: '' })
@@ -57,7 +54,7 @@ export function useUploads(generation = 0) {
     return true
   }
   const uploadingHere = owner.generation === generation ? uploading : 0
-  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent, failures: state.failures, report }
+  return { uploading, uploadingHere, uploadingField: uploadingHere ? owner.field : null, onUploading, isCurrent, feedback: state.fields, report, retain }
 }
 
 /**
@@ -583,7 +580,7 @@ function AttachmentInput({
   const { t } = useTranslation()
   const [names, setNames] = useState<Record<string, string>>({})
   const busy = uploads.uploading > 0
-  const failed = uploads.failures.get(id) ?? []
+  const feedback = uploads.feedback[id]
   const latestRef = useLatest(ids)
   const unknown = ids.filter((x) => !names[x] && !files[x])
   const found = useFiles(unknown)
@@ -604,26 +601,26 @@ function AttachmentInput({
 
   const choose = async () => {
     uploads.report(id)
-    const picked = await pickFiles().catch((err) => {
-      if (uploads.isCurrent()) uploads.report(id, errorText(err))
+    const picked = await pickFiles(image).catch((err) => {
+      if (uploads.isCurrent()) uploads.report(id, { error: errorText(err) })
       return []
     })
     if (!uploads.isCurrent() || picked.length === 0) return
-    if (image && picked.some((file) => !/\.(png|jpe?g|gif|webp)$/i.test(file.name))) {
-      uploads.report(id, t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
-      return
-    }
     // 一个个传：某一个失败了说清是哪个，不影响其它的
     for (const p of picked) {
       try {
-        const f = await p.upload((body) => api.sendUpload<Uploaded>(WORKFLOW_UPLOAD, body))
-        if (!uploads.isCurrent()) return
+        const result = await p.upload(async (body, compressed) => ({
+          file: await api.sendUpload<Uploaded>(WORKFLOW_UPLOAD, body), compressed,
+        }), uploads.isCurrent)
+        if (!uploads.isCurrent() || !result) return
+        const f = result.file
+        if (result.compressed) uploads.report(id, { compressed: f.id })
         setNames((old) => ({ ...old, [f.id]: f.name || p.name }))
         latestRef.current = [...latestRef.current, f.id]
         onChange(latestRef.current)
       } catch (err) {
         if (!uploads.isCurrent()) return
-        uploads.report(id, `${p.name}：${errorText(err)}`)
+        uploads.report(id, { error: `${p.name}：${errorText(err)}` })
       }
     }
   }
@@ -640,8 +637,11 @@ function AttachmentInput({
       <AddRow id={`file-add-${id}`} busy={busy} onClick={() => void add()}>
         {image ? t('选择图片') : t('添加附件')}
       </AddRow>
-      {failed.map((line) => (
-        <View key={line} className='field-error'>
+      {feedback?.compressed.some(fid => ids.includes(fid)) && (
+        <View className='field-text'>{t('照片已转换或压缩后上传，需要原图请用附件字段')}</View>
+      )}
+      {feedback?.failures.map((line, index) => (
+        <View key={index} className='field-error'>
           {line}
         </View>
       ))}
