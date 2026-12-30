@@ -198,7 +198,7 @@ export function FilePage({
 
       {/* min-w-0 是关键：不给的话 flex 项按内容算最小宽度，
           长文件名会把整页顶出横向滚动条（CLAUDE.md 那条「min-width:auto 是元凶」） */}
-      <div className="flex min-w-0 flex-1 gap-4 content-scroll:min-h-0">
+      <div className="flex min-w-0 flex-1 gap-(--app-block-gap) content-scroll:min-h-0">
         <FileRail
           value={search.type}
           onChange={(next) => patch({ type: next, page: undefined, scope: undefined, name: undefined })}

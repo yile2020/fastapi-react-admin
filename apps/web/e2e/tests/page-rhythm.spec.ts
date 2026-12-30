@@ -193,6 +193,54 @@ async function padding(page: Page, size: number) {
   await expect(page.locator(shell)).toHaveCSS("padding-left", size + "px")
 }
 
+for (const [name, path, selector, breakpoint] of [
+  ["角色", "/system/role", '[data-testid="role-list"]', 1024],
+  ["数据权限", "/system/data-permission", '[data-testid="scope-list"]', 1024],
+  ["数据字典", "/plugins/dict", '[data-testid="type-list"]', 1024],
+  ["个人中心", profile, '[data-testid="profile"] > nav', 768],
+  ["参数配置", settings, "aside", 768],
+  ["文件管理", "/system/file", '[data-testid="file-rail"]', 768],
+] as const) {
+  test(`${name}两栏间距跟随页面边距`, async ({ authedPage: page }) => {
+    for (const [size, expected] of [[8, 8], [24, 16]] as const) {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      if (size !== 8) await padding(page, size)
+      const body = await open(page, path)
+      const left = body.locator(selector)
+      await expect(left).toBeVisible()
+      for (const width of [1440, breakpoint, breakpoint - 1, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect(page.locator(shell)).toHaveCSS("padding-left", size + "px")
+        const label = `${name} ${width}px，页面边距 ${size}px`
+        const sample = await left.evaluate((el) => {
+          const box = el.closest("[data-slot=content-scroll]")!
+          const a = el.getBoundingClientRect()
+          const b = el.nextElementSibling!.getBoundingClientRect()
+          const frame = el.parentElement!.getBoundingClientRect()
+          return {
+            horizontal: b.left - a.right,
+            vertical: b.top - a.bottom,
+            inset: b.left - frame.left,
+            width: b.width,
+            available: frame.width,
+            overflow: box.scrollWidth - box.clientWidth,
+          }
+        })
+        expect(sample.overflow, label).toBeLessThanOrEqual(1)
+        if (path === "/system/file" && width < breakpoint) {
+          // 文件管理在 md 以下隐藏分类栏，文件区应占满整行。
+          await expect(left).toBeHidden()
+          near(sample.inset, 0, label)
+          near(sample.width, sample.available, label)
+        } else {
+          await expect(left).toBeVisible()
+          near(width >= breakpoint ? sample.horizontal : sample.vertical, expected, label)
+        }
+      }
+    }
+  })
+}
+
 test("审批中心两栏并排和上下叠时都使用块间距", async ({ authedPage: page }) => {
   await mock(page, "workflow/inbox/todo", { total: 0, items: [] })
   for (const [size, expected] of [[8, 8], [24, 16]] as const) {
@@ -361,7 +409,7 @@ test("4 角色两栏独立滚动，窄屏改为整块滚动", async ({ authedPag
     (await right.boundingBox())!.x -
       (await list.boundingBox())!.x -
       (await list.boundingBox())!.width,
-    16,
+    8,
     "角色两栏"
   )
   const left = body.getByTestId("role-items")
@@ -1167,7 +1215,7 @@ async function checkDataPermission(page: Page, name: string, whole: boolean) {
       expect(sample.extra).toBe(0)
       const left = (await body.getByTestId("scope-list").boundingBox())!
       const right = (await body.getByTestId("scope-detail").boundingBox())!
-      near(right.x - left.x - left.width, 16, "数据权限两栏")
+      near(right.x - left.x - left.width, 8, "数据权限两栏")
     }
     await body.getByTestId("add-scope").click()
     await expect(page.getByTestId("ds-name")).toBeVisible()

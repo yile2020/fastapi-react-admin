@@ -81,7 +81,7 @@ export function SettingsShell({
   }, [panels])
 
   return (
-    <div className="flex flex-col gap-(--app-block-gap) md:flex-row md:gap-4 md:items-start" data-testid={testId}>
+    <div className="flex flex-col gap-(--app-block-gap) md:flex-row md:items-start" data-testid={testId}>
       {/* ── 左：竖导航 ── */}
       <nav
         className="flex w-full shrink-0 flex-col gap-4 md:sticky md:top-2 content-scroll:md:top-0 md:w-44"

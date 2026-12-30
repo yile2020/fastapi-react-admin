@@ -255,7 +255,7 @@ export function DictPage({
       {/* 断点用 lg 不用 md：左栏是 w-72 硬宽，768px 下右栏只剩约 176px，
           字典项表格塞不下（角色页踩过同一条，见 CLAUDE.md 主从页一节）。
           不要 items-start —— 定高情形下两栏要等高，sticky 由下面按模式给 */}
-      <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) lg:flex-row lg:gap-4 content-scroll:lg:min-h-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-(--app-block-gap) lg:flex-row content-scroll:lg:min-h-0">
         {/* ── 左：字典类型 ── 与角色 / 数据范围同一个左栏件 */}
         <MasterList
           idPrefix="type"
