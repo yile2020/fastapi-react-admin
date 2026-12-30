@@ -35,12 +35,14 @@ function formatOf(path: string, size: number) {
   return typeof header === 'string' ? null : photoFormat(new Uint8Array(header))
 }
 
-function remove(path: string) {
+function remove(path: string, kind: 'file' | 'directory' = 'file') {
   try {
-    Taro.getFileSystemManager().unlinkSync(path)
+    const fs = Taro.getFileSystemManager()
+    if (kind === 'directory') fs.rmdirSync(path, true)
+    else fs.unlinkSync(path)
   } catch {
     // 清理失败不能覆盖服务端的错误，也不能让成功的上传再发一次。
-    console.warn('Failed to remove temporary upload file')
+    console.warn('Failed to remove temporary upload ' + kind)
   }
 }
 
@@ -77,6 +79,8 @@ async function preparePhoto(file: Local, current: () => boolean) {
   throw new Error(t('压缩后仍超过 5 MB'))
 }
 
+let uploadSequence = 0
+
 /** wx.uploadFile 使用路径末段作文件名，后端按扩展名判类型。只清理自己生成的副本和压缩结果。 */
 export async function pickFiles(image: boolean): Promise<PickedFile[]> {
   let picked: Local[]
@@ -98,12 +102,15 @@ export async function pickFiles(image: boolean): Promise<PickedFile[]> {
       try {
         if (!current()) return
         const fs = Taro.getFileSystemManager()
-        const filePath = `${Taro.env.USER_DATA_PATH}/${ready.name.replace(/[\\/]/g, '_')}`
-        fs.copyFileSync(ready.path, filePath)
+        // 放弃上一单后上传可能还在途。每次独占目录，保留文件名，直到 401 续期重传也结束。
+        const dir = `${Taro.env.USER_DATA_PATH}/upload-${Date.now()}-${++uploadSequence}`
+        const filePath = `${dir}/${ready.name.replace(/[\\/]/g, '_')}`
+        fs.mkdirSync(dir)
         try {
+          fs.copyFileSync(ready.path, filePath)
           return await send({ filePath, name: 'file' }, compressed)
         } finally {
-          remove(filePath)
+          remove(dir, 'directory')
         }
       } finally {
         if (compressed) remove(ready.path)

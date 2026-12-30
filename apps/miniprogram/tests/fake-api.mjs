@@ -116,7 +116,7 @@ export function createFakeApi() {
       const d = detail()
       d.instance = { ...instance, ...row, id }
       if (inbox.upload) {
-        d.form_schema.fields.push({ id: 'proof', type: 'attachment', label: '凭证' })
+        d.form_schema.fields.push({ id: 'proof', type: 'attachment', label: '凭证', widget: inbox.upload.widget })
         d.field_perms.proof = 'editable'
       }
       d.my_task_id = row && !inbox.reassigned.has(id) ? row.task_id : null

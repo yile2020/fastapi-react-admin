@@ -60,6 +60,11 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true, media = {} 
       return task()
     },
     uploadFile(o) {
+      media.reads?.push(o.filePath)
+      if (o.filePath.startsWith('wxfile://usr/') && !files.has(o.filePath)) {
+        setTimeout(() => o.fail({ errMsg: 'uploadFile:fail file not found' }))
+        return task()
+      }
       // 真机上文件名就是路径的末段，没有别的地方能给
       const res = send('POST', o.url, o.header, undefined, o.filePath.split('/').pop())
       const reply = () => later(o, { statusCode: res.status, data: res.text })
@@ -95,7 +100,7 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true, media = {} 
     showActionSheet: (o) => later(o, { tapIndex: media.picked ? 1 : 0 }),
     chooseMessageFile: (o) => {
       if (pickErrors.length) return setTimeout(() => o.fail(pickErrors.shift()))
-      later(o, { tempFiles: [{ path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] })
+      later(o, { tempFiles: [media.chat ?? { path: 'wxfile://tmp/9f3a', name: '病假条.pdf', size: 3 }] })
     },
     showModal: (o) => later(o, { confirm: true, cancel: false }),
     openDocument: (o) => {
@@ -112,7 +117,20 @@ function boot({ api, storage, pickErrors = [], supportsAlert = true, media = {} 
     previewImage: (o) => { opened.push(...o.urls); later(o, {}) },
     getFileSystemManager: () => ({
       statSync: p => ({ size: files.get(p)?.size }),
-      readFileSync: p => new Uint8Array((files.get(p) ?? media.picked.find(x => x.tempFilePath === p)).bytes).buffer,
+      readFileSync(p) {
+        const source = media.chat?.path === p ? media.chat : media.picked?.find(x => x.tempFilePath === p)
+        return new Uint8Array((files.get(p) ?? source).bytes).buffer
+      },
+      mkdirSync(p) {
+        assert.ok(!files.has(p))
+        files.set(p, null)
+      },
+      rmdirSync(p, recursive) {
+        if (recursive) {
+          for (const key of files.keys()) if (key.startsWith(p + '/')) files.delete(key)
+        }
+        files.delete(p)
+      },
       writeFileSync: (p, d) => files.set(p, new Uint8Array(d)),
       copyFileSync: (from, to) => files.set(to, from),
       unlinkSync: (p) => files.delete(p),
@@ -1188,14 +1206,14 @@ test('换任务后旧上传才失败，新表单没有旧错误', async () => {
   assert.doesNotMatch(mp.text() + mp.toasts.join(''), /服务端拒绝503/)
 })
 
-async function inboxCase(count = 2, continuous = true, supportsAlert = true) {
+async function inboxCase(count = 2, continuous = true, supportsAlert = true, media) {
   const api = createFakeApi()
   const storage = new Map()
   api.inbox.rows = Array.from({ length: count }, (_, i) => ({
     id: String(100 + i), task_id: String(500 + i), title: '采购申请' + (i + 1), summary: '项目' + (i + 1),
     definition_name: '采购', initiator_name: '员工甲', status: 'running', arrived_time: '2026-12-01T00:00:00Z',
   }))
-  const mp = boot({ api, storage, supportsAlert })
+  const mp = boot({ api, storage, supportsAlert, media })
   await login(mp)
   await mp.tap('wf-todo')
   await until('搜索框', () => mp.has('wf-search'))
@@ -1623,6 +1641,43 @@ test('同一任务仅天数改只读，保留备注和离开提醒，恢复后�
 const jpeg = [255, 216, 255, 224]
 const photo = (name, size, bytes = jpeg) => ({ tempFilePath: 'wxfile://tmp/' + name, size, bytes })
 const mb = 1024 * 1024
+
+test('图片字段：放弃 A 单后清理错名 JPEG，不影响 B 单同名照片在 401 续期后重传', async () => {
+  const media = { chat: { path: 'wxfile://tmp/a', name: 'same.heic', size: 222, bytes: jpeg }, reads: [] }
+  const { api, mp } = await inboxCase(2, false, true, media)
+  const first = Promise.withResolvers()
+  api.inbox.upload = { widget: 'image', promise: first.promise }
+  await mp.tap('wf-100')
+  await mp.tap('file-add-proof')
+  await until('A 开始上传', () => api.uploads.length === 1)
+  await mp.tap('nav-back')
+  await mp.see('放弃并离开')
+  await mp.tap('wf-submit')
+  await mp.at('workflow')
+
+  const second = Promise.withResolvers()
+  api.inbox.upload = { widget: 'image', promise: second.promise }
+  media.chat = { path: 'wxfile://tmp/b', name: 'same.jpg', size: 534, bytes: jpeg }
+  await mp.tap('wf-101')
+  await until('B 表单可用', () => mp.has('file-add-proof'))
+  const refresh = api.refreshValue()
+  api.expireToken()
+  await mp.tap('file-add-proof')
+  await until('B 首次上传，暂不返回 401', () => media.reads.length === 2)
+  const [a, b] = media.reads
+  first.resolve()
+  await until('A 的副本已清理', () => !mp.files.has(a))
+  const pending = mp.files.get(b)
+  second.resolve()
+  await until('B 上传结束', () => !mp.classes('file-add-proof').includes('btn-busy'))
+  assert.ok(mp.has('file-del-' + api.ids.upload), mp.text())
+  assert.notEqual(api.refreshValue(), refresh)
+  assert.equal(pending, media.chat.path)
+  assert.notEqual(a, b)
+  assert.deepEqual(media.reads, [a, b, b])
+  assert.deepEqual(api.uploads, ['same.jpg', 'same.jpg'])
+  assert.equal(mp.files.size, 0)
+})
 
 test('图片字段：取消无错误，选图和拍照仅压缩大 JPEG，跳过不支持的图片并保留其它结果', async () => {
   const media = {
