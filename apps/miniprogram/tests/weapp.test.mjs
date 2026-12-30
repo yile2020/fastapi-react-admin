@@ -1636,13 +1636,13 @@ test('图片字段：取消无错误，选图和拍照仅压缩大 JPEG，跳过
   media.cancel = false
   await mp.tap('file-add-proof')
   await mp.see('bad.bmp：仅支持 PNG、JPEG、WebP 和 GIF 图片')
-  await mp.see('照片已压缩后上传，需要原图请用附件字段')
+  await mp.see('照片已转换或压缩后上传，需要原图请用附件字段')
   await until('两张都上传', () => api.uploads.length === 2 && !mp.classes('file-add-proof').includes('btn-busy'))
   assert.deepEqual(api.uploads, ['camera.jpg', 'small.jpeg'])
   assert.deepEqual(media.calls, [['wxfile://tmp/camera.jpg', 80, 4096]])
   assert.equal(mp.files.size, 0)
   await mp.tap('file-del-' + api.ids.upload + '1')
-  await until('移除后提示消失', () => !mp.text().includes('照片已压缩'))
+  await until('移除后提示消失', () => !mp.text().includes('照片已转换或压缩'))
 })
 
 test('图片字段：GIF 超限不转换，JPEG 两档超限或压缩结果格式错误时不上传', async () => {
@@ -1673,7 +1673,7 @@ test('图片字段：压缩中锁住提交，改派后不发送文件并清理�
   await until('释放锁', () => !mp.classes('file-add-proof').includes('btn-busy'))
   assert.deepEqual(api.uploads, [])
   assert.equal(mp.files.size, 0)
-  assert.doesNotMatch(mp.text(), /large.jpg|照片已压缩/)
+  assert.doesNotMatch(mp.text(), /large.jpg|照片已转换或压缩/)
 })
 
 test('附件上传失败后只清除失权字段的文件名和错误，权限恢复后不回显', async () => {

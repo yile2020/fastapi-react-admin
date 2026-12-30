@@ -816,7 +816,7 @@ function AttachmentInput({
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
-      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+      preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
     })
     return (result.assets ?? []).map(({ uri, mimeType, fileName }) => ({
       uri, mimeType, name: fileName || uri.split('/').pop() || 'image',
@@ -899,7 +899,7 @@ function AttachmentInput({
         </Button>
       )}
       {feedback[id]?.compressed.some(fid => ids.includes(fid)) && (
-        <Text className="text-muted-foreground text-ui-caption">{t('照片已压缩后上传，需要原图请用附件字段')}</Text>
+        <Text className="text-muted-foreground text-ui-caption">{t('照片已转换或压缩后上传，需要原图请用附件字段')}</Text>
       )}
       {feedback[id]?.failures.map((line, index) => (
         <Text key={index} className="text-action-red text-ui-caption">{line}</Text>

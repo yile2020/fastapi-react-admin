@@ -77,7 +77,7 @@ export async function uploadPhoto<T>(photo: Photo, current: () => boolean, send:
   if (!format) throw new Error(t('仅支持 PNG、JPEG、WebP 和 GIF 图片'))
   if (format !== 'heic' && size <= PHOTO_LIMIT) {
     const file = await send({ ...photo, name: photoName(photo.name, format), mimeType: 'image/' + format })
-    return { file, compressed: format === 'jpeg' && /\.hei[cf]$/i.test(photo.name) }
+    return { file, compressed: false }
   }
   if (format === 'gif') throw new Error(t('GIF 超过 5 MB，无法保留动画'))
   if (animated) throw new Error(t('动画 WebP 超过 5 MB，无法保留动画'))

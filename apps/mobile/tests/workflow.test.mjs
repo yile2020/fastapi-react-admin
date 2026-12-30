@@ -237,6 +237,11 @@ test('图片预检：按内容纠正后缀和 MIME，2 MB 与刚好 5 MB 原样�
     assert.deepEqual(c.sent, [{ uri: 'cache/a', name: 'photo.jpg', mimeType: 'image/jpeg' }])
     assert.deepEqual(c.actions, [])
   }
+  const mislabeled = photoCase(jpeg, mb)
+  const result = await mislabeled.uploadPhoto({ uri: 'cache/a', name: 'original.HEIC' }, () => true, async file => file)
+  assert.equal(result.compressed, false)
+  assert.equal(result.file.name, 'original.jpg')
+  assert.deepEqual(mislabeled.actions, [])
   const error = new Error('服务器限制 2 MB')
   await assert.rejects(photoCase(jpeg, 3 * mb).run(undefined, error), e => e === error)
 })
@@ -361,7 +366,7 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
   focused = true
   scope = { current: null }
   photos = photoCase(jpeg, mb)
-  photos.files.set('cache/b', { header: 'BM', size: 30 })
+  photos.files.set('cache/b', { header: 'II*\x00', size: 30 })
   photos.files.set('cache/c', { header: jpeg, size: 20 })
   choose = Promise.withResolvers()
   const current = useUploads(3)
@@ -370,10 +375,10 @@ test('附件选择或上传失败只提示当前任务，改派、换单或离�
     schema: { fields: [{ id: 'proof', type: 'attachment', widget: 'image', label: '照片' }] },
     value: {}, onChange: v => changes.push([...v.proof]) })
   press()
-  choose.resolve({ assets: ['a.jpg', 'b.bmp', 'c.jpg'].map(name => ({ name, uri: 'cache/' + name[0] })) })
+  choose.resolve({ assets: ['a.jpg', 'b.dng', 'c.jpg'].map(name => ({ name, uri: 'cache/' + name[0] })) })
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(changes, [['a.jpg'], ['a.jpg', 'c.jpg']])
-  assert.equal(notices[1].error, 'b.bmp：仅支持 PNG、JPEG、WebP 和 GIF 图片')
+  assert.equal(notices[1].error, 'b.dng：仅支持 PNG、JPEG、WebP 和 GIF 图片')
   assert.deepEqual(removed, ['cache/a', 'cache/b', 'cache/c'])
 })
 

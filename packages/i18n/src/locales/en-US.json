@@ -2417,7 +2417,7 @@
   "点按检查": "Tap to check",
   "点标题阅读并确认": "Open it to read and confirm",
   "照常往下走（后面的步骤再审一遍）": "Continue as usual (later steps review again)",
-  "照片已压缩后上传，需要原图请用附件字段": "Photos were compressed before upload. Use the attachment field to send originals.",
+  "照片已转换或压缩后上传，需要原图请用附件字段": "Photos were converted or compressed before upload. Use the attachment field to send originals.",
   "版本": "Version",
   "物理内存 RSS": "Resident memory (RSS)",
   "物理核心数": "Physical cores",

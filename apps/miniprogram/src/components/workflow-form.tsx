@@ -638,7 +638,7 @@ function AttachmentInput({
         {image ? t('选择图片') : t('添加附件')}
       </AddRow>
       {feedback?.compressed.some(fid => ids.includes(fid)) && (
-        <View className='field-text'>{t('照片已压缩后上传，需要原图请用附件字段')}</View>
+        <View className='field-text'>{t('照片已转换或压缩后上传，需要原图请用附件字段')}</View>
       )}
       {feedback?.failures.map((line, index) => (
         <View key={index} className='field-error'>
