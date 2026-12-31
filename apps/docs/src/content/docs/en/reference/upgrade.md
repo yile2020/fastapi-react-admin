@@ -87,6 +87,31 @@ All commands are in [Deployment](/en/getting-started/deployment/).
 
 ## Upgrading to 1.7.0
 
+Upgrading from 1.6.1 requires **no database migration**. Standard deployments need no new environment variables. To send logs, traces and metrics to a collector, explicitly set `GRAFANA_OTLP_ENABLE=true` before upgrading. See the compatibility rules below for existing endpoints and switches (#586).
+
+### Mobile approvals
+
+- In the app, WeChat Mini Program and H5, open a task or notification to fill in a custom form, confirm a step, send it back or record acceptance. The client checks the outcome if a submission is interrupted. Design and publish workflows on the web (#587).
+- Search all four approval lists by title or summary. Turn on continuous processing to open the next matching task after a successful submission. New applications can autosave drafts. When working on an existing approval, you get a reminder if you leave the detail page with unsent changes. Exiting the WeChat Mini Program directly may skip the reminder and discard your edits (#605).
+- When reassigning work or adding reviewers, you can find people beyond the first 20 matches. Click “Load more” on the web or scroll to the bottom on mobile. Your selections stay in place (#606).
+- Each approval photo is checked before upload. The app can convert HEIC and compress large photos, WeChat can compress oversized JPEGs, and H5 warns about oversized images. Other attachments keep their original files. If WeChat cannot open a file, it suggests viewing it on a computer (#607, #599).
+- WeChat can renew your session without accidentally deleting the new login record when it clears an old one (#594).
+
+**The app and WeChat Mini Program have not yet been tested on physical devices for this release. Device testing is planned after release.**
+
+### Interface and builds
+
+- The app and Mini Program share more consistent buttons, lists and panels. Android panels move out of the keyboard’s way. The admin component sandbox lets you switch between web, app and Mini Program previews (#596).
+- On the web, the spacing around role and data permission toolbars and between columns in the approval center and other split views follows your page margin preference (#588, #600, #609).
+- Production WeChat builds check the AppID, HTTPS API address and main package size, and remove stale output on failure. Only supply `WEAPP_APPID` and `TARO_APP_API_BASE` when building your own production Mini Program. The build does not submit it for review or publish it (#604).
+- All three READMEs now describe the server sponsors and the services each provides (#589).
+
+### Upgrade and rollback
+
+Back up the database and record the running commit. Follow [Upgrading image deployments](#upgrading-image-deployments). For both `bash prod.sh pull` and `bash prod.sh up`, set `TAG` to `sha-` followed by the full commit ID for v1.7.0. Check the commit with `bash prod.sh status` and verify that `/api/health/status` returns 200 and version `1.7.0`. Upgrade the server before clients so the people picker can load subsequent pages.
+
+To return to 1.6.1, use `TAG=sha-23e49306a38fba0f1e25a6363431feda8ec50374` for both steps, restore the previous monitoring settings and recheck health and version. No database downgrade is needed. Roll clients back separately. **WeChat Mini Program users may need to sign in again after reverting from 1.7.0** because older versions may not recognize the new session format (#594). Android usually blocks in-place downgrades. Disable desktop auto-updates first if you need to pin a version.
+
 ### OTLP export
 
 :::caution
