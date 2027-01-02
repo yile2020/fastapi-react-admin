@@ -18,7 +18,7 @@
 # 🔴 大版本跟 `.nvmrc` / CI 的 `node-version` 走（现在是 22），别单独升：Node 25 起不再自带 corepack，
 # 下一行 `corepack: not found`（exit 127）。Dependabot 升过一次 25，PR 里 GHCR job 是 skipped，
 # 合进 main 后镜像构建连红了好几天（2026-12-04 → 12-10）。`.github/dependabot.yml` 已挡住 node 的大版本
-FROM node:22-bookworm-slim@sha256:83f487e0a63425e5b4d146fb5e5be574bcbe1b7b843d3ebafdd95eaf7767a7e5 AS builder
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS builder
 RUN corepack enable && corepack prepare pnpm@11.21.0 --activate
 WORKDIR /repo
 
