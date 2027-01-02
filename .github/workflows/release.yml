@@ -311,7 +311,7 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       # 两个 EXPO_PUBLIC_* 是构建期替换的字符串：
       # - 后端默认地址：装上之后能在「设置 → 服务器」里改，这只是默认值（同 apps/mobile/scripts/apk.mjs）
